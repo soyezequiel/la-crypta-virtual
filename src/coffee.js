@@ -138,6 +138,7 @@ export function coffee(scene,home,walker,sound,wake,furniture){
  const neutral=new T.Quaternion()
  let steamFrame=-1,state='empty',spot=tray,time=0,clock=0,sips=0,level=0,queue=0,hide,heat=0
  let surface='metal',cold=false,pouring=false
+ let started,gesture,waterStart
  cup.position.copy(tray)
  // The drink mesh is anchored at its foot. Keep a centred collision body
  // while carrying it or in flight, leaving the dispenser animations intact.
@@ -184,6 +185,7 @@ export function coffee(scene,home,walker,sound,wake,furniture){
   hide=setTimeout(()=>toast.hidden=true,2800)
  }
  function transition(next){
+  started=gesture=waterStart=undefined
   if(next==='held'){
     syncBody()
     body.begin()
@@ -194,12 +196,28 @@ export function coffee(scene,home,walker,sound,wake,furniture){
   origin.copy(cup.position);originRotation.copy(cup.quaternion)
   time=0;state=next;wake()
  }
+ function schedule(){
+  if(!body.schedule)return
+  started=performance.now()
+  const v=body.read()
+  const action={kind:state,at:Date.now(),p:v.p,q:v.q}
+  if(state==='lift'||state==='sip'){
+   hand(state==='sip'?1:0)
+   action.to=dest.toArray();action.turn=rotation.toArray()
+   body.schedule(action)
+   return
+  }
+  if(state==='fill')waterStart=station.tank.liquid.volume
+  body.schedule(action,spot.toArray(),waterStart)
+ }
  function brew(){
+  if(body.reserve&&!body.reserve())return
   spot=tray;cup.position.copy(spot);cup.quaternion.identity()
   level=0;heat=0;cold=false;surface='metal'
-  transition('brew');sound.coffee('brew')
+  transition('brew');schedule();sound.coffee('brew')
  }
- function paid(sats){
+ function paid(sats,payment){
+  if(payment&&body.receipt)return body.receipt(sats,payment)
   sound.coffee('paid')
   if(state==='empty'||(state==='rest'&&!sips))brew()
   else queue++
@@ -272,19 +290,21 @@ export function coffee(scene,home,walker,sound,wake,furniture){
  }
  function act(action,event){
   if(action==='grab'&&(state==='rest'||state==='empty')&&near(spot)){
+   if(body.reserve&&!body.reserve())return false
    sound.enable()
-   transition('lift');sound.coffee('grab',spot,surface)
+   transition('lift');schedule();sound.coffee('grab',spot,surface)
   }else if(action==='fill'){
    const s=canFill(event)
    if(!s)return false
+   if(body.reserve&&!body.reserve(s.tank))return false
    select(s)
    sound.enable()
    // Fetch the empty cup locally when starting at a dispenser.
    if(state!=='held'){cup.position.copy(front);cup.quaternion.identity()}
    spot=tap;surface='metal';cold=true;heat=0;pouring=false;discharged=0
-   transition('fill')
+   transition('fill');schedule()
   }else if(action==='sip'&&state==='held'&&sips){
-   transition('sip');sound.coffee('sip')
+   transition('sip');schedule();sound.coffee('sip')
   }else if(action==='return'&&state==='held'){
    spot=tray;surface='metal'
    cup.position.copy(tray);cup.quaternion.identity()
@@ -300,7 +320,7 @@ export function coffee(scene,home,walker,sound,wake,furniture){
     notice('Mirá una mesa cercana con espacio para la taza');return true
    }
    spot=next.pos;surface=next.material
-   transition('put')
+   transition('put');schedule()
   }else return false
   return true
  }
@@ -342,7 +362,8 @@ export function coffee(scene,home,walker,sound,wake,furniture){
   return time>=.69
  }
  function update(dt,active,modal,simulate=physics){
-  time+=dt;clock+=dt
+  time=started===undefined?time+dt:Math.max(time,(performance.now()-started)*.001)
+  clock+=dt
   let animate=simulate!==physics
   if(animate){
    physics=simulate
@@ -352,7 +373,19 @@ export function coffee(scene,home,walker,sound,wake,furniture){
    }else motion.update(0,false,0)
   }
   flow.visible=stream.visible=false
-  if(state==='brew'){
+  if(gesture){
+   const sip=gesture.kind==='sip'
+   const f=sip?smooth(time,0,.42)*(1-smooth(time,.64,1.04)):smooth(time,0,spot===tap?.68:.5)
+   cup.position.lerpVectors(origin,dest,f)
+   cup.quaternion.slerpQuaternions(originRotation,rotation,f)
+   if(sip)level=(sips-smooth(time,.38,.77))/3
+   else cup.position.z+=.054*Math.sin(pi*f)
+   animate=true
+   if(sip?time>=1.04:f===1){
+    if(sip)sips=Math.max(0,sips-1)
+    gesture=undefined
+   }
+  }else if(state==='brew'){
    animate=true
    level=smooth(time,1.22,4.25)
    if(!physics){
@@ -367,7 +400,10 @@ export function coffee(scene,home,walker,sound,wake,furniture){
     pouring=true;sound.coffee('put',tap,surface);sound.coffee('water',tap)
    }
    const t=time-waterJet.start,out=discharge(t,waterJet)
-   station.tank.draw=(out-discharged)*serving
+   if(waterStart!==undefined){
+    station.tank.draw=0
+    station.tank.liquid.volume=waterStart-out*serving
+   }else station.tank.draw=(out-discharged)*serving
    station.tank.pump=smooth(t,0,.14)*(1-smooth(t,2.06,2.34))
    discharged=out
    level=smooth(time,.9,3.02)
@@ -467,6 +503,38 @@ export function coffee(scene,home,walker,sound,wake,furniture){
    if(label.textContent!==msg)label.textContent=msg
   }
   return animate
+ }
+ body.read=()=>({p:cup.position.toArray(),q:cup.quaternion.toArray(),mode:state,sips,level,cold,
+   spot:spot===tray?'tray':spot===tap?'tap':'table',station:home.taps.indexOf(station)})
+ body.write=(v,remote,age=Infinity)=>{
+   if(home.taps[v.station])select(home.taps[v.station])
+   cup.position.fromArray(v.p);cup.quaternion.fromArray(v.q)
+   spot=v.spot==='tray'?tray:v.spot==='tap'?tap:cup.position.clone()
+   level=v.level;sips=v.sips;cold=v.cold;heat=0
+   if(v.mode==='loose')syncBody()
+   const a=v.action
+   if(a && age<({brew:4650,fill:3270,put:spot===tap?690:400,sip:1040,lift:680})[a.kind]){
+     cup.position.fromArray(a.p);cup.quaternion.fromArray(a.q)
+     transition(remote?'remote':a.kind)
+     started=performance.now()-age
+     if(remote){
+       gesture=a
+       dest.fromArray(a.to);rotation.fromArray(a.turn)
+     }else if(a.kind==='fill'){
+       waterStart=v.remaining+serving
+       pouring=age>=690;discharged=0
+     }
+   }else{
+     if(remote && a?.kind==='sip'){sips=Math.max(0,sips-1);level=sips/3}
+     transition(remote?'remote':v.mode)
+   }
+ }
+ body.accept=()=>transition('held')
+ body.fall=()=>{
+   syncBody()
+   body.mode='free';body.quiet=0
+   body.velocity.setScalar(0);body.spin.setScalar(0)
+   transition('loose')
  }
  return {body,paid,act,use,aimed,canFill,atPanel,update,
   get pickup(){return !ui.hidden&&!grab.hidden?focus:null},

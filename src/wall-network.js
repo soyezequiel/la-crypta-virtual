@@ -105,14 +105,14 @@ class PhonePool extends SimplePool{
   try{await this.unsubscribe?.()}finally{this.destroy()}
  }
 }
-export function phoneSigner(signal,link,connected){
+export function phoneSigner(signal,link,connected,{relays:targets=relays,name='La Crypta · Muro',permission=kind}={}){
  return {async signEvent(request){
   const {BunkerSigner,createNostrConnectURI}=await import('nostr-tools/nip46')
   if(signal.aborted)throw signal.reason
   const secret=generateSecretKey()
-  const uri=createNostrConnectURI({clientPubkey:getPublicKey(secret),relays,
+  const uri=createNostrConnectURI({clientPubkey:getPublicKey(secret),relays:targets,
    secret:Array.from(crypto.getRandomValues(new Uint8Array(16)),v=>v.toString(16).padStart(2,'0')).join(''),
-   perms:['get_public_key','sign_event:'+kind],name:'La Crypta · Muro',url:new URL('./',location.href).href})
+   perms:['get_public_key','sign_event:'+permission],name,url:new URL('./',location.href).href})
   const session=new PhonePool({enableReconnect:true,maxWaitForConnection:10000})
   let timer,abort
   // Close all relay subscriptions together, even if one socket is still opening.

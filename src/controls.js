@@ -142,7 +142,7 @@ export function controls(walker,viewer,go,views,pc,sound,monument,pay,cafe,wall,
     const [id,,,detail]=stops[current]
     if(detail)detailView(walker,viewer,detail,()=>go(id))
     if(stops[current][0]===52){if(navigator.userActivation?.hasBeenActive)sound.enable();tip('Tocá la pared o presioná E para firmar')}
-    if(stops[current][0]===85){$('#night').checked=true;adjust();tip('Cielo nocturno · Los zaps encienden estrellas fugaces')}
+    if(stops[current][0]===85&&!$('#night').disabled){$('#night').checked=true;adjust();tip('Cielo nocturno · Los zaps encienden estrellas fugaces')}
     if(stops[current][0]===53)tip('Tocá el escenario o presioná E para escuchar')
     if(stops[current][0]===82)tip('Tocá el postnet o presioná E para enviar un zap')
     if(stops[current][0]===79)tip('Tocá la miniatura o presioná E')
@@ -201,7 +201,7 @@ export function controls(walker,viewer,go,views,pc,sound,monument,pay,cafe,wall,
     $('#volume').textContent=$('#ambience').value+'%'
     walker.bodycam=motion.checked
     sensitivity=+$('#speed').value
-    const night=Number($('#night').checked)
+    const night=$('#night').disabled?viewer.u.night.value:Number($('#night').checked)
     if(walker.camera.fov!==fov||viewer.u.night.value!==night||viewer.u.bias.value!==ev){
       viewer.u.night.value=night
       viewer.u.bias.value=ev
@@ -217,8 +217,10 @@ export function controls(walker,viewer,go,views,pc,sound,monument,pay,cafe,wall,
     quality.value=recommended
     applyQuality()
     motion.checked=motion.defaultChecked
-    $('#night').checked=false
-    if($('#party').checked)$('#party').click()
+    if(!$('#night').disabled){
+      $('#night').checked=false
+      if($('#party').checked)$('#party').click()
+    }
     for(const e of document.querySelectorAll('input[type=range]'))e.value=e.defaultValue
     adjust(true)
   }
@@ -311,7 +313,8 @@ export function controls(walker,viewer,go,views,pc,sound,monument,pay,cafe,wall,
   const actions=new Set(['KeyE','KeyF','KeyG','KeyR','KeyC','Space'])
   window.addEventListener('keydown',e=>{
     if(pay.active||wall.active||e.metaKey||e.altKey)return
-    if(!state.active&&(!$('#prefs').hidden||!$('#rooms').hidden)&&e.code!=='Escape')return
+    const skyShortcut=e.code==='KeyN'&&!$('#night').disabled&&!$('#prefs').hidden
+    if(!state.active&&(!$('#prefs').hidden||!$('#rooms').hidden)&&e.code!=='Escape'&&!skyShortcut)return
     // Only capture gameplay combinations while the tour owns the keyboard.
     if(e.ctrlKey&&(!state.active||!movement.has(e.code)&&!actions.has(e.code)&&e.code!=='Escape'))return
     if(state.active){
@@ -341,7 +344,7 @@ export function controls(walker,viewer,go,views,pc,sound,monument,pay,cafe,wall,
       if(e.code==='KeyG'&&cafe.act('put'))return
       if(e.code==='KeyE'){interact();return}
     }
-    if(e.code==='KeyN'&&!e.repeat&&!e.ctrlKey&&!e.metaKey&&!e.altKey){$('#night').checked=!$('#night').checked;adjust();return}
+    if(e.code==='KeyN'&&!$('#night').disabled&&!e.repeat&&!e.ctrlKey&&!e.metaKey&&!e.altKey){$('#night').checked=!$('#night').checked;adjust();return}
     if(e.code==='Escape'){pause();close();return}
     if(state.active&&e.code==='Space'){
       e.preventDefault()

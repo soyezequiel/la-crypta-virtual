@@ -112,7 +112,7 @@ export function fireEffects(scene,camera,night,rand){
   const frustum=new T.Frustum(),projection=new T.Matrix4()
   let last=0,stoked=-Infinity
   return {
-    stoke(){stoked=performance.now();uniforms.startAt.value=stoked*.001;last=0},
+    stoke(age=0){stoked=performance.now()-age;uniforms.startAt.value=stoked*.001;last=0},
     update(now,enabled=true){
       if(!enabled){fire.visible=false;return false}
       frustum.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))

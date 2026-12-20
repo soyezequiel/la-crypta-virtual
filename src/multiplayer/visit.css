@@ -1,0 +1,42 @@
+#menu .icons #join {
+  border-radius:26px; width:auto; padding:0 16px; font-size:14px;
+  color:#ffdfab; background:#16120de0; border-color:#ffce8b77;
+}
+#menu:has(#join) #enter {width:auto; padding:0 16px; gap:9px}
+#visit {
+  width:min(390px,94vw); max-height:86dvh; color:#fff7e9; background:#211b16;
+  padding:24px; border:1px solid #ffce8b55; border-radius:18px;
+}
+#visit::backdrop {background:#09070199; backdrop-filter:blur(4px)}
+#visit h2 {font:normal 28px Georgia; margin:0 0 16px}
+#visit button, #visit a {display:flex; align-items:center; justify-content:center;
+  width:100%; border:1px solid #ffce8b55; padding:11px; margin:9px 0; border-radius:20px; color:#fff7e9}
+#visit button:hover, #visit a:hover {background:#ffce8b25}
+#visit .primary {color:#211b16; background:#ffce8b}
+#visit p {font-size:14px; line-height:1.45; color:#eacba0}
+#visit input, #visit select {background:#130f0d; border:1px solid #fff4; border-radius:8px;
+  color:inherit; padding:10px; width:100%; margin:4px 0; font-size:16px}
+#visit button:disabled {opacity:.55}
+#visit select {width:100%;color:inherit;background:#302620;padding:9px;border:1px solid #fff4;border-radius:9px;margin:6px 0}
+#visit [hidden],.visitor[hidden],.visitor [hidden] {display:none!important}
+#presence,.visitor {position:fixed; z-index:2; pointer-events:none; color:#fff3df;
+  font:600 13px Arial; background:#19140edb; border:1px solid #ffda982e; border-radius:20px; padding:7px 12px}
+#presence {left:14px; top:18px}
+body:has(#menu:not([hidden])) #presence {display:none}
+.visitor {left:0;top:0;display:flex; align-items:center; gap:6px; will-change:transform; white-space:nowrap}
+.visitor img {width:27px;height:27px;border-radius:50%}
+.visitor b {position:absolute; bottom:calc(100% + 7px); left:50%; transform:translateX(-50%);
+  background:#fff7e5; color:#38261d; width:max-content; max-width:min(250px,70vw); padding:10px 14px;
+  white-space:normal; overflow-wrap:anywhere; border-radius:15px; text-align:center; font-size:15px}
+.visitor b:after {content:"";position:absolute;bottom:-6px;left:48%;border-top:7px solid #fff7e5;border-inline:6px solid transparent}
+#talk {position:fixed; z-index:6; left:14px; top:58px; display:flex; gap:5px; flex-wrap:wrap; max-width:90vw}
+#talk button,#talk input {border:1px solid #ffda9855; padding:8px 12px; color:#fff3df; background:#19140eea; border-radius:20px; font:600 14px Arial; touch-action:none}
+#talk input {width:min(65vw,310px);font-size:16px;user-select:text}
+#talk button.live {background:#237359}
+#talk [hidden],body:has(#menu:not([hidden])) #talk {display:none}
+#members section {margin:10px 0 16px;border-bottom:1px solid #ffffff27;padding-bottom:8px}
+@media (max-width:480px) {
+  #menu:has(#join) .brand {font-size:0; gap:0}
+  #menu:has(#join) .icons {gap:6px}
+  #menu .icons #join {font-size:13px; padding:0 10px}
+}

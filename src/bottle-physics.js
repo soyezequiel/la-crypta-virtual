@@ -64,5 +64,6 @@ export function liquidPlane(profile,line,radius){
    plane.set(up.x,up.y,up.z,offset(up))
    return active
  }
- return {plane,motion,update,refill(){remaining=initial},get volume(){return remaining}}
+ return {plane,motion,update,refill(){remaining=initial},get volume(){return remaining},
+   set volume(v){remaining=Math.max(0,Math.min(initial,v))}}
 }

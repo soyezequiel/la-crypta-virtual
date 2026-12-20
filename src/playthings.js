@@ -6,6 +6,8 @@ export function playthings(camera,table,smoke,home,layout,sound,viewer,wake,cafe
   const socket=new Vector3(9.92,28.136,3.045)
   const shot={pool:true,precise:false},fire={label:'Avivar las brasas'},light={}
   function target(event){
+    const sky=controls.sky?.target(event)
+    if(sky)return sky
     const p=camera.position
     const pool=p.z>4.35&&p.z<5.48&&p.x>1.19&&p.x<5.79&&p.y>3.91&&p.y<8.1
     const nearFire=layout.active&&p.distanceToSquared(coals)<5.3
@@ -49,15 +51,18 @@ export function playthings(camera,table,smoke,home,layout,sound,viewer,wake,cafe
     const item=target(event)
     if(!item)return false
     sound.enable()
+    if(item===controls.sky)controls.sky.use()
     if(item===shot)table.shoot(point)
-    if(item===fire){smoke.stoke();sound.contact('embers',coals,.85)}
+    if(item===fire){smoke.stoke();sound.contact('embers',coals,.85);controls.onFire?.()}
     if(item===light){
       home.neon.value=1-home.neon.value
+      controls.onLight?.()
       sound.contact('switch',socket,.9)
     }
     viewer.resetView()
     wake()
     return true
   }
-  return {target,use}
+  const controls={target,use}
+  return controls
 }

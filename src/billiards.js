@@ -25,51 +25,120 @@ export function rack(){
   return spots.map(([x,y])=>({x,y,z:height,vx:0,vy:0,fall:0}))
 }
 
-// Equal mass impacts. At maximum speed each substep travels less than half a radius.
-export function advance(balls,dt,hit){
-  for(let remaining=dt;remaining>0;remaining-=1/240){
-    const h=Math.min(remaining,1/240)
-    for(const [i,b] of balls.entries()){
-      if(b.fall){
-        b.fall=Math.min(.35,b.fall+h)
-        b.z=height-4.9*b.fall*b.fall
+// Every browser runs the same whole steps, regardless of rendering cadence.
+// A legal shot (<= 2.55 m/s) stops well inside six seconds under cloth drag.
+const hz=240, h=1/hz, maxTicks=6*hz
+const silent=()=>{}
+function step(balls,hit){
+  for(const [i,b] of balls.entries()){
+    if(b.fall){
+      b.fall=Math.min(.35,b.fall+h)
+      b.z=height-4.9*b.fall*b.fall
+      continue
+    }
+    b.x+=h*b.vx;b.y+=h*b.vy
+    const speed=Math.sqrt(b.vx*b.vx+b.vy*b.vy)
+    if(speed){
+      const drag=Math.max(0,1-h*(.51/speed+.2))
+      b.vx*=drag;b.vy*=drag
+      const pocket=pockets.find(p=>(p.x-b.x)**2+(p.y-b.y)**2<.081**2)
+      if(pocket){
+        b.x=pocket.x;b.y=pocket.y;b.fall=h;b.vx=b.vy=0
+        hit('pocket',b,1)
         continue
       }
-      b.x+=h*b.vx;b.y+=h*b.vy
-      const speed=Math.hypot(b.vx,b.vy)
-      if(speed){
-        const drag=Math.max(0,1-h*(.51/speed+.2))
-        b.vx*=drag;b.vy*=drag
-        const pocket=pockets.find(p=>(p.x-b.x)**2+(p.y-b.y)**2<.081**2)
-        if(pocket){
-          b.x=pocket.x;b.y=pocket.y;b.fall=h;b.vx=b.vy=0
-          hit('pocket',b,1)
-          continue
-        }
-        if(b.x<2.4||b.x>4.436){
-          b.x=T.MathUtils.clamp(b.x,2.4,4.436)
-          hit('rail',b,Math.abs(b.vx));b.vx*=-.79
-        }
-        if(b.y<5.142||b.y>6.134){
-          b.y=T.MathUtils.clamp(b.y,5.142,6.134)
-          hit('rail',b,Math.abs(b.vy));b.vy*=-.79
-        }
+      if(b.x<2.4||b.x>4.436){
+        b.x=T.MathUtils.clamp(b.x,2.4,4.436)
+        hit('rail',b,Math.abs(b.vx));b.vx*=-.79
       }
-      for(let j=0;j<i;j++){
-        const a=balls[j]
-        if(a.fall)continue
-        const dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy)
-        if(d>=2*radius||!d)continue
-        const x=dx/d,y=dy/d,push=radius-d/2
-        b.x+=push*x;b.y+=push*y;a.x-=push*x;a.y-=push*y
-        const impulse=.968*((a.vx-b.vx)*x+(a.vy-b.vy)*y)
-        if(impulse<=0)continue
-        b.vx+=impulse*x;b.vy+=impulse*y;a.vx-=impulse*x;a.vy-=impulse*y
-        hit('resin',b,impulse)
+      if(b.y<5.142||b.y>6.134){
+        b.y=T.MathUtils.clamp(b.y,5.142,6.134)
+        hit('rail',b,Math.abs(b.vy));b.vy*=-.79
       }
+    }
+    for(let j=0;j<i;j++){
+      const a=balls[j]
+      if(a.fall)continue
+      const dx=b.x-a.x,dy=b.y-a.y,d=Math.sqrt(dx*dx+dy*dy)
+      if(d>=2*radius||!d)continue
+      const x=dx/d,y=dy/d,push=radius-d/2
+      b.x+=push*x;b.y+=push*y;a.x-=push*x;a.y-=push*y
+      const impulse=.968*((a.vx-b.vx)*x+(a.vy-b.vy)*y)
+      if(impulse<=0)continue
+      b.vx+=impulse*x;b.vy+=impulse*y;a.vx-=impulse*x;a.vy-=impulse*y
+      hit('resin',b,impulse)
     }
   }
   return balls.some(b=>b.vx||b.vy||b.fall&&b.fall<.35)
+}
+
+function simulation(initial,shot){
+  const balls=shot.rack?rack():initial.map(b=>({...b}))
+  let tick=0,moving=!shot.rack
+  if(moving)Object.assign(balls[0],{vx:shot.vx,vy:shot.vy})
+  return {
+    balls,
+    get moving(){return moving},
+    run(ms,hit=silent,roll){
+      const until=Math.min(maxTicks,Math.floor(ms*hz/1000))
+      while(moving && tick<until){
+        if(roll)for(const [i,b] of balls.entries())if(b.vx||b.vy)roll(i,b,h)
+        // Skip old sounds when a hidden tab catches up.
+        moving=step(balls,until-tick<=hz/10?hit:silent)
+        tick++
+        if(tick===maxTicks)moving=false
+        if(!moving)for(const b of balls)b.vx=b.vy=0
+      }
+      return balls
+    }
+  }
+}
+
+export function settled(initial,shot){
+  return simulation(initial,shot).run(Infinity)
+}
+
+export function poolTable({clock=()=>performance.now(),sync=silent,hit=silent,roll}={}){
+  let balls=rack(),play=null,start=0
+  sync(balls)
+  return {
+    get balls(){return balls},
+    get moving(){return !!play?.moving},
+    get reset(){return balls[0].fall>0||balls.slice(1).every(b=>b.fall)},
+    restore(initial){
+      play=null
+      balls=initial.map(b=>({...b}))
+      sync(balls)
+    },
+    play(initial,shot,age=0){
+      play=simulation(initial,shot)
+      start=clock()-age
+      balls=play.balls
+      if(age<100)hit(shot.rack?'rail':'cue',balls[0],shot.rack?1:1.5)
+      play.run(age,hit,roll)
+      sync(balls)
+    },
+    shoot(target){
+      if(this.moving)return false
+      let shot={rack:true}
+      if(!this.reset){
+        let dx=target.x-balls[0].x,dy=target.y-balls[0].y
+        const d=Math.hypot(dx,dy)
+        if(d<.06){dx=-.59;dy=-.135}
+        const k=Math.min(2.55,1.29+d*.85)/Math.hypot(dx,dy)
+        shot={vx:dx*k,vy:dy*k}
+      }
+      if(this.onShot)return this.onShot(shot)
+      this.play(balls,shot)
+      return true
+    },
+    update(){
+      if(!this.moving)return false
+      play.run(clock()-start,hit,roll)
+      sync(balls)
+      return true
+    }
+  }
 }
 
 export function billiards(scene,home,kit,sound){
@@ -77,7 +146,6 @@ export function billiards(scene,home,kit,sound){
   kit.rod([2.72,4.98,3.913],[3.11,4.98,3.913],.014,0x45241a)
   kit.rod([3.11,4.98,3.913],[4.12,4.98,3.913],.009,0xc99d65)
   kit.rod([4.12,4.98,3.913],[4.134,4.98,3.913],.009,0x375766)
-  let balls=rack(),moving=false
   const sphere=new T.SphereGeometry(radius,28,18)
   const material=new T.ShaderMaterial({
     uniforms:{night:home.night},
@@ -103,7 +171,7 @@ export function billiards(scene,home,kit,sound){
         props=vec4(0.);
       }`
   })
-  const mesh=new T.InstancedMesh(sphere,material,balls.length)
+  const mesh=new T.InstancedMesh(sphere,material,spots.length)
   const shade=new T.InstancedMesh(new T.PlaneGeometry(.119,.119),new T.ShaderMaterial({
     transparent:true,depthWrite:false,
     vertexShader:`varying vec2 st; void main(){
@@ -111,18 +179,18 @@ export function billiards(scene,home,kit,sound){
     }`,
     fragmentShader:`varying vec2 st; layout(location=1) out vec4 props;
       void main(){gl_FragColor=vec4(0.,0.,0.,.72*exp(-23.*dot(st,st)));props=vec4(0.);}`
-  }),balls.length)
+  }),spots.length)
   for(const m of [mesh,shade]){
     m.boundingSphere=new T.Sphere(new T.Vector3(3.42,5.64,height),1.38)
     m.layers.set(1)
     scene.add(m)
   }
   const matrix=new T.Matrix4(),axis=new T.Vector3(),turn=new T.Quaternion()
-  const rolls=balls.map((_,i)=>{
+  const rolls=spots.map((_,i)=>{
     mesh.setColorAt(i,new T.Color().fromArray(home.materials[117+i].base))
     return new T.Quaternion()
   })
-  function sync(){
+  function sync(balls){
     for(const [i,b] of balls.entries()){
       matrix.makeRotationFromQuaternion(rolls[i]).setPosition(b.x,b.y,b.z)
       mesh.setMatrixAt(i,matrix)
@@ -130,35 +198,12 @@ export function billiards(scene,home,kit,sound){
     }
     mesh.instanceMatrix.needsUpdate=shade.instanceMatrix.needsUpdate=true
   }
-  sync()
   function hit(kind,b,speed){
     if(speed>.11)sound.contact(kind,b,Math.min(1,speed*.73))
   }
-  return {
-    get balls(){return balls},
-    get moving(){return moving},
-    get reset(){return balls[0].fall>0||balls.slice(1).every(b=>b.fall)},
-    shoot(target){
-      if(moving)return
-      if(this.reset){balls=rack();sync();hit('rail',balls[0],1);return}
-      const cue=balls[0]
-      let dx=target.x-cue.x,dy=target.y-cue.y
-      const d=Math.hypot(dx,dy)
-      if(d<.06){dx=-.59;dy=-.135}
-      const k=Math.min(2.55,1.29+d*.85)/Math.hypot(dx,dy)
-      cue.vx=dx*k;cue.vy=dy*k
-      moving=true
-      hit('cue',cue,1.5)
-    },
-    update(dt){
-      if(!moving)return false
-      for(const [i,b] of balls.entries()){
-        const speed=Math.hypot(b.vx,b.vy)
-        if(speed)rolls[i].premultiply(turn.setFromAxisAngle(axis.set(-b.vy,b.vx,0).normalize(),speed*dt/radius))
-      }
-      moving=advance(balls,dt,hit)
-      sync()
-      return true
-    }
+  function roll(i,b,dt){
+    const speed=Math.hypot(b.vx,b.vy)
+    rolls[i].premultiply(turn.setFromAxisAngle(axis.set(-b.vy,b.vx,0).normalize(),speed*dt/radius))
   }
+  return poolTable({sync,hit,roll})
 }

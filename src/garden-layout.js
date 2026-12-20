@@ -54,8 +54,14 @@ export function gardenLayout(scene,home,walker,sound,viewer,checkbox){
      walker.onInput()
    }
  }
- checkbox.onchange=()=>apply(checkbox.checked)
+ const layout={apply,get active(){return active}}
+ checkbox.onchange=()=>{
+   if(layout.intent){
+     layout.intent(checkbox.checked)
+     checkbox.checked=active
+   }else apply(checkbox.checked)
+ }
  apply(false,false)
- return {apply,get active(){return active}}
+ return layout
 }
 

@@ -52,6 +52,7 @@ function performanceNotes(){
   return score.sort((a,b)=>a[0]-b[0])
 }
 const concert=performanceNotes()
+export const concertDuration=Math.max(...concert.map(([at,,duration])=>at+duration))
 const nocturne=[
   [0,50,10,.012,'air'],[1.35,57,9,.009,'air'],[3,64,7,.006,'air'],
   [9,53,8,.009,'air'],[10.5,60,7,.008,'air'],[12.4,69,6,.004,'air']
@@ -110,14 +111,14 @@ export function music(ctx,walker,rooms,spatial,night,refresh){
     quietUntil=t+6
     if(kind==='stage')refresh()
   }
-  function start(kind,score,point,range){
+  function start(kind,score,point,range,offset=0){
     stop(.38)
     const bus=ctx.createGain(),speaker=point?spatial(point,range):null
     if(speaker){
       bus.connect(speaker)
       speaker.connect(kind==='obelisk'?rooms.souvenir:rooms.stage)
     }else bus.connect(rooms.music)
-    const time=ctx.currentTime+.025
+    const time=ctx.currentTime+.025-offset
     current={kind,score,time,bus,index:0,voices:new Set(),
       release(){bus.disconnect();speaker?.disconnect()}}
     schedule(ctx.currentTime)
@@ -139,6 +140,7 @@ export function music(ctx,walker,rooms,spatial,night,refresh){
   function discover(kind){
     if(!enabled||found.has(kind)||(video&&!video.paused)||(current&&current.kind!=='night'))return
     found.add(kind)
+    if(player.request)return player.request(kind)
     start(kind,discoveries[kind],kind==='coin'?coin:miniature,1.7)
   }
   function update(now){
@@ -157,7 +159,8 @@ export function music(ctx,walker,rooms,spatial,night,refresh){
     }else coinSince=null
     if(inGarden&&!still&&!current&&now-lastMove>9&&now>Math.max(quietUntil,nightAfter)){
       still=true;nightAfter=now+48
-      start('night',nocturne)
+      if(player.request)player.request('night')
+      else start('night',nocturne)
     }
   }
   function toggleStage(){
@@ -175,6 +178,22 @@ export function music(ctx,walker,rooms,spatial,night,refresh){
     rooms.music.gain.setTargetAtTime(v,ctx.currentTime,.045)
     if(!enabled)stop(.24)
   }
-  return {update,toggleStage,discover,attach,volume,explore:v=>exploring=v,
+  function align(kind,position){
+    if(!kind){
+      if(current)stop(.12)
+      return
+    }
+    if(!enabled)return
+    const error=ctx.currentTime-position-current?.time
+    if(current?.kind===kind&&Math.abs(error)<.65){
+      current.time+=Math.max(-.06,Math.min(.06,error))
+    }else if(kind==='stage')start(kind,concert,stage,4.6,position)
+    else if(kind==='obelisk')start(kind,discoveries.obelisk,miniature,1.7,position)
+    else if(kind==='coin')start(kind,discoveries.coin,coin,1.7,position)
+    else if(kind==='night')start(kind,nocturne,null,0,position)
+  }
+  const player={update,toggleStage,discover,attach,volume,align,explore:v=>exploring=v,
+    get position(){return current?ctx.currentTime-current.time:null},
     get playing(){return current?.kind==='stage'}}
+  return player
 }

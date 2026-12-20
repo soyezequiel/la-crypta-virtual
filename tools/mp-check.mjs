@@ -1,0 +1,385 @@
+import assert from 'node:assert/strict'
+import {chromium} from 'playwright'
+import {WebSocket} from 'ws'
+import {generateSecretKey,getPublicKey,finalizeEvent,verifyEvent} from 'nostr-tools/pure'
+import {encrypt,decrypt,getConversationKey} from 'nostr-tools/nip44'
+import {authorize,kinds,validGrant,readProfile,now} from '../src/multiplayer/identity.js'
+import {startLab} from './mp-lab.mjs'
+
+const key = generateSecretKey()
+const account = getPublicKey(key)
+const sign = event=>finalizeEvent(event,key)
+const signer = {getPublicKey:()=>account,signEvent:sign}
+const topic = 'test'
+const first = await authorize(topic,signer)
+const second = await authorize(topic,signer)
+assert.notEqual(first.session, second.session)
+assert.equal(first.account,second.account)
+assert(validGrant(first.grant,topic))
+assert(!validGrant(first.grant,'wrong'))
+assert(!validGrant(first.grant,topic,first.until))
+assert(!validGrant({...JSON.parse(JSON.stringify(first.grant)),sig:'0'.repeat(128)},topic))
+assert.throws(()=>first.sign(kinds.admin,{}))
+assert.throws(()=>first.sign(9735,{}))
+assert(verifyEvent(first.sign(kinds.change,{object:'chair'})))
+await assert.rejects(authorize(topic,{...signer,signEvent:()=>Promise.reject(Error('rechazo'))}))
+await assert.rejects(authorize(topic,{...signer,signEvent:e=>finalizeEvent(e,generateSecretKey())}))
+await assert.rejects(authorize(topic,{...signer,signEvent:e=>sign({...e,content:'{}'})}))
+const profile = {kind:0,tags:[],created_at:now(),content:'{"name":"Sol"}'}
+const other = finalizeEvent(profile,generateSecretKey())
+assert.equal(readProfile(other).name,readProfile(sign({...profile})).name)
+assert.notEqual(other.pubkey,account)
+first.close()
+assert.throws(()=>first.sign(kinds.change,{}))
+second.close()
+console.log('Permisos, cuenta, firmas, vencimiento, dos sesiones, homónimos y cierre OK')
+
+// Act as a phone over the isolated relay, including encrypted NIP-46 replies.
+async function phone(page,url) {
+  const app = generateSecretKey()
+  const link = page.locator('#visit a')
+  await link.waitFor({timeout:10000})
+  const uri = new URL(await link.getAttribute('href'))
+  const socket = new WebSocket(uri.searchParams.get('relay'),{origin:new URL(url).origin})
+  const send = (...args)=>socket.send(JSON.stringify(args))
+  const conversation = getConversationKey(app,uri.host)
+  function reply(id,result) {
+    send('EVENT',finalizeEvent({kind:24133,tags:[['p',uri.host]],created_at:now(),
+      content:encrypt(JSON.stringify({id,result}),conversation)},app))
+  }
+  socket.onopen = () => {
+    send('REQ','mobile',{kinds:[24133],authors:[uri.host]})
+    reply('connect',uri.searchParams.get('secret'))
+  }
+  socket.onmessage = ({data}) => {
+    const [type,,e] = JSON.parse(data)
+    if (type !== 'EVENT') return
+    const {id,method,params} = JSON.parse(decrypt(e.content,conversation))
+    if (method === 'get_public_key') return reply(id,account)
+    assert.equal(method,'sign_event')
+    const request = JSON.parse(params[0])
+    assert.equal(request.kind,kinds.grant)
+    reply(id,JSON.stringify(sign(request)))
+  }
+  try {
+    await page.waitForFunction(id=>crypta.multiplayer.identity?.account === id,account,{timeout:12000})
+  } finally {socket.close()}
+}
+
+const lab = await startLab()
+const errors = []
+const browser = await chromium.launch({channel:'chrome',args:['--enable-gpu','--use-fake-ui-for-media-stream',
+  '--use-fake-device-for-media-stream','--disable-background-timer-throttling','--disable-renderer-backgrounding']})
+async function open(secret, touch=true) {
+  const page = await browser.newPage({isMobile:touch,hasTouch:touch,viewport:{width:844,height:390}})
+  page.on('pageerror',e=>{errors.push(e.message);console.error(e.message)})
+  page.on('console',msg=>{if(msg.type()==='error' && !/Content Security Policy|Refused to connect|Failed to fetch/.test(msg.text())) console.log(msg.text().slice(0,160))})
+  await page.exposeFunction('fixtureSign',event=>finalizeEvent(event,secret))
+  await page.addInitScript(id=>{
+    localStorage.setItem('crypta.graphics.desktop','performance')
+    window.nostr={getPublicKey:()=>id,signEvent:e=>window.fixtureSign(e)}
+  },getPublicKey(secret))
+  await page.goto(lab.url+'?multijugador=qa')
+  await page.waitForSelector('#join',{timeout:90000})
+  page.setDefaultTimeout(10000)
+  return page
+}
+async function enter(page) {
+  await page.click('#join')
+  await page.click('#extension')
+  await page.waitForFunction(()=>crypta.multiplayer.identity && !document.querySelector('#visit').open)
+  if (!await page.evaluate(()=>crypta.state.active)) await page.click('#enter')
+}
+try {
+  const a = await open(key)
+  await a.screenshot({path:'work/multiplayer/inicio.png'})
+  await a.evaluate(()=>{crypta.multiplayer.game.home.neon.value=1-crypta.multiplayer.game.home.neon.value})
+  await enter(a)
+  assert(await a.evaluate(()=>!!crypta.multiplayer.game.home.neon.value===crypta.multiplayer.initial.get('garden/neon')))
+  await a.tap('#pause')
+  await a.click('#join')
+  await a.click('#logout')
+  await a.click('#byPhone')
+  await phone(a,lab.url)
+  console.log('Extensión y teléfono NIP-46 OK')
+  const b = await open(generateSecretKey())
+  await enter(b)
+  await a.waitForFunction(()=>[...crypta.multiplayer.mesh.peers.values()].some(p=>p.channel?.readyState==='open' && p.pose))
+  await b.evaluate(()=>crypta.go(4))
+  await a.waitForFunction(()=>[...crypta.multiplayer.mesh.peers.values()][0]?.pose.x < 4)
+  await b.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')))
+  await b.waitForFunction(()=>[...crypta.multiplayer.avatars.values()].some(m=>m.root.visible))
+  assert.equal(await b.evaluate(()=>crypta.renderer.getContext().getError()),0)
+  console.log('Presencia, movimiento, avatar, reanudación OK')
+  await a.evaluate(()=>crypta.go(4))
+  await b.bringToFront()
+  if (!await b.evaluate(()=>crypta.state.active)) await b.tap('#enter')
+  await b.waitForFunction(()=>[...crypta.multiplayer.mesh.peers.values()].some(p=>p.pose&&crypta.camera.position.distanceTo(p.pose)<1))
+  await b.evaluate(()=>{
+    const mode=document.querySelector('#voice')
+    mode.value='push'
+    return mode.onchange()
+  })
+  await b.keyboard.down('v')
+  await b.waitForFunction(()=>[...crypta.multiplayer.mesh.peers.values()].some(p=>p.sender?.track?.enabled))
+  await a.waitForFunction(()=>crypta.multiplayer.voice.sources.size===1)
+  await b.keyboard.up('v')
+  await b.waitForFunction(()=>!crypta.multiplayer.voice.track.enabled && [...crypta.multiplayer.mesh.peers.values()].every(p=>!p.sender.track))
+  await b.keyboard.down('v')
+  await b.evaluate(()=>window.dispatchEvent(new Event('blur')))
+  assert(!await b.evaluate(()=>crypta.multiplayer.voice.track.enabled))
+  await b.keyboard.up('v')
+  await b.tap('#enter')
+  await b.keyboard.press('t')
+  await b.keyboard.type('wasd')
+  await b.keyboard.press('Enter')
+  await a.waitForFunction(()=>document.querySelector('.visitor b')?.textContent==='wasd')
+  assert(await a.evaluate(()=>[...crypta.multiplayer.mesh.peers.values()].every(p=>p.until*1000>Date.now())))
+  await a.evaluate(async()=>{
+    const media=navigator.mediaDevices
+    const original=media.getUserMedia
+    media.getUserMedia=async()=>{throw new DOMException('Permiso denegado','NotAllowedError')}
+    const mode=document.querySelector('#voice')
+    mode.value='open'
+    await mode.onchange()
+    media.getUserMedia=original
+    if (mode.value!=='off' || !crypta.multiplayer.voice.sources.size) throw Error('permiso')
+  })
+  assert.equal(lab.relays.get('first').store.size,0)
+  console.log('Audio espacial, pulsar para hablar, pérdida de foco y burbuja efímera OK')
+  const {inventoryTest}=await import('./mp-objects.mjs')
+  const {candle,water,cup}=await inventoryTest(a,b)
+  const total=lab.relays.get('first').store.size
+  const chairId = 'chair/3544,10979,3824'
+  async function pickup(p) {
+    await p.evaluate(()=>{
+      crypta.walker.place(['Prueba',null,[3.544,12.14,4.96],[3.544,11.17,4.067]])
+      crypta.bottles.use()
+    })
+    await p.waitForFunction(()=>crypta.bottles.held?.chair)
+  }
+  await pickup(b)
+  await a.waitForFunction(id=>crypta.multiplayer.objects.get(id).mode==='remote',chairId)
+  assert.equal(lab.relays.get('first').store.size,total)
+  await b.evaluate(()=>{
+    crypta.go(46)
+    crypta.walker.pitch=-.65
+    crypta.walker.aim()
+  })
+  await b.waitForTimeout(1300)
+  await b.evaluate(()=>crypta.bottles.release('drop'))
+  await b.waitForFunction(id=>crypta.multiplayer.shared.log.head(id)&&!crypta.multiplayer.flights.has(id),chairId,{timeout:25000}).catch(async error=>{
+    console.log(await b.evaluate(id=>{
+      const l=crypta.multiplayer, o=l.objects.get(id)
+      return [o.mode,o.quiet,o.group.position,o.velocity,l.shared.leases.get(id),l.loaded,crypta.state.active,document.hidden]
+    },chairId),errors.slice(0,2))
+    throw error
+  })
+  await a.waitForFunction(id=>crypta.multiplayer.shared.log.head(id)&&!crypta.multiplayer.flights.has(id),chairId)
+  await b.waitForFunction(()=>!crypta.multiplayer.pending)
+  const chairPosition = (p)=>p.evaluate(id=>crypta.multiplayer.objects.get(id).group.position.toArray(),chairId)
+  const expected = await chairPosition(b)
+  assert(expected[1]>18)
+  assert.deepEqual(await chairPosition(a),expected)
+  const moves = [...lab.relays.get('first').store.values()].filter(e=>JSON.parse(e.content).object===chairId)
+  assert.equal(moves.length,2)
+  assert.equal(moves.filter(e=>JSON.parse(e.content).value.flight).length,1)
+  console.log('Silla compartida en jardín',expected)
+  // Use actual breakable candle colliders above the lawn. A ground impact
+  // or the other browser's signed result alone must not satisfy this test.
+  const pair=await a.evaluate(()=>crypta.bottles.items.filter(o=>o.candle && o.mode==='home')
+    .slice(0,2).map(o=>crypta.multiplayer.ids.get(o)))
+  assert.equal(pair.length,2)
+  const at=Date.now()+600
+  await Promise.all([a,b].map((page,i)=>page.evaluate(async({pair,i,at})=>{
+    const l=crypta.multiplayer
+    const bodies=pair.map(id=>l.objects.get(id))
+    window.airHits=[]
+    for(const body of bodies){
+      const hit=body.onHit
+      body.onHit=(speed,surface,other)=>{
+        if(bodies.includes(other))window.airHits.push([speed,body.group.position.z])
+        hit(speed,surface,other)
+      }
+    }
+    const body=bodies[i],side=i?1:-1
+    if(!l.shared.begin(pair[i]))throw Error('vela ocupada')
+    body.mode='held'
+    body.group.position.set(4.24+side,25,3.55)
+    body.group.quaternion.identity()
+    await new Promise(r=>setTimeout(r,Math.max(0,at-Date.now())))
+    body.mode='free'
+    body.velocity.set(-side*6.5,0,0)
+    body.spin.setScalar(0)
+    if(!crypta.bottles.released(body,true))throw Error('lanzamiento de vela')
+  },{pair,i,at})))
+  for(const page of [a,b])await page.waitForFunction(ids=>ids.every(id=>
+    crypta.multiplayer.objects.get(id).mode==='broken' && !crypta.multiplayer.flights.has(id)) &&
+    !crypta.multiplayer.pending,pair)
+  const impacts=await Promise.all([a,b].map(page=>page.evaluate(ids=>({
+    hits:window.airHits,heads:ids.map(id=>crypta.multiplayer.shared.log.head(id)),
+    positions:ids.map(id=>crypta.multiplayer.objects.get(id).group.position.toArray())
+  }),pair)))
+  assert.deepEqual(impacts[0],impacts[1])
+  assert.equal(impacts[0].hits.length,2)
+  assert(impacts[0].hits.every(([speed,z])=>speed>6 && z>3))
+  console.log('Dos velas lanzadas en el jardín · ambas escenas calcularon la rotura en el aire',impacts[0].hits)
+  const lights=await b.evaluate(()=>{
+    const {home,play,monument}=crypta.multiplayer.game
+    home.neon.value=1-home.neon.value
+    play.onLight()
+    play.onFire()
+    return [home.neon.value,monument.toggle()]
+  })
+  await a.waitForFunction(([light,on])=>{
+    const {game,shared}=crypta.multiplayer
+    return game.home.neon.value===light && game.monument.active===on && shared.log.head('garden/fire')
+  },lights)
+  await b.waitForFunction(()=>!crypta.multiplayer.pending)
+  console.log('Neón, brasero y Obelisco OK')
+  for (const p of [a,b]) await p.evaluate(()=>crypta.layout.apply(true))
+  await a.evaluate(()=>{
+    window.realClock=Date.now
+    Date.now=()=>window.realClock()+4000
+    crypta.multiplayer.peerConnected()
+  })
+  await b.evaluate(()=>{
+    const {position}=crypta.play.sky.plate
+    const {x,y,z}=position
+    crypta.walker.place(['Selector',null,[x-1.35,y,2.92],[x,y,z]])
+    crypta.multiplayer.game.wake()
+  })
+  await b.waitForFunction(()=>crypta.play.target()===crypta.play.sky)
+  await b.waitForTimeout(350)
+  await b.screenshot({path:'work/multiplayer/selector.png'})
+  const night=await b.evaluate(()=>{
+    crypta.play.use()
+    crypta.multiplayer.game.sound.toggleStage()
+    return crypta.multiplayer.environment.sky.night
+  })
+  await a.waitForFunction(n=>crypta.multiplayer.game.home.night.value===Number(n) &&
+    crypta.multiplayer.game.sound.playing,night)
+  await a.keyboard.press('n')
+  assert.equal(await a.evaluate(()=>!!crypta.multiplayer.game.home.night.value),night)
+  await b.waitForTimeout(1100)
+  const positions=await Promise.all([a,b].map(p=>p.evaluate(()=>crypta.multiplayer.game.sound.score.position)))
+  assert(positions.every(n=>n>.5) && Math.abs(positions[0]-positions[1])<.45,positions.join(','))
+  await a.evaluate(()=>crypta.multiplayer.game.sound.setMusic(0))
+  assert(await b.evaluate(()=>crypta.multiplayer.game.sound.playing))
+  await a.evaluate(()=>crypta.multiplayer.game.sound.setMusic(.6))
+  await a.waitForFunction(()=>crypta.multiplayer.game.sound.playing)
+  await b.evaluate(()=>crypta.multiplayer.game.sound.toggleStage())
+  await a.waitForFunction(()=>!crypta.multiplayer.game.sound.playing)
+  await a.evaluate(()=>{Date.now=window.realClock;crypta.multiplayer.peerConnected()})
+  await b.evaluate(()=>crypta.pc.toggle())
+  for (const p of [a,b]) await p.waitForFunction(()=>crypta.pc.video.currentTime>.4)
+  await b.evaluate(()=>crypta.pc.toggle())
+  await a.waitForFunction(()=>crypta.pc.video.paused)
+  const video=await Promise.all([a,b].map(p=>p.evaluate(()=>crypta.pc.video.currentTime)))
+  assert(Math.abs(video[0]-video[1])<.8,video.join(','))
+  console.log('Relojes desfasados cuatro segundos y video de laptop OK',video)
+  await b.waitForFunction(()=>!crypta.multiplayer.pending)
+  console.log('Cielo, escena, volumen independiente y pausa compartida OK',positions)
+  lab.online(false)
+  await b.waitForFunction(()=>!crypta.multiplayer.mesh.sockets.size)
+  await b.evaluate(()=>{
+    const d=crypta.multiplayer.objects.get('door/kitchen')
+    d.open=false
+    crypta.doors.onIntent(d)
+  })
+  await a.waitForFunction(()=>!crypta.multiplayer.objects.get('door/kitchen').open,null,{polling:100}).catch(async err=>{
+    for (const page of [a,b]) console.log(await page.evaluate(()=>{
+      const l=crypta.multiplayer
+      return [l.shared.log.head('door/kitchen'),l.pending,l.loaded,document.hidden,l.lastDisconnect,
+        [...l.mesh.peers.values()].map(p=>[p.channel?.readyState,p.pc?.connectionState])]
+    }))
+    throw err
+  })
+  await b.bringToFront()
+  const shot=await a.evaluate(()=>{
+    const {mesh,shared}=crypta.multiplayer
+    window.poolFrames=0
+    const broadcast=mesh.broadcast
+    mesh.broadcast=(m,...args)=>{
+      if (m.type==='move' && m.id==='pool') window.poolFrames++
+      return broadcast(m,...args)
+    }
+    // Model minimization precisely: animation stops but network timers keep running.
+    const raf=window.requestAnimationFrame
+    const paused=[]
+    window.requestAnimationFrame=callback=>paused.push(callback)
+    window.resumeGame=()=>{
+      window.requestAnimationFrame=raf
+      for(const callback of paused)requestAnimationFrame(callback)
+      return [crypta.table.moving,paused.length>0,window.poolFrames]
+    }
+    crypta.table.shoot({x:2.77,y:5.76})
+    return shared.log.head('pool')
+  })
+  assert(shot)
+  await b.waitForFunction(id=>crypta.table.moving && crypta.multiplayer.shared.log.head('pool')===id,shot)
+  let balls
+  try {
+    assert.equal(await b.evaluate(()=>crypta.table.shoot({x:3,y:6})),false)
+    await b.waitForFunction(()=>!crypta.table.moving)
+    balls=await b.evaluate(()=>crypta.table.balls)
+    assert.notEqual(balls[0].x,4.152)
+    assert.equal(await b.evaluate(()=>crypta.multiplayer.shared.leases.has('pool')),false)
+  } finally {
+    assert.deepEqual(await a.evaluate(()=>window.resumeGame()),[true,true,0])
+  }
+  await a.waitForFunction(()=>!crypta.table.moving)
+  assert.deepEqual(await a.evaluate(()=>crypta.table.balls),balls)
+  console.log('El espectador terminó con la animación del tirador suspendida. Siete bolas idénticas al volver')
+  await a.evaluate(()=>crypta.multiplayer.logout())
+  await b.waitForFunction(()=>crypta.multiplayer.mesh.peers.size === 0)
+  lab.online(true)
+  await b.waitForFunction(()=>!crypta.multiplayer.pending)
+  await a.close()
+  await b.close()
+  const c = await open(generateSecretKey())
+  await enter(c)
+  await c.waitForFunction(id=>crypta.multiplayer.shared.log.head(id),chairId)
+  await c.waitForFunction(()=>crypta.multiplayer.shared.log.head('pool'))
+  assert.deepEqual(await c.evaluate(()=>crypta.table.balls),balls)
+  assert.equal([...lab.relays.get('first').store.values()].filter(e=>JSON.parse(e.content).object==='pool').length,1)
+  console.log('Un solo impulso firmado, recuperación de cada bola desde un perfil nuevo OK')
+  assert.deepEqual(await chairPosition(c),expected)
+  await c.waitForFunction(()=>crypta.cafe.state==='rest' && !crypta.multiplayer.incomplete)
+  assert.deepEqual(await c.evaluate(()=>crypta.cafe.body.read()),cup)
+  await c.waitForFunction(v=>Math.abs(crypta.multiplayer.game.home.taps[crypta.cafe.body.read().station].tank.liquid.volume-v)<1e-10,water)
+  assert.equal(await c.evaluate(()=>crypta.multiplayer.objects.get('door/kitchen').open),false)
+  console.log('Corte, reintento, cierre completo y perfil limpio OK')
+  assert.equal(await c.evaluate(()=>!!crypta.multiplayer.game.home.night.value),night)
+  await c.evaluate(id=>{
+    const l=crypta.multiplayer,body=l.objects.get(id)
+    if (body.mode!=='broken' || crypta.bottles.repair(body)) throw Error('vela')
+    l.owner=l.identity.account
+    if (!crypta.bottles.repair(body)) throw Error('animal')
+  },candle)
+  await c.waitForFunction(id=>crypta.multiplayer.objects.get(id).mode==='home'&&!crypta.multiplayer.pending,candle)
+  console.log('Reposición reservada a animales OK')
+  await c.evaluate(async()=>{
+    const l=crypta.multiplayer
+    l.owner=l.identity.account
+    if (!await l.admin.act('party',null,true) || !crypta.layout.active) throw Error('montaje')
+  })
+  await c.waitForFunction(()=>!crypta.multiplayer.pending)
+  lab.online(false)
+  await c.waitForFunction(()=>!crypta.multiplayer.mesh.sockets.size)
+  await c.evaluate(async id=>{
+    const l=crypta.multiplayer
+    l.shared.log.commit('door/kitchen',true)
+    l.shared.begin(id)
+    if (!l.pending || !await l.admin.act('reset')) throw Error('restaurar')
+    if (crypta.layout.active || l.shared.leases.size || l.shared.log.head(id)) throw Error('reserva')
+  },chairId)
+  lab.online(true)
+  await c.waitForFunction(()=>!crypta.multiplayer.pending)
+  assert.equal(await c.evaluate(id=>crypta.multiplayer.shared.log.head(id),chairId),null)
+  console.log('Restauración firmada con reserva y cambio pendientes OK')
+  assert.deepEqual(errors,[])
+} finally {
+  await browser.close()
+  await lab.close()
+}

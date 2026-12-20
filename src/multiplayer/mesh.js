@@ -1,0 +1,244 @@
+import {verifyEvent} from 'nostr-tools/pure'
+import {kinds,now,validGrant,readProfile} from './identity.js'
+
+export function mesh(lab, handlers) {
+  const {topic,identity,relays} = lab
+  const self = identity.session
+  const peers = new Map(), sockets = new Map(), seen = new Set()
+  const timers = new Set()
+  let stopped = false
+  const send = (ws,...message) => {
+    if (ws.readyState === WebSocket.OPEN && ws.bufferedAmount < 1e6) ws.send(JSON.stringify(message))
+  }
+  function publish(event) {
+    for (const ws of sockets.values()) send(ws,'EVENT',event)
+  }
+  function announce(leave=false) {
+    if (now() >= identity.until) return
+    publish(identity.sign(kinds.presence,{grant:identity.grant,name:lab.profile.name,leave,stamp:Date.now()}))
+  }
+  function direct(id,message) {
+    if (stopped || now() >= identity.until) return
+    publish(identity.sign(kinds.direct,{to:id,body:identity.seal(id,message),grant:identity.grant}))
+  }
+  function drop(peer,reason='leave') {
+    if (!peers.delete(peer.id)) return
+    lab.lastDisconnect={reason,age:Date.now()-peer.last,state:peer.pc?.connectionState}
+    peer.pc?.close()
+    handlers.left?.(peer)
+  }
+  function deliver(peer,message) {
+    if (peers.get(peer.id) !== peer || !message || typeof message !== 'object') return
+    peer.last = Date.now()
+    if (message.type === 'leave') return drop(peer)
+    if (message.type !== 'ping') handlers.data(peer,message)
+  }
+  function transmit(peer,message,fast=false) {
+    const channel = fast ? peer.motion : peer.channel
+    if (channel?.readyState === 'open') {
+      if (channel.bufferedAmount < (fast?32768:524288)) channel.send(JSON.stringify(message))
+    } else if (message.type === 'pose' && Date.now()-peer.fallback > 3000 && peer.limited) {
+      peer.fallback = Date.now()
+      direct(peer.id,{fallback:message})
+    }
+  }
+  function broadcast(message,fast=false) {
+    for (const peer of peers.values()) transmit(peer,message,fast)
+  }
+  async function describe(peer,offer) {
+    const pc = peer.pc
+    await pc.setLocalDescription(offer ? await pc.createOffer() : await pc.createAnswer())
+    if (pc.iceGatheringState !== 'complete') await new Promise(resolve=>{
+      const finish = () => {
+        clearTimeout(timeout)
+        pc.removeEventListener('icegatheringstatechange',change)
+        resolve()
+      }
+      const change = () => { if (pc.iceGatheringState === 'complete') finish() }
+      const timeout = setTimeout(finish,3500)
+      pc.addEventListener('icegatheringstatechange',change)
+    })
+    if (peer.pc === pc && peers.has(peer.id) && pc.localDescription) {
+      direct(peer.id,{description:pc.localDescription,round:peer.round,hello:lab.profile.name})
+    }
+  }
+  function dial(peer,round=crypto.randomUUID()) {
+    peer.pc?.close()
+    peer.round = round
+    peer.started = Date.now()
+    const pc = new RTCPeerConnection({iceServers:lab.iceServers ?? []})
+    peer.pc = pc
+    if (self < peer.id) peer.sender = pc.addTransceiver('audio',{direction:'sendrecv'}).sender
+    pc.ontrack = event => {
+      if (pc !== peer.pc) return
+      peer.stream = new MediaStream([event.track])
+      handlers.track?.(peer)
+    }
+    peer.channel = pc.createDataChannel('events',{negotiated:true,id:0})
+    peer.motion = pc.createDataChannel('motion',{negotiated:true,id:2,ordered:false,maxRetransmits:0})
+    for (const channel of [peer.channel,peer.motion]) {
+      channel.onmessage = e => {
+        if (pc !== peer.pc || typeof e.data !== 'string' || e.data.length > 65536) return
+        let message
+        try { message = JSON.parse(e.data) } catch { return }
+        deliver(peer,message)
+      }
+    }
+    peer.channel.onopen = () => {
+      if (pc !== peer.pc || stopped) return
+      peer.limited = false
+      peer.last = Date.now()
+      handlers.ready?.(peer)
+    }
+    peer.channel.onclose = () => {
+      if (pc !== peer.pc || !peers.has(peer.id)) return
+      peer.limited = true
+      handlers.status?.()
+    }
+    pc.onconnectionstatechange = () => {
+      if (pc !== peer.pc || !peers.has(peer.id)) return
+      if (['failed','disconnected','closed'].includes(pc.connectionState)) {
+        peer.limited = true
+        handlers.status?.()
+      }
+    }
+    return pc
+  }
+  function discover(event,data) {
+    const id = event.pubkey
+    const grant = validGrant(data.grant,topic)
+    if (!grant || grant.session !== id || handlers.blocked?.(data.grant.pubkey)) return
+    let peer = peers.get(id)
+    if (!peer) {
+      if (data.leave || peers.size >= 32) return
+      peer = {id,account:data.grant.pubkey,until:grant.until,started:Date.now(),last:Date.now(),
+        name:id.slice(0,10),fallback:0,limited:false}
+      peers.set(id,peer)
+      handlers.joined?.(peer)
+      for (const ws of sockets.values()) queryProfile(ws,peer.account)
+      // The higher ID answers presence so a late subscriber can make its offer.
+      if (self > id && event.kind === kinds.presence) direct(id,{hello:lab.profile.name})
+      if (self < id) {
+        dial(peer)
+        describe(peer,true).catch(()=>{peer.limited=true})
+      }
+    }
+    if (peer.account !== data.grant.pubkey) return
+    peer.last = Date.now()
+    if (data.leave) return drop(peer)
+    if (!peer.profileAt && typeof data.name === 'string') peer.name = data.name.slice(0,32)
+    return peer
+  }
+  async function receive(event,url) {
+    if (event?.kind === 0) {
+      const profile = readProfile(event)
+      if (!profile) return
+      for (const member of [lab.profile,...peers.values()]) {
+        if (member.account === event.pubkey && !(member.profileAt >= event.created_at))
+          Object.assign(member,profile,{profileAt:event.created_at})
+      }
+      handlers.status?.()
+      return
+    }
+    if (!event || event.tags?.[0]?.[1] !== topic) return
+    if ([kinds.admin,kinds.change,kinds.snapshot].includes(event.kind)) {
+      handlers.event?.(event,url)
+      return
+    }
+    if (![kinds.direct,kinds.presence].includes(event.kind) ||
+        event.pubkey === self || seen.has(event.id) || Math.abs(event.created_at-now())>45) return
+    const data = JSON.parse(event.content)
+    if (event.kind === kinds.direct && data.to !== self) return
+    if (!verifyEvent(event)) return
+    seen.add(event.id)
+    if (seen.size > 1024) seen.delete(seen.values().next().value)
+    const peer = discover(event,data)
+    if (!peer || event.kind !== kinds.direct) return
+    const {description,round,fallback,hello} = identity.open(peer.id,data.body)
+    if (typeof hello === 'string' && !peer.profileAt) peer.name = hello.slice(0,32)
+    if (fallback?.type === 'pose') return deliver(peer,fallback)
+    if (description?.type === 'offer' && peer.id < self && round !== peer.round) {
+      const pc = dial(peer,round)
+      await pc.setRemoteDescription(description)
+      if (peer.pc !== pc) return
+      const voice = pc.getTransceivers().find(t=>t.receiver.track.kind === 'audio')
+      voice.direction = 'sendrecv'
+      peer.sender = voice.sender
+      await describe(peer,false)
+    } else if (description?.type === 'answer' && peer.id > self && round === peer.round) {
+      await peer.pc.setRemoteDescription(description)
+    }
+  }
+  function queryProfile(ws,key) {
+    send(ws,'REQ','profile-'+key.slice(0,12),{authors:[key],kinds:[0],limit:1})
+  }
+  function connect(url,retry=1000) {
+    if (stopped) return
+    const ws = new WebSocket(url)
+    sockets.set(url,ws)
+    ws.onopen = () => {
+      retry = 1000
+      send(ws,'REQ','house',{'#t':[topic],kinds:[kinds.admin,kinds.change,kinds.snapshot]})
+      send(ws,'REQ','live',{'#t':[topic],kinds:[kinds.presence,kinds.direct],limit:0})
+      queryProfile(ws,identity.account)
+      for (const peer of peers.values()) queryProfile(ws,peer.account)
+      announce()
+    }
+    ws.onmessage = ({data}) => {
+      if (stopped || typeof data !== 'string' || data.length > 524288) return
+      try {
+        const [type,id,event] = JSON.parse(data)
+        if (type === 'EVENT') receive(event,url).catch(()=>{})
+        if (type === 'EOSE' && id === 'house') {
+          ws.caughtUp=true
+          handlers.synced?.(url)
+        }
+        if (type === 'OK') handlers.ack?.(id,event,url,ws)
+      } catch { /* Ignore malformed frames. */ }
+    }
+    ws.onclose = () => {
+      sockets.delete(url)
+      if (stopped) return
+      handlers.status?.()
+      const timer = setTimeout(()=>{
+        timers.delete(timer)
+        connect(url,Math.min(30000,retry*2))
+      },retry)
+      timers.add(timer)
+    }
+  }
+  lab.profile.account = identity.account
+  for (const url of relays) connect(url)
+  let ticks = 0
+  const heartbeat = setInterval(()=>{
+    if (++ticks%4 === 0) announce()
+    for (const peer of peers.values()) {
+      const expired = now() >= peer.until || handlers.blocked?.(peer.account)
+      const connected = peer.pc?.connectionState==='connected' && peer.channel?.readyState==='open'
+      if (!connected && Date.now()-peer.last > 35000 || expired) {
+        drop(peer,expired?'expired':'timeout')
+        continue
+      }
+      if (peer.channel?.readyState === 'open' && !peer.limited) {
+        transmit(peer,{type:'ping'})
+      } else if (Date.now()-peer.started > 6000) {
+        peer.limited = true
+        if (self < peer.id && Date.now()-peer.started > 14000) {
+          dial(peer)
+          describe(peer,true).catch(()=>{peer.limited=true})
+        }
+      }
+    }
+    handlers.status?.()
+  },3000)
+  return {peers,sockets,broadcast,transmit,publish,drop,announce,
+    close() {
+      broadcast({type:'leave'})
+      announce(true)
+      stopped = true
+      clearInterval(heartbeat)
+      for (const timer of timers) clearTimeout(timer)
+      for (const peer of peers.values()) drop(peer)
+      for (const ws of sockets.values()) ws.close()
+    }}
+}

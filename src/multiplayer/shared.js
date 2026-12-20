@@ -1,0 +1,229 @@
+import {journal} from './ledger.js'
+
+export function finite(list,n,limit=100) {
+  return Array.isArray(list) && list.length===n && list.every(x=>Number.isFinite(x) && Math.abs(x)<limit)
+}
+export function poseOf(body) {
+  return {p:body.group.position.toArray(),q:body.group.quaternion.toArray(),mode:body.mode}
+}
+export function validBody(value) {
+  return value && finite(value.p,3) && finite(value.q,4,2) &&
+    Math.abs(Math.hypot(...value.q)-1)<.01 && ['free','held','rest','home','stored','broken'].includes(value.mode)
+}
+export function applyBody(body,value,remote=false) {
+  body.group.position.fromArray(value.p)
+  body.group.quaternion.fromArray(value.q)
+  body.mode = remote ? 'remote' : value.mode
+  body.group.visible=!['broken','stored'].includes(value.mode)
+  body.velocity.setScalar(0)
+  body.spin.setScalar(0)
+  body.area = null
+  body.moving = true
+}
+
+export function share(lab) {
+  const {game,identity,mesh,objects,ids} = lab
+  const {doors,bottles,wake,viewer} = game
+  const leases = new Map()
+  const adapters = new Map()
+  const original = new Map()
+  // Only a completed simulation frame may renew a moving object's lease.
+  // Network timers can keep firing while the entire renderer is suspended.
+  let frameNumber=0
+  function progress(){if (!globalThis.document?.hidden) frameNumber++}
+  const register = (id,adapter) => {
+    adapters.set(id,adapter)
+    original.set(id,lab.initial?.has(id)?lab.initial.get(id):adapter.read())
+  }
+  function refresh() {
+    viewer.resetView()
+    wake()
+  }
+  for (const door of doors.list) register(ids.get(door),{
+    read:()=>door.open,
+    valid:(v,_,e)=>typeof v==='boolean' || typeof v?.open==='boolean' &&
+      Number.isSafeInteger(v.at) && Math.abs(v.at-e.created_at*1000)<2000,
+    write(v,_,event){
+      door.open=typeof v==='boolean'?v:v.open
+      door.blocked=false
+      const now=lab.environment?.peerTime(event?.pubkey)??Date.now()
+      door.lastMotion=event?performance.now()-Math.max(0,now-v.at||0):undefined
+    }
+  })
+  function addBody(body) {
+    register(ids.get(body),{
+      motion:true,
+      read:()=>({...poseOf(body),volume:body.liquid?.volume}),
+      valid:v=>validBody(v) && (v.mode!=='broken'||!!body.parts) &&
+        (!body.liquid || Number.isFinite(v.volume) && v.volume>=0 && v.volume<1),
+      write(value,remote) {
+        if (bottles.held === body) bottles.disown()
+        if (body.liquid) body.liquid.volume=value.volume
+        if (body.mode==='broken' && value.mode!=='broken') body.reassemble?.()
+        if (value.mode==='broken' && body.mode!=='broken') {
+          body.group.position.fromArray(value.p)
+          body.group.quaternion.fromArray(value.q)
+          body.onHit?.(9,'stone')
+        }
+        applyBody(body,value,remote)
+      }
+    })
+  }
+  for (const body of bottles.chairs) addBody(body)
+  const log = journal(lab,(id,value,author,event)=>{
+    const adapter=adapters.get(id)
+    if (!adapter?.valid(value,author,event) || lab.blocked?.(author,event.created_at)) return false
+    if (adapter.motion && value.flight!==undefined) return !!lab.flights?.valid(id,value,event)
+    if (!adapter.motion) return true
+    return adapter.busy ? !adapter.busy(value) : !['free','held'].includes(value.mode)
+  },(id,value,event)=>{
+    leases.delete(id)
+    const adapter=adapters.get(id)
+    lab.flights?.cancel(id)
+    if (adapter.motion && value.flight) lab.flights.start(id,value,event)
+    else if (adapter.applyLocal || value?.landing || event.pubkey !== identity.session || !lab.loaded) adapter.write(value,false,event)
+    refresh()
+  })
+  function begin(id) {
+    if (!lab.loaded || lab.incomplete || lab.disconnecting || lab.flights?.has(id)) return false
+    if (!adapters.has(id)) return true
+    if (leases.has(id)) return leases.get(id).owner===identity.session
+    leases.set(id,{owner:identity.session,previous:log.head(id),sequence:0})
+    return true
+  }
+  function push(id,value,reliable=false) {
+    const lease = leases.get(id)
+    if (lease?.owner !== identity.session || (!reliable && lease.sentFrame===frameNumber)) return
+    lease.sentFrame=frameNumber
+    lease.sentAt=performance.now()
+    const frame = {type:'move',generation:lab.generation,id,previous:lease.previous,sequence:++lease.sequence,value}
+    mesh.broadcast(frame,!reliable && lease.sequence>1)
+    lease.frame = frame
+  }
+  function finish(id,value) {
+    const lease = leases.get(id)
+    if (lease?.owner !== identity.session) return false
+    leases.delete(id)
+    return log.commit(id,value,lease.previous)
+  }
+  bottles.reserve = body => begin(ids.get(body))
+  doors.onIntent = door => {
+    door.lastMotion=performance.now()
+    if (!log.commit(ids.get(door),{open:door.open,at:Date.now()})) door.open = !door.open
+  }
+  function receiveMove(peer,m) {
+    const adapter = adapters.get(m.id)
+    if (!adapter?.motion || lab.flights?.has(m.id) || m.generation !== lab.generation || m.previous !== log.head(m.id) ||
+        !Number.isSafeInteger(m.sequence) || !adapter.valid(m.value,peer.account)) return
+    const held = leases.get(m.id)
+    if (objects.get(m.id)?.mode==='broken') return
+    if (held && (held.owner < peer.id || held.owner === peer.id && held.sequence>=m.sequence)) return
+    leases.set(m.id,{owner:peer.id,sequence:m.sequence,last:Date.now(),frame:m})
+    adapter.write(m.value,true,null,peer.id)
+    refresh()
+  }
+  function releasePeer(peer) {
+    for (const [id,lease] of leases) {
+      if (lease.owner !== peer.id) continue
+      leases.delete(id)
+      if (lab.disconnecting) continue
+      // One successor resumes simulation. The others keep the last sample
+      // until the successor sends its first motion or times out.
+      const next=[identity.session,...[...mesh.peers.values()].filter(p=>p.id!==peer.id &&
+        p.channel?.readyState==='open').map(p=>p.id)].sort()[0]
+      if (next!==identity.session) {
+        leases.set(id,{...lease,owner:next,last:Date.now(),sequence:0})
+        continue
+      }
+      const body = objects.get(id)
+      if (body?.chair || id.startsWith('vessel/')) {
+        body.mode='free'
+        body.quiet=0
+        begin(id)
+        refresh()
+      } else lab.orphan?.(id,lease)
+    }
+  }
+  function send(peer) {
+    lab.sendAdmin?.(peer)
+    log.sync(peer)
+    for (const lease of leases.values()) {
+      if (lease.owner===identity.session && lease.frame && performance.now()-lease.sentAt<1000) mesh.transmit(peer,lease.frame)
+    }
+  }
+  lab.ready = peer => {
+    send(peer)
+    lab.peerConnected?.(peer)
+  }
+  lab.resync = () => mesh.broadcast({type:'resync'})
+  lab.left = peer=>{releasePeer(peer);lab.peerLeft?.(peer)}
+  lab.message = (peer,m)=>{
+    if (m.type==='clock' || m.type==='time') return lab.clockMessage?.(peer,m)
+    if (m.type === 'resync') return send(peer)
+    if (m.type === 'change') {
+      try {log.receive(m.event)} catch {return}
+    } else if (m.type === 'move') receiveMove(peer,m)
+    else lab.other?.(peer,m)
+  }
+  const timer = setInterval(()=>{
+    lab.inspectWorld?.()
+    for (const [id,lease] of leases) {
+      if (lease.owner !== identity.session) {
+        if (Date.now()-lease.last>5500) releasePeer({id:lease.owner})
+        continue
+      }
+      const adapter = adapters.get(id)
+      if (lab.incomplete) continue
+      if (lease.sentFrame===frameNumber) {
+        lease.anchor=null
+        wake()
+        continue
+      }
+      // Contact jitter on uneven ground can continually clear the physics
+      // sleep counter. Require a full second within the same small volume.
+      const body = objects.get(id)
+      if (body?.mode==='free' && body.velocity.length()<.28 && body.spin.length()<.45) {
+        const p = body.group.position
+        if (!lease.anchor || p.distanceTo(lease.anchor)>.017 ||
+            body.group.quaternion.angleTo(lease.rotation)>.05) {
+          lease.anchor=p.clone()
+          lease.rotation=body.group.quaternion.clone()
+          lease.since=performance.now()
+        } else if (performance.now()-lease.since>1000) {
+          body.mode='rest'
+          body.velocity.setScalar(0)
+          body.spin.setScalar(0)
+          body.sync?.()
+        }
+      } else lease.anchor=null
+      const value = adapter.read()
+      if (lease.frame?.value.action && lease.frame.value.mode===value.mode) continue
+      if (adapter.busy ? adapter.busy(value) : ['held','free'].includes(value.mode)) push(id,value)
+      else finish(id,value)
+    }
+  },80)
+  function restore() {
+    lab.flights?.clear()
+    leases.clear()
+    if (lab.slots) for (const [b,slot] of lab.slots) {
+      b.home.copy(slot.home)
+      b.tier=slot.tier
+      b.unstacking=false
+    }
+    for (const [id,value] of original) adapters.get(id).write(value,false)
+    refresh()
+  }
+  lab.shared = {register,adapters,begin,push,finish,leases,log,restore,refresh,addBody,progress}
+  const disconnect = lab.disconnect
+  lab.disconnect = () => {
+    clearInterval(timer)
+    log.close()
+    delete doors.onIntent
+    delete bottles.reserve
+    lab.disconnecting=true
+    disconnect()
+    lab.disconnecting=false
+    restore()
+    lab.shared = null
+  }
+}

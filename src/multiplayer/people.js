@@ -1,0 +1,252 @@
+import * as T from 'three'
+import {mesh} from './mesh.js'
+import {fallAt} from './falls.js'
+
+const palette = [0xe98251,0x439b8c,0x819ad7,0xf4bc5e,0xbc8fb9,0x8bbc76,0xe57680,0x7dbac7,
+  0x8a78b8,0xb2a661,0x47aea8,0xefab89,0xafcaeb,0xd84f67,0xc5b6ea]
+
+// One draw call for the entire group. The small transform hierarchy stays
+// on the CPU so each visitor can still walk, turn and fall independently.
+function models(scene) {
+  const material=new T.ShaderMaterial({
+    vertexShader:`varying vec3 n,tint;
+      void main(){
+        mat3 m=mat3(instanceMatrix);
+        vec3 scale2=vec3(dot(m[0],m[0]),dot(m[1],m[1]),dot(m[2],m[2]));
+        n=normalMatrix*m*(normal/scale2);
+        tint=instanceColor;
+        gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);
+      }`,
+    fragmentShader:`varying vec3 n,tint; layout(location=1) out vec4 properties;
+      void main(){vec3 v=normalize(n);gl_FragColor=vec4(tint*(.5+.35*v.y+.22*v.z),1.);properties=vec4(v,.86);}`
+  })
+  const mesh=new T.InstancedMesh(new T.CapsuleGeometry(1,1,3,8),material,32*8)
+  mesh.count=0
+  mesh.setColorAt(0,new T.Color())
+  mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
+  mesh.frustumCulled=false
+  scene.add(mesh)
+  return {
+    start(){mesh.count=0},
+    add(root,distance){
+      if (!root.visible || distance>32) return
+      root.updateMatrixWorld(true)
+      for (const part of root.children) {
+        if (distance>8 && part.scale.x<.04) continue
+        mesh.setColorAt(mesh.count,part.tint)
+        mesh.setMatrixAt(mesh.count++,part.matrixWorld)
+      }
+    },
+    finish(){mesh.instanceMatrix.needsUpdate=mesh.instanceColor.needsUpdate=true},
+    dispose(){mesh.removeFromParent();mesh.geometry.dispose();material.dispose();mesh.dispose()}
+  }
+}
+
+function avatar() {
+  const root=new T.Group(),color=new T.Color(),dark=new T.Color(0x332638)
+  function part(r,len,x,y,z,tint=color) {
+    const m=new T.Object3D()
+    m.tint=tint
+    m.rotation.x=Math.PI/2
+    m.position.set(x,y,z)
+    m.scale.set(r,(len+2*r)/3,r)
+    root.add(m)
+    return m
+  }
+  part(.235,.32,0,0,.98)
+  part(.208,.04,0,0,1.55)
+  const legs = []
+  for (const sign of [-1,1]) {
+    part(.025,.024,sign*.075,.193,1.56,dark)
+    part(.082,.3,sign*.29,0,1)
+    legs.push(part(.102,.44,sign*.122,0,.36,dark))
+  }
+  const tag = document.createElement('div')
+  tag.className = 'visitor'
+  tag.innerHTML = '<img hidden alt=""><span></span><b hidden></b>'
+  document.body.append(tag)
+  root.visible = false
+  tag.hidden=true
+  return {root,tag,legs,color,remove(){tag.remove()}}
+}
+
+function restore(game,key) {
+  game.go(8)
+  try {
+    const saved = JSON.parse(localStorage.getItem(key))
+    if (!saved || ![saved.x,saved.y,saved.level,saved.yaw].every(Number.isFinite)) return
+    const {x,y,level,yaw} = saved
+    const z = level/25+1.16
+    game.walker.place(['Regreso',null,[x,y,z],[x+Math.sin(yaw),y+Math.cos(yaw),z]])
+  } catch { game.go(8) }
+}
+
+export function startVisit(lab) {
+  const {game,identity} = lab
+  const {camera,walker,doors,wake,state,scene} = game
+  const key = lab.topic + ':position:' + identity.account
+  restore(game,key)
+  const badge = document.createElement('div')
+  badge.id = 'presence'
+  document.body.append(badge)
+  const point = new T.Vector3()
+  const avatars = new Map(),bodies=models(scene)
+  let lastLabels=0
+  let seq = 0, previous = '', lastPose, lastSent = 0, dirty = false
+  function status() {
+    const members = [...lab.mesh.peers.values()]
+    const limited = members.some(p=>p.limited)
+    const count = members.length+1
+    badge.textContent = count + ' en la casa' + (limited?' · Conexión limitada':'') +
+      (lab.incomplete?' · Faltan cambios · Podés explorar a solas':
+        !lab.loaded?' · Recuperando':!lab.mesh.sockets.size || lab.pending ? ' · Sincronización pendiente':' · Guardado')
+    const keys = [...members.map(p=>p.id),identity.session].sort()
+    for (const peer of members) {
+      const model = avatars.get(peer.id)
+      model.color.set(palette[keys.indexOf(peer.id)%palette.length])
+      model.tag.querySelector('span').textContent = peer.name
+    }
+    lab.updateMembers?.()
+    wake()
+  }
+  function pose() {
+    if (!state.active && lastPose && !lab.fall && !lastPose.fellAt) return lastPose
+    const {x,y,z} = camera.position
+    return {type:'pose',x,y,z:z+(lab.fall||0)*1.08,floor:walker.level/25-.4,yaw:walker.yaw,
+      fellAt:lab.fall?lab.fellAt:undefined,fallYaw:lab.fallYaw||0}
+  }
+  function sendPose(force=false) {
+    const current = pose()
+    const json = JSON.stringify(current)
+    if (!force && previous === json && Date.now()-lastSent < 3500) return
+    const moving = previous !== json
+    previous = json
+    lastPose = current
+    lastSent = Date.now()
+    lab.mesh.broadcast({...current,seq:++seq},moving && !force)
+    if (moving && state.active && !walker.lift && !walker.vz) dirty = true
+  }
+  function save() {
+    if (!dirty || !lastPose || walker.lift || walker.vz) return
+    const {x,y,yaw,floor} = lastPose
+    try {localStorage.setItem(key,JSON.stringify({x,y,yaw,level:Math.round((floor+.4)*25)}))} catch {}
+    dirty = false
+  }
+  function receive(peer,m) {
+    if (m.type !== 'pose') return lab.message?.(peer,m)
+    if (![m.x,m.y,m.z,m.floor,m.yaw,m.seq].every(Number.isFinite) ||
+        Math.abs(m.x)>30 || Math.abs(m.y)>60 || Math.abs(m.z)>15 || m.seq <= (peer.pose?.seq ?? 0)) return
+    const model = avatars.get(peer.id)
+    if (peer.pose && ['x','y','z','floor','yaw','fellAt'].every(k=>peer.pose[k]===m[k])) {
+      peer.pose.seq=m.seq
+      return
+    }
+    if (!peer.pose) model.root.position.set(m.x,m.y,m.z-1.56)
+    game.viewer.resetView()
+    const age=(lab.environment?.peerTime(peer.id)??Date.now())-m.fellAt
+    if (peer.pose?.fellAt!==m.fellAt) peer.fallStart=Number.isSafeInteger(m.fellAt) && age>=-500 ?
+      performance.now()-Math.max(0,age) : undefined
+    peer.pose = m
+    wake()
+  }
+  const handlers = {
+    joined(peer) {
+      avatars.set(peer.id,avatar())
+      status()
+    },
+    ready(peer) {
+      sendPose(true)
+      lab.ready?.(peer)
+      status()
+    },
+    left(peer) {
+      avatars.get(peer.id)?.remove()
+      avatars.delete(peer.id)
+      lab.left?.(peer)
+      status()
+    },
+    status,data:receive,
+    track:peer=>lab.track?.(peer),
+    event:(e,url)=>lab.event?.(e,url),
+    synced:url=>lab.synced?.(url),
+    ack:(...args)=>lab.ack?.(...args),
+    blocked:account=>lab.blocked?.(account)
+  }
+  lab.mesh = mesh(lab,handlers)
+  lab.avatars = avatars
+  lab.status = status
+  const motion = setInterval(sendPose,100)
+  const saveTimer = setInterval(save,1500)
+  status()
+  function resume() {
+    if (document.hidden) save()
+    else {
+      lab.mesh.announce()
+      sendPose(true)
+      lab.resync?.()
+    }
+  }
+  document.addEventListener('visibilitychange',resume)
+  lab.frame = dt => {
+    lab.shared?.progress()
+    let moving = false
+    const now=performance.now()
+    const labels=now-lastLabels>=32 || !walker.walking
+    if (labels) lastLabels=now
+    bodies.start()
+    camera.updateMatrixWorld()
+    for (const peer of lab.mesh.peers.values()) {
+      const p = peer.pose
+      if (!p) continue
+      const {root,tag,legs} = avatars.get(peer.id)
+      const down=fallAt(now-peer.fallStart)
+      const target = point.set(p.x,p.y,down?p.floor:p.z-1.56)
+      const walking = root.position.distanceToSquared(target) > .00001
+      if (walking) moving = true
+      root.position.lerp(target,walking ? 1-Math.exp(-dt*22) : 1)
+      root.rotation.z=down && Number.isFinite(p.fallYaw)?-p.fallYaw:-p.yaw
+      root.rotation.x=-down*1.5
+      if (down) {root.position.z=p.floor+.23*down;moving=true}
+      const distance = camera.position.distanceTo(point.set(p.x,p.y,p.z))
+      root.visible = distance > .45
+      const stride = walking ? .44*Math.sin(performance.now()*.012) : 0
+      legs[0].rotation.x = Math.PI/2+stride+.42*down
+      legs[1].rotation.x = Math.PI/2-stride-.28*down
+      bodies.add(root,distance)
+      if (!labels) continue
+      point.copy(root.position)
+      point.z += 1.91
+      point.project(camera)
+      const hidden = !state.active || !root.visible || distance>9 || Math.abs(point.z)>1 ||
+        Math.abs(point.x)>1.2 || Math.abs(point.y)>1.2 ||
+        Math.abs(p.floor-walker.level/25+.4)>1.7 ||
+        !doors.visible(p,camera.position.x,camera.position.y,p.x-camera.position.x,p.y-camera.position.y)
+      if (tag.hidden!==hidden) tag.hidden=hidden
+      if (hidden) continue
+      const x=(point.x+1)*innerWidth*.5,y=(1-point.y)*innerHeight*.5
+      tag.style.transform='translate3d('+x+'px,'+y+'px,0) translate(-50%,-100%)'
+      tag.style.opacity = Math.min(1,(9-distance)/4)
+      const img = tag.firstChild
+      const hidePhoto=!peer.picture || distance>3
+      if (img.hidden!==hidePhoto) img.hidden=hidePhoto
+      if (!img.hidden && img.getAttribute('src') !== peer.picture) {
+        img.referrerPolicy = 'no-referrer'
+        img.src = peer.picture
+      }
+    }
+    bodies.finish()
+    return moving||!!lab.fall
+  }
+  lab.disconnect = () => {
+    save()
+    clearInterval(motion)
+    clearInterval(saveTimer)
+    document.removeEventListener('visibilitychange',resume)
+    lab.mesh.close()
+    bodies.dispose()
+    badge.remove()
+    lab.frame = lab.disconnect = null
+    game.viewer.resetView()
+    wake()
+  }
+}

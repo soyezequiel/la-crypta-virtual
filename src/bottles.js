@@ -78,7 +78,7 @@ export function bottleControls(home,walker,sound,wake,cafe,objects){
    b.mounted=home.taps.some(s=>s.tank===b)
  }
  function freeHand(){
-   return ['empty','rest','brew','loose'].includes(cafe.state)
+   return ['empty','rest','brew','loose','remote'].includes(cafe.state)
  }
  // Avoid prompting through a closed door or an upper shelf. Reuse the
  // result while the eye and the object remain close to the tested segment.
@@ -168,8 +168,17 @@ export function bottleControls(home,walker,sound,wake,cafe,objects){
    const b=aim(event)
    if(!b)return false
    if(b.tank){
+     if(controls.reserve&&!controls.reserve(b.tank))return true
      if(b.tank.liquid.volume<serving)b.tank.liquid.refill()
      reset(b.tank)
+     return true
+   }
+   return take(b)
+ }
+ function take(b){
+   if(carrying()||!freeHand())return false
+   if(controls.reserve && !controls.reserve(b)){
+     warn('Objeto ocupado o sincronizando')
      return true
    }
    held=b;cancel()
@@ -185,6 +194,7 @@ export function bottleControls(home,walker,sound,wake,cafe,objects){
    const b=carrying()
    if(action==='return'&&!b){
      const broken=nearestBroken(false)
+     if(broken&&controls.repair)return controls.repair(broken)
      if(broken){reset(broken);return true}
    }
    if(!b)return false
@@ -226,7 +236,9 @@ export function bottleControls(home,walker,sound,wake,cafe,objects){
      b.spin.set(-1,.24,.27).applyQuaternion(camera.quaternion).multiplyScalar((b.chair?1.55:b.r>.1?4.7:9)*(.75+force))
    }
    if(b===cup)cup.toss()
-   held=null;wake()
+   held=null
+   controls.released?.(b,action==='throw')
+   wake()
    return true
  }
  pick.onclick=()=>use()
@@ -255,7 +267,7 @@ export function bottleControls(home,walker,sound,wake,cafe,objects){
    }else sound.coffee('impact',b.group.position,b.surface)
  }
  function update(dt,active,modal){
-   let changing=false
+   let changing=controls.flights?.update()||false
    shardDelay-=dt
    if(modal&&charge)cancel()
    const list=bodies()
@@ -278,9 +290,10 @@ export function bottleControls(home,walker,sound,wake,cafe,objects){
      }else if(placing&&!wrist.placing)warn('No hay paso libre para apoyarlo')
    }
    for(const b of list){
-     const flying=b.mode==='free'
+     const flying=b.mode==='free'&&!controls.flights?.active(b)
      if(flying){
-       advance(b,dt,nearby,list,impact)
+       // Debris is local decoration and cannot move a shared prop twice.
+       advance(b,dt,nearby,b.fragment&&controls.flights?[]:list,impact)
        if(b===cup)cup.sync()
        else if(b.group.position.z< -2){
          if(b.fragment){b.group.visible=false;b.mode='stored'}
@@ -303,7 +316,7 @@ export function bottleControls(home,walker,sound,wake,cafe,objects){
      hud.classList.toggle('pickup',!!lit)
      changing=true
    }
-   const repair=!held&&!target&&freeHand()&&nearestBroken(true)
+   const repair=!held&&!target&&freeHand()&&(!controls.canRepair||controls.canRepair())&&nearestBroken(true)
    const current=carrying()
    if(charge&&charge.b!==current)cancel()
    if(warning&&performance.now()>until)warning=''
@@ -355,7 +368,10 @@ export function bottleControls(home,walker,sound,wake,cafe,objects){
    }
    return changing
  }
- return {items,chairs,update,use,release,beginCharge,finishCharge,cancel,setInspection,rotate,zoom,
+ const controls={items,chairs,update,use,release,beginCharge,finishCharge,cancel,setInspection,rotate,zoom,
+   nearby,impact,containers,
+   reset,take,disown(){held=null;cancel()},
    get carrying(){return carrying()},get inspecting(){return wrist.inspecting},
    get held(){return held},get focused(){return !!(target||held)}}
+ return controls
 }

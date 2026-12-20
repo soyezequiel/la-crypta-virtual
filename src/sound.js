@@ -275,6 +275,8 @@ export function soundscape(walker,night,onTraffic,refresh){
     n.onended=()=>pan.disconnect()
   }
   return {marker,enable,update,coffee,atStage,setVolume:v=>volume=v,
+    get audio(){return ctx&&{ctx,rooms,spatial}},
+    get score(){return score},
     contact:(...args)=>effects?.contact(...args),
     setEvent(v){
       eventOn=v

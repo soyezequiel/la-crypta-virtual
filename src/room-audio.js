@@ -74,5 +74,14 @@ export function roomAudio(ctx,walker,ambient){
     }
     previous=room;revision=walker.doors.revision
   }
-  return {street,garden,dining,landing,exterior,video,music,stage,souvenir,update}
+  const voices=new Map()
+  function voice(room){
+    if(!voices.has(room)){
+      voices.set(room,path(room,ctx.destination))
+      previous=null
+      update(ctx.currentTime)
+    }
+    return voices.get(room)
+  }
+  return {street,garden,dining,landing,exterior,video,music,stage,souvenir,update,voice}
 }

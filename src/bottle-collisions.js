@@ -134,7 +134,7 @@ function contact(b,offset,n,depth,other){
  return speed
 }
 
-export function advance(b,dt,nearby,items,impact,drive){
+export function advance(b,dt,nearby,items,impact,drive,onContact){
  const {velocity:v,spin,group,shape}=b,p=group.position
  // Limit translation to half the cap radius, even during a long frame.
  const limit=b.stepLimit??(b.handle?.007:.22*b.r)
@@ -194,7 +194,7 @@ export function advance(b,dt,nearby,items,impact,drive){
      }
    }
    for(const other of items){
-     if(other===b||other.mode==='held'||other.mode==='broken'||other.mode==='stored'||b.fragment&&other.fragment)continue
+     if(other===b||other.mode==='held'||other.mode==='remote'||other.mode==='broken'||other.mode==='stored'||b.fragment&&other.fragment)continue
      const reach=b.chair||other.chair?radius+(other.contactRadius??other.h*.5+other.r):(b.h+other.h)*.58
      if(p.distanceToSquared(other.group.position)>reach*reach)continue
      if(b.unstacking&&other.stack===b.stack&&other.mode==='home')continue
@@ -211,8 +211,9 @@ export function advance(b,dt,nearby,items,impact,drive){
            if(speed>.45){
              b.onHit?.(drive?Math.min(speed,3):speed,other.surface,fixed?undefined:other)
              other.onHit?.(speed,b.surface,b)
-             if(b.mode==='broken')return
            }
+           if(other.mode==='free'||other.mode==='broken')onContact?.(other)
+           if(b.mode==='broken')return
            strongest=Math.max(strongest,speed)
            break collision
          }
@@ -237,4 +238,5 @@ export function advance(b,dt,nearby,items,impact,drive){
  }
  b.delay-=dt
  if(!b.onHit&&strongest>.86&&b.delay<=0){impact(b,strongest);b.delay=.12}
+ return strongest
 }

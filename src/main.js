@@ -208,9 +208,9 @@ async function start(){
   const pay=postnet(scene,home,camera,surfaceChanged,(sats,watching,bill)=>{
     skyShow.zap({sats,payment:bill.payment})
     if(watching&&cafe.state!=='held'&&!state.active)state.coffeeView()
-    cafe.paid(sats)
+    cafe.paid(sats,bill.payment)
   },item=>{
-    if(skyShow.zap(item)&&item.wallCoffee)cafe.paid(item.sats)
+    if(skyShow.zap(item)&&item.wallCoffee)cafe.paid(item.sats,item.payment)
   })
   const viewer=optics(renderer,scene,camera,home,doors)
   Object.assign(viewer.u,skyShow.uniforms)
@@ -228,8 +228,8 @@ async function start(){
     viewer.refreshShadows()
   }
   function go(id){
-    if([53,58,62,81].includes(id))layout.apply(true)
-    if([47].includes(id))layout.apply(false)
+    if(!layout.intent&&[53,58,62,81].includes(id))layout.apply(true)
+    if(!layout.intent&&id===47)layout.apply(false)
     walker.place(views[id-1]);viewer.u.frame.value=0;cut=true
     if(id===77){
       // The front-on photograph is over the pool table. Face the mantel from the aisle.
@@ -260,6 +260,16 @@ async function start(){
   document.addEventListener('visibilitychange',()=>{if(!document.hidden){viewer.resetView();wake()}})
   for(const type of ['play','playing','pause','ended','seeked','error'])pc.video.addEventListener(type,wake)
   window.crypta={table,play,bottles,mural,skyShow,cafe,pay,monument,doors,walker,go,views,viewer,camera,renderer,state,pc,layout,frames:0}
+  if ((import.meta.env.MODE === 'multiplayer-test' && new URLSearchParams(location.search).has('multijugador')) ||
+      import.meta.env.MODE === 'multiplayer-private') {
+    const {createWorld} = await import('./multiplayer/session.js')
+    const world = createWorld({...window.crypta, home, smoke, sound, scene, wake})
+    if (world) {
+      window.crypta.multiplayer=world
+      const {mount} = await import('./multiplayer/visit.js')
+      mount(world)
+    }
+  }
   function draw(now){
     const elapsed=(now-last)*.001
     const delta=Math.max(0,Math.min(.08,elapsed))
@@ -286,11 +296,12 @@ async function start(){
     const brewing=cafe.update(delta,state.active,modal,physics)
     const bottlesMoving=bottles.update(delta,state.active,modal)
     if(bottles.focused)$('#coffee').toggleAttribute('hidden',true)
-    const rolling=table.update(delta)
+    const rolling=table.update()
     if(state.active)state.prompt()
     const writing=mural.update(now,state.wallVisible())
     const streak=skyShow.update(now)
-    const dynamic=pc.update(delta)||rolling||brewing||bottlesMoving||writing||streak
+    const visitors = window.crypta.multiplayer?.frame?.(delta)
+    const dynamic=pc.update(delta)||rolling||brewing||bottlesMoving||writing||streak||visitors
     const before=renderer.info.render.frame
     window.crypta.tris=viewer.render(delta,cut,dynamic||trafficChanged,smoke.update(now,layout.active),pc.visible||cafe.steaming)
     trafficChanged=false
@@ -298,7 +309,7 @@ async function start(){
     if(++window.crypta.frames===2){$('#loading').hidden=true;$('#menu').hidden=false;document.body.classList.add('ready')}
     const moving=state.active&&(walker.walking||walker.velocity.lengthSq()||
       walker.lift||walker.vz||walker.settling||refreshPending||doors.list.some(d=>!d.blocked&&d.t!==Number(d.open)))
-    scheduled=Boolean(table.moving||streak||writing||brewing||bottlesMoving||moving||!viewer.settled||smoke.visible||pc.visible)
+    scheduled=Boolean(visitors||table.moving||streak||writing||brewing||bottlesMoving||moving||!viewer.settled||smoke.visible||pc.visible)
     measure?.(now,renderer.info.render.frame!==before,state.active&&scheduled)
     if(scheduled)requestAnimationFrame(draw)
     else if(pendingTextures.size)flushTextures()

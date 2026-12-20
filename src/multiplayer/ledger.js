@@ -1,0 +1,219 @@
+import {verifyEvent} from 'nostr-tools/pure'
+import {kinds,validGrant,now,isKey} from './identity.js'
+
+// Each object has its own chain. Resolve forks at their common parent,
+// independent of relay delivery order or clock skew.
+export function history(lab, accept, apply) {
+  const branches = new Map()
+  const heads = new Map()
+  const events = new Map()
+  const missing = new Set()
+  const head = object => heads.get(object)?.id ?? null
+  function reset(generation) {
+    lab.generation = generation
+    branches.clear()
+    heads.clear()
+    events.clear()
+    missing.clear()
+    lab.incomplete=false
+  }
+  function ingest(event) {
+    if (events.has(event.id)) return false
+    if (event.kind !== kinds.change || event.tags[0]?.[1] !== lab.topic ||
+        event.created_at > now()+60 || !verifyEvent(structuredClone(event))) return false
+    const data = JSON.parse(event.content)
+    const {grant,object,value,previous,generation} = data
+    if (generation !== lab.generation || !lab.objects.has(object) ||
+        (previous !== null && !isKey(previous)) ||
+        validGrant(grant,lab.topic,event.created_at)?.session !== event.pubkey ||
+        !accept(object,value,grant.pubkey,event)) return false
+    events.set(event.id,event)
+    if (previous && !events.has(previous)) missing.add(previous)
+    missing.delete(event.id)
+    if (lab.incomplete!==!!missing.size) {
+      lab.incomplete=!!missing.size
+      if (!lab.incomplete) lab.game?.wake?.()
+      lab.status?.()
+    }
+    if (!branches.has(object)) branches.set(object,new Map())
+    const children = branches.get(object)
+    const old = children.get(previous)
+    if (old && old.id < event.id) return true
+    children.set(previous,event)
+    return resolve(object)
+  }
+  function resolve(object) {
+    const children=branches.get(object)
+    let winner = children.get(null)
+    if (!winner) return true
+    while (children.has(winner.id)) {
+      if (JSON.parse(winner.content).value?.mode==='broken' && !lab.admin?.repairs.has(winner.id)) break
+      winner = children.get(winner.id)
+    }
+    if (winner.id === head(object)) return true
+    heads.set(object,winner)
+    apply(object,JSON.parse(winner.content).value,winner)
+    return true
+  }
+  return {head,heads,events,reset,ingest,missing,resolve}
+}
+
+export function journal(lab,accept,apply) {
+  const log = history(lab,accept,apply)
+  const pending = new Map()
+  const reads = new Map()
+  const prefix = lab.topic + ':outbox:'
+  const batch = new Map()
+  const deferred = new Map()
+  function retryDeferred() {
+    for (const id of log.heads.keys()) log.resolve(id)
+    for (const [id,event] of [...deferred]) {
+      if (JSON.parse(event.content).generation!==lab.generation) continue
+      deferred.delete(id)
+      receive(event)
+    }
+  }
+  let nextRetry = 0, delay = 1000, changed = false
+  function track(event) {
+    pending.set(event.id,event)
+    lab.pending = true
+    lab.status()
+    try { localStorage.setItem(prefix+event.id,JSON.stringify(event)) } catch {}
+  }
+  function clear(id) {
+    pending.delete(id)
+    reads.delete(id)
+    try { localStorage.removeItem(prefix+id) } catch {}
+    lab.pending = pending.size > 0
+    lab.status()
+  }
+  function trace(phase,e) {
+    const {object,previous,grant} = JSON.parse(e.content)
+    lab.trace(phase,{id:e.id,author:grant.pubkey,object,previous})
+  }
+  function receive(event,url) {
+    const admin = event.kind === kinds.admin
+    if (admin && !lab.adminEvent?.(event)) return
+    if (event.kind === kinds.snapshot) {
+      if (!verifyEvent(event) || event.tags[0]?.[1] !== lab.topic) return
+      const {grant,changes} = JSON.parse(event.content)
+      if (validGrant(grant,lab.topic,event.created_at)?.session !== event.pubkey ||
+          !Array.isArray(changes) || changes.length > 200) return
+      for (const change of changes) if (change.kind===kinds.change) receive(change,url)
+      return
+    }
+    if (!admin && !log.events.has(event.id)) {
+      const {generation,previous}=JSON.parse(event.content)
+      const parent=log.events.get(previous)
+      if ((generation!==lab.generation && isKey(generation)) ||
+          (parent && JSON.parse(parent.content).value?.mode==='broken' && !lab.admin?.repairs.has(previous))) {
+        if (deferred.size<2000 && verifyEvent(event)) deferred.set(event.id,event)
+        return
+      }
+    }
+    if (!admin && log.ingest(event)) {
+      trace('applied',event)
+      if (lab.loaded) {
+        changed = true
+        batch.set(event.id,event)
+        if (!url && lab.mesh.sockets?.size<2 && event.pubkey!==lab.identity.session) track(event)
+      }
+    }
+    if (url && pending.has(event.id) && (admin || log.events.has(event.id))) {
+      if (!reads.has(event.id)) reads.set(event.id,new Set())
+      reads.get(event.id).add(url)
+      if (reads.get(event.id).size >= 2) {
+        if (!admin) trace('saved',event)
+        clear(event.id)
+      }
+    }
+  }
+  function commit(object,value,previous=log.head(object)) {
+    if (previous !== log.head(object) || !lab.loaded || lab.incomplete) return false
+    const event = lab.identity.sign(kinds.change,{
+      grant:lab.identity.grant,generation:lab.generation,object,previous,value
+    })
+    receive(event)
+    if (!log.events.has(event.id)) return false
+    track(event)
+    trace('sent',event)
+    lab.mesh.broadcast({type:'change',event})
+    lab.mesh.publish(event)
+    nextRetry = Date.now()+1500
+    return true
+  }
+  function replay() {
+    let keys
+    try { keys = Object.keys(localStorage).filter(k=>k.startsWith(prefix)) } catch {return}
+    for (const key of keys) {
+      try {
+        const event = JSON.parse(localStorage.getItem(key))
+        receive(event)
+        if (log.events.has(event.id) || lab.admin?.accepted.has(event.id)) track(event)
+        else if (JSON.parse(event.content).generation !== lab.generation) localStorage.removeItem(key)
+      } catch { /* A partial local entry cannot replace verified data. */ }
+    }
+  }
+  function sync(peer) {
+    for (const event of log.events.values()) lab.mesh.transmit(peer,{type:'change',event})
+  }
+  lab.event = receive
+  lab.ack = (id,ok,url,ws) => {
+    if (!ok || !pending.has(id)) return
+    const sub = 'read-'+id.slice(0,24)
+    ws.send(JSON.stringify(['REQ',sub,{ids:[id]}]))
+    ws.send(JSON.stringify(['CLOSE',sub]))
+  }
+  lab.synced = url => {
+    if (!lab.loaded) replay()
+    lab.loaded = true
+    lab.game?.wake?.()
+    if (log.missing.size) lab.resync?.()
+    delay = 1000
+    nextRetry = 0
+    lab.status()
+  }
+  const retry = setInterval(()=>{
+    if (!lab.loaded || !pending.size || Date.now()<nextRetry) return
+    const sockets=[...lab.mesh.sockets.values()]
+    if (!sockets.some(ws=>ws.caughtUp) || sockets.some(ws=>!ws.caughtUp)) return
+    const self=lab.identity.session
+    const online=[self,...[...lab.mesh.peers.values()].filter(p=>p.channel?.readyState==='open').map(p=>p.id)]
+    for (const event of pending.values()) {
+      const sender=online.includes(event.pubkey)?event.pubkey:online.sort()[0]
+      if (sender===self || event.kind===kinds.admin) lab.mesh.publish(event)
+    }
+    nextRetry = Date.now()+delay
+    delay = Math.min(30000,delay*2)
+  },500)
+  const checkpoint = setInterval(()=>{
+    if (!changed || pending.size || !log.events.size || now()>=lab.identity.until) return
+    if ([...lab.mesh.peers.keys()].some(id=>id<lab.identity.session)) return
+    // Incremental checkpoints retain the original signatures, never trajectories.
+    let changes = [], bytes = 0
+    function flush() {
+      lab.mesh.publish(lab.identity.sign(kinds.snapshot,{grant:lab.identity.grant,changes}))
+      changes = []
+      bytes = 0
+    }
+    for (const event of batch.values()) {
+      if (bytes+event.content.length>48000) flush()
+      changes.push(event)
+      bytes += event.content.length+512
+    }
+    flush()
+    batch.clear()
+    changed = false
+  },60000)
+  function reset(generation) {
+    for (const [id,e] of pending) if (e.kind!==kinds.admin) clear(id)
+    batch.clear()
+    changed = false
+    log.reset(generation)
+  }
+  return {...log,commit,sync,receive,reset,pending,track,retryDeferred,close(){
+    clearInterval(retry)
+    clearInterval(checkpoint)
+    lab.loaded = lab.pending = false
+  }}
+}

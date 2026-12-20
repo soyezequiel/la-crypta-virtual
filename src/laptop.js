@@ -62,6 +62,10 @@ export function laptop(scene,{add,box,rod,bead},camera,sound){
   video.onseeked=()=>{dirty=true}
   video.onpause=()=>{dirty=true}
   function toggle(){
+    if(player.intent)return player.intent()
+    playLocal()
+  }
+  function playLocal(){
     if(!video.paused){video.pause();return}
     sound.enable(video,center)
     failed=false
@@ -121,5 +125,6 @@ export function laptop(scene,{add,box,rod,bead},camera,sound){
     dirty=false
     return redraw
   }
-  return {video,toggle,update,nearby,click,get visible(){return visible},label:()=>failed?'Reintentar video':!video.paused?'Pausar video':video.currentTime&&!video.ended?'Continuar video':'Ver Intro de la CC'}
+  const player={video,toggle,playLocal,update,nearby,click,get visible(){return visible},label:()=>failed?'Reintentar video':!video.paused?'Pausar video':video.currentTime&&!video.ended?'Continuar video':'Ver Intro de la CC'}
+  return player
 }

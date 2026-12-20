@@ -3,6 +3,17 @@
   "version": "1.0.0",
   "description": "La Crypta en Three.js",
   "scripts": {
+    "lab": "npm run build:multiplayer && node tools/mp-lab.mjs",
+    "build:candidate": "vite build --mode multiplayer-private --base=./ --outDir work/multiplayer/candidate",
+    "test:rules": "node tools/mp-history.mjs && node tools/mp-leases.mjs && node tools/mp-pool.mjs && node tools/mp-flights.mjs && node tools/mp-admin.mjs && node tools/mp-falls.mjs && node tools/mp-time.mjs",
+    "test:actions": "node tools/mp-actions.mjs",
+    "test:cross": "node tools/mp-cross.mjs && node tools/mp-cross-browser.mjs",
+    "bench:rewind": "node tools/mp-rewind-bench.mjs",
+    "test:scale": "node tools/mp-scale.mjs",
+    "test:continuity": "node tools/mp-scale.mjs --continuity",
+    "test:stage": "node tools/mp-check.mjs",
+    "build:multiplayer": "vite build --mode multiplayer-test --base=./ --outDir work/multiplayer/site",
+    "test:multiplayer": "node tools/multiplayer-test.mjs",
     "test": "node tools/routes.mjs && node tools/crossings.mjs && node tools/motion.mjs && node tools/occlusion.mjs && node tools/acoustics.mjs && node tools/fluids.mjs && node tools/interaction-geometry.mjs && node tools/bottle-physics.mjs && node tools/billiards.mjs",
     "test:wall": "node tools/wall-unit.mjs && node tools/wall-live.mjs && node tools/wall-phone.mjs",
     "test:audio": "node tools/audio.mjs",
@@ -41,8 +52,9 @@
   },
   "private": true,
   "devDependencies": {
-    "rolldown": "^1.4.0",
     "playwright": "^1.66.0",
-    "vite": "^8.4.2"
+    "rolldown": "^1.4.0",
+    "vite": "^8.4.2",
+    "ws": "8.23.3"
   }
 }

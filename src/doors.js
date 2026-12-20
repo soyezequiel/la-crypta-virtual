@@ -131,19 +131,23 @@ export class Doors{
     }
     if(!choice)return false
     choice.open=!choice.open;choice.blocked=false
+    this.onIntent?.(choice)
     return true
   }
   toggle(walker){
     const d=this.nearby(walker.camera,walker.yaw)
-    if(d){d.open=!d.open;d.blocked=false}
+    if(d){d.open=!d.open;d.blocked=false;this.onIntent?.(d)}
   }
   step(dt,pos){
     let moved=false
     this.list.forEach((d,index)=>{
       const target=Number(d.open)
-      if(target===d.t)return
+      if(target===d.t){d.lastMotion=undefined;return}
       const before=d.t,wasBlocked=d.blocked
-      const delta=dt/(index===1?.94:.66)
+      const now=performance.now()
+      const elapsed=d.lastMotion===undefined?dt:Math.max(0,(now-d.lastMotion)*.001)
+      if(d.lastMotion!==undefined)d.lastMotion=now
+      const delta=elapsed/(index===1?.94:.66)
       d.blocked=false
       // Sweep in substeps. If occupied, wait until the visitor clears the swing.
       for(let left=delta;left>0&&d.t!==target;left-=.009){
@@ -151,6 +155,7 @@ export class Doors{
         if(Math.abs(pos.z-1.56-d.floor)<1&&hit(d,t,pos.x,pos.y)||this.chairInSwing(d,t)){d.blocked=true;break}
         d.t=t;moved=true
       }
+      if(Math.abs(d.t-target)<1e-10)d.t=target
       if(before!==d.t){
         this.revision++
         if(before===0||before===1||wasBlocked||d.direction!==d.open){

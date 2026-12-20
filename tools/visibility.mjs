@@ -41,6 +41,10 @@ try{
    const changes=[]
    for(let id=1;id<=views.length;id++){
     go(id)
+    // The full-scene switch bypasses distance-based car geometry selection.
+    // Establish this camera's LOD before comparing the two visibility paths.
+    window.fullScene=false
+    viewer.render(1/60,true)
     draw(a,true)
     draw(b,false)
     let count=0,max=0
