@@ -40,3 +40,5 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+Gadsden flag.svg — Christopher Gadsden, Lexicon, Vikrum. https://commons.wikimedia.org/wiki/File:Gadsden_flag.svg · CC BY-SA 3.0 https://creativecommons.org/licenses/by-sa/3.0/ . El SVG se conserva sin cambios. La aplicación del diseño a la tela 3D se comparte bajo la misma licencia.

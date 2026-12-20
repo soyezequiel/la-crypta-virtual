@@ -1,4 +1,4 @@
-﻿<!doctype html>
+<!doctype html>
 <html lang="es-AR">
 <head>
   <meta charset="utf-8">
@@ -6,8 +6,8 @@
   <meta name="theme-color" content="#14120e">
   <title>La Crypta · Buenos Aires</title>
   <link rel="icon" href="./arch.svg">
-  <script type="module" crossorigin src="./assets/index-LlAUR6AJ.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-BnwFhUsI.css">
+  <script type="module" crossorigin src="./assets/index-CgD5Ld_F.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-B5LLSYLd.css">
 </head>
 <body>
   <canvas id="world" aria-label="Recorrido de La Crypta en primera persona" tabindex="0"></canvas>
@@ -32,7 +32,9 @@
     <aside id="prefs" hidden>
       <label>Exposición <output id="ev">0 EV</output><input id="exposure" type="range" min="-2" max="2" step=".1" value="0"></label>
       <label>Campo visual <output id="deg">65°</output><input id="fov" type="range" min="48" max="88" step="1" value="65"></label>
+      <label>Ambiente <output id="volume">48%</output><input id="ambience" type="range" min="0" max="100" value="48"></label>
       <label>Sensibilidad <output id="sens">1×</output><input id="speed" type="range" min=".3" max="2" step=".1" value="1"></label>
+      <label><input id="night" type="checkbox"> Iluminación nocturna (N)</label>
       <button id="reset">Restablecer</button>
     </aside>
     <footer>
@@ -42,7 +44,7 @@
           <span id="name"></span><svg viewBox="0 0 24 24"><path d="m5 15 7-7 7 7"/></svg>
         </button>
       </div>
-      <div class="keys"><span><b>WASD</b> Caminar</span><span><b>Mouse</b> Mirar</span><span><b>Esc</b> Pausa</span></div>
+      <div class="keys"><span><b>WASD</b> Caminar</span><span><b>Mouse</b> Mirar</span><span><b>Espacio</b> Saltar</span><span><b>E</b> Usar</span><span><b>Esc</b> Pausa</span></div>
       <div class="actions">
         <button id="prev" aria-label="Ambiente anterior" title="Anterior"><svg viewBox="0 0 24 24"><path d="m14.5 5-7 7 7 7"/></svg></button>
         <button id="next" aria-label="Ambiente siguiente" title="Siguiente"><svg viewBox="0 0 24 24"><path d="m9.5 5 7 7-7 7"/></svg></button>
@@ -51,6 +53,7 @@
     </footer>
     <aside id="rooms" hidden aria-label="Ambientes"></aside>
   </div>
-  <div id="touch" hidden><div id="pad"><i></i></div><button id="pause" aria-label="Pausa">Ⅱ</button></div>
-  <div id="tip" role="status" hidden></div>
+  <div id="touch" hidden><div id="pad"><i></i></div><button id="jump">Saltar</button><button id="pause" aria-label="Pausa">Ⅱ</button></div>
+  <button hidden id="use"><b>E</b><span></span></button>
+  <div id="tip" role="status" hidden></div>
 </body></html>
