@@ -1,0 +1,193 @@
+import {Box3,Vector3} from 'three'
+import {blocks,blockSize} from './interaction-geometry.js'
+
+// Fixed fittings and furniture are merged by material. Reuse their collision
+// boxes so a visible handrail need not pull in the entire staircase.
+export function fixtureRuns(m){
+  const g=m.geometry
+  if(m.material.transparent||g.groups.length||!(g.attributes.paint||g.attributes.pigment))return
+  const {start,end,bounds}=blocks(g)
+  if(end-start<3*4096)return
+  m.updateWorldMatrix(true,false)
+  const groups=[],part=new Box3(),step=8*blockSize
+  for(let i=start,k=0;i<end;i+=step){
+    const stop=Math.min(end,i+step),box=new Box3()
+    for(let j=i;j<stop;j+=blockSize,k+=6){
+      part.min.fromArray(bounds,k)
+      part.max.fromArray(bounds,k+3)
+      box.union(part)
+    }
+    box.applyMatrix4(m.matrixWorld).expandByScalar(.002)
+    groups.push({box,lo:box.min.toArray(),hi:box.max.toArray(),start:i,end:stop})
+  }
+  return groups
+}
+
+// Meshopt puts neighboring triangles next to each other. Keep the original
+// index order, vertex buffers and material, and bound consecutive runs.
+export function runs(chunk, vertices, indices, start, count) {
+  if (chunk.leaf || chunk.glass || count < 3*4096) return
+  const groups = [], step = 3*1024
+  const at = (k,n) => chunk.lo[k]+chunk.size[k]*n/65535
+  for (let i = start; i < start+count; i += step) {
+    const end = Math.min(i+step,start+count)
+    let x=65535,y=65535,z=65535,X=0,Y=0,Z=0,grass=false,flag=false
+    for (let j = i; j < end; j++) {
+      const p=indices[j]*10, a=vertices[p], b=vertices[p+1], c=vertices[p+2], id=vertices[p+3]
+      x=Math.min(x,a);y=Math.min(y,b);z=Math.min(z,c)
+      X=Math.max(X,a);Y=Math.max(Y,b);Z=Math.max(Z,c)
+      if(id>=29&&id<=36)grass=true
+      if(id===2)flag=true
+    }
+    const box = new Box3(new Vector3(at(0,x),at(1,y),at(2,z)),new Vector3(at(0,X),at(1,Y),at(2,Z)))
+    if(grass)box.min.z=Math.min(box.min.z,1.347)
+    if(flag)box.expandByVector(new Vector3(0,.3,.42))
+    box.expandByScalar(.002)
+    groups.push({box,lo:box.min.toArray(),hi:box.max.toArray(),start:i,end})
+  }
+  return groups
+}
+
+// Find solid axis-aligned rectangles in the actual quantized geometry. Never
+// infer a wall from its bounding box: windows, stairs and doors must stay open.
+export function panels(chunk, vertices, indices, mesh, output) {
+  const {lo, size, leaf, glass} = chunk
+  if (leaf || glass || lo[1] < -6.1 || lo[1] > 22) return
+  const pairs = new Map()
+  for (let i = 0; i < indices.length; i += 3) {
+    const a = indices[i]*10, b = indices[i+1]*10, c = indices[i+2]*10
+    const id = vertices[a+3]
+    // Exclude vertices displaced by the grass and flag shader.
+    if (id === 2 || (id >= 29 && id <= 36) || id !== vertices[b+3] || id !== vertices[c+3]) continue
+    for (let k = 0; k < 3; k++) {
+      const plane = vertices[a+k]
+      if (vertices[b+k] !== plane || vertices[c+k] !== plane) continue
+      const u = (k+1)%3, v = (k+2)%3
+      const x = Math.min(vertices[a+u],vertices[b+u],vertices[c+u])
+      const X = Math.max(vertices[a+u],vertices[b+u],vertices[c+u])
+      const y = Math.min(vertices[a+v],vertices[b+v],vertices[c+v])
+      const Y = Math.max(vertices[a+v],vertices[b+v],vertices[c+v])
+      const w = (X-x)*size[u]/65535, h = (Y-y)*size[v]/65535
+      if (w*h < .75 || w < .3 || h < .3) continue
+      let mask = 0
+      for (const t of [a,b,c]) {
+        if ((vertices[t+u] === x || vertices[t+u] === X) &&
+            (vertices[t+v] === y || vertices[t+v] === Y))
+          mask |= 1 << ((vertices[t+u] === X ? 1 : 0) + (vertices[t+v] === Y ? 2 : 0))
+      }
+      // Each triangle must cover three corners and share the same diagonal.
+      const opposite = {7:14,14:7,11:13,13:11}[mask]
+      if (!opposite) continue
+      const key = [k,plane,x,y,X,Y].join(',')
+      if (pairs.get(key) !== opposite) { pairs.set(key,mask); continue }
+      pairs.delete(key)
+      const at = (axis,n) => lo[axis]+size[axis]*n/65535
+      output.push({mesh,k,u,v,plane:at(k,plane),x:at(u,x),y:at(v,y),X:at(u,X),Y:at(v,Y)})
+    }
+  }
+}
+
+// Use only panels submitted by the normal visibility pass. Project the entire
+// candidate box onto each panel from the current eye, with a margin at edges.
+export function occlusion(panels) {
+  // Only panels between the eye and the box can hide it. Group them by
+  // axis and direction once per frame, nearest first on each side.
+  const eye = [0,0,0], active = Array.from({length:6},()=>[])
+  const nearest = (a,b)=>a.depth-b.depth
+  let revision=0,near,turning=false
+  function prepare(camera) {
+    const p = camera.projectionMatrix.elements
+    const clip = camera.near * Math.hypot(1, 1.01/p[0], 1.01/p[5])
+    const {x,y,z}=camera.position
+    // Rotating in place changes the frustum but not the projection of a
+    // static box onto a wall from the eye. Keep the two tests separate.
+    const stationary=x===eye[0]&&y===eye[1]&&z===eye[2]&&clip===near
+    if(stationary&&turning)return
+    turning=stationary
+    revision++
+    near=clip
+    camera.position.toArray(eye)
+    for(const list of active)list.length=0
+    for (const panel of panels) {
+      // Walking invalidates the projection every frame, so there is no
+      // benefit in preparing off-screen walls until the eye stops.
+      if(!turning&&!panel.mesh.visible)continue
+      const {k,u,v,plane,x,y,X,Y} = panel
+      const d = plane-eye[k], distance = Math.abs(d)
+      if (distance < near) continue
+      const dx = Math.max(0,x-eye[u],eye[u]-X), dy = Math.max(0,y-eye[v],eye[v]-Y)
+      const r2 = distance*distance+dx*dx+dy*dy
+      if (r2 > 144 || (X-x)*(Y-y)*distance < .04*r2*Math.sqrt(r2)) continue
+      panel.depth = distance+.02
+      panel.left = (x+.005-eye[u])/distance
+      panel.right = (X-.005-eye[u])/distance
+      panel.bottom = (y+.005-eye[v])/distance
+      panel.top = (Y-.005-eye[v])/distance
+      active[2*k+(d<0?1:0)].push(panel)
+    }
+    for(const list of active)list.sort(nearest)
+  }
+  function behind(list,front,back,x,X,y,Y) {
+    for (const panel of list) {
+      if(front<=panel.depth)break
+      const {left,right,bottom,top}=panel
+      if (x > left*(left>0 ? back : front) &&
+          X < right*(right<0 ? back : front) &&
+          y > bottom*(bottom>0 ? back : front) &&
+          Y < top*(top<0 ? back : front)) return panel.mesh
+    }
+    return false
+  }
+  function hidden(item,lo,hi) {
+    if(item.occlusionRevision===revision)return item.blocker&&item.blocker.visible
+    const x=lo[0]-eye[0],X=hi[0]-eye[0],y=lo[1]-eye[1],Y=hi[1]-eye[1],z=lo[2]-eye[2],Z=hi[2]-eye[2]
+    item.occlusionRevision=revision
+    const blocker=(x>0&&behind(active[0],x,X,y,Y,z,Z)) || (X<0&&behind(active[1],-X,-x,y,Y,z,Z)) ||
+      (y>0&&behind(active[2],y,Y,z,Z,x,X)) || (Y<0&&behind(active[3],-Y,-y,z,Z,x,X)) ||
+      (z>0&&behind(active[4],z,Z,x,X,y,Y)) || (Z<0&&behind(active[5],-Z,-z,x,X,y,Y))
+    item.blocker=blocker
+    return blocker&&(!turning||blocker.visible)
+  }
+  const changed = []
+  function trim(cluster,frustum,travel) {
+    const {m,fast} = cluster
+    const g = m.geometry
+    const ranges=travel&&fast?fast.ranges:cluster.ranges
+    cluster.fullCount=g.drawRange.count
+    cluster.fullStart=g.drawRange.start
+    if(travel&&fast)g.setDrawRange(fast.start,fast.count)
+    changed.push(cluster)
+    if(!ranges)return
+    let group
+    for(const range of ranges){
+      if(!frustum.intersectsBox(range.box)||hidden(range,range.lo,range.hi))continue
+      if(!group||range.start-group.start-group.count>=3*2048){
+        group=range.group??={start:range.start,count:0,materialIndex:0}
+        g.groups.push(group)
+      }
+      group.count=range.end-group.start
+    }
+    // Keep the single-material path when there is only one contiguous run.
+    if(g.groups.length===1){
+      g.setDrawRange(group.start,group.count)
+      g.groups.length=0
+      return
+    }
+    // Scope temporary draw groups to the main pass. Shadow cameras, the
+    // reflection probe and interaction raycasts must see the complete mesh.
+    cluster.material??=[m.material]
+    m.material=cluster.material
+  }
+  function restore() {
+    for(const cluster of changed){
+      const {m,material,fullCount}=cluster
+      m.geometry.setDrawRange(cluster.fullStart,fullCount)
+      if(material){
+        m.material=material[0]
+        m.geometry.groups.length=0
+      }
+    }
+    changed.length=0
+  }
+  return {prepare,hidden,trim,restore}
+}

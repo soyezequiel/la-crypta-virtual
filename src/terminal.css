@@ -1,0 +1,43 @@
+#postnet{--mint:#88f2cd;--amber:#ffc17b;color:#fff7eb;background:linear-gradient(155deg,#193234,#0c1c20 78%);width:min(414px,95vw);max-height:94dvh;padding:0;border:7px solid #282e32;border-radius:28px;box-shadow:inset 0 0 0 1px #ffffff24,0 20px 70px #0009;overscroll-behavior:contain;scrollbar-width:thin}
+#postnet::backdrop{background:#0a0d10a6;backdrop-filter:blur(6px)}
+#postnet header,#postnet footer{display:flex;align-items:center;padding:12px 22px;background:#08161876}
+#postnet header{border-bottom:1px solid #fff2;gap:14px}
+#postnet strong{font-size:21px;letter-spacing:-1px}
+#postnet header span,#postnet footer{font:700 11px monospace;letter-spacing:1px;color:var(--amber)}
+#postnet footer{justify-content:center;color:#a7bdbb}
+#postnet header button{margin-left:auto;border-radius:50%;width:36px;height:36px;font-size:24px;background:#fff1}
+#postnet section{padding:20px 22px 4px}
+#postnet h2,#postnet a{margin:0 0 4px;font:bold 29px Arial;letter-spacing:-.9px;text-decoration:none;color:inherit}
+#postnet p,#postnet small{color:#bed0cd;font:14px/1.4 Arial;margin:4px 0 18px}
+#postnet section button{border-radius:13px;background:#fff1;width:100%;padding:13px 8px;margin:10px 0;font-weight:bold}
+#postnet button:hover{filter:brightness(1.18);box-shadow:0 0 0 1px #fff6}
+#postnet section .contact{font-size:18px;text-align:left;justify-content:flex-start;padding:17px 14px;border:1px solid #fff2}
+#postnet small{display:block;margin:3px 0 0}
+#postnet .contact b{margin-left:auto;font-size:26px;color:#b4ceca}
+#postnet i{background:var(--amber);color:#112a2c;width:44px;height:44px;border-radius:50%;display:grid;place-items:center;font:900 19px Arial}
+#postnet .contact+.contact i{background:var(--mint)}
+#postnet section .secondary,#postnet section .back{background:none;color:var(--mint)}
+#postnet section .back{margin:0 0 12px;justify-content:start;font-size:14px;padding:4px 0}
+#postnet section .copy{font-size:14px;overflow-wrap:anywhere}
+#postnet label{font:bold 15px Arial}
+#postnet .public{display:flex;gap:10px;align-items:center}
+#postnet input{font:700 24px Arial;border:1px solid #68847d;border-radius:10px;background:#061518;color:white;accent-color:var(--mint);padding:10px;margin:8px 0 0}
+#postnet input[type=checkbox]{width:18px;height:18px;margin:0}
+#postnet .presets{display:flex;gap:6px;margin-bottom:10px}
+#postnet .presets button{font-size:14px;padding:10px 2px}
+#postnet section [aria-pressed=true]{color:var(--mint);box-shadow:inset 0 0 0 1px var(--mint)}
+#postnet section .pay{background:var(--mint);color:#102627}
+#postnet .board{display:block;width:100%;max-height:61dvh;object-fit:contain}
+#postnet .qr{display:block;text-align:center;font:bold 18px Arial;letter-spacing:0;color:var(--mint);margin:8px auto 14px}
+#postnet .qr img{display:block;width:min(100%,280px);height:auto;margin:0 auto 13px;image-rendering:pixelated}
+#postnet output{float:none;display:block;padding:0 22px 15px;font:14px/1.4 Arial;color:var(--amber);overflow-wrap:anywhere}
+@media(max-width:385px){#postnet section{padding:16px 12px 0}#postnet section .contact{gap:8px;padding:12px 8px}#postnet header{gap:8px;padding:10px 12px}}
+#postnet i{position:relative;overflow:hidden;flex-shrink:0}
+#postnet i img,#postnet .profile img{width:44px;height:44px;border-radius:50%;object-fit:cover}
+#postnet i img{position:absolute;inset:0}
+#postnet .profile{display:flex;align-items:center;gap:12px}
+#postnet button:disabled{opacity:.62;cursor:wait}
+#postnet .alternate{font-size:14px}
+#postnet .direct{font-size:17px}
+#postnet:has(.pay:not([hidden]) + .copy) .qr img{width:min(90%,245px)}
+#postnet .profile+p{margin-left:56px}

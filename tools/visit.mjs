@@ -1,0 +1,92 @@
+import {chromium} from 'playwright'
+import assert from 'node:assert/strict'
+import {resolve,sep} from 'node:path'
+
+// Serve the built application from disk, including in offline environments.
+// No relay, wallet, account or local signature archive is contacted.
+const browser=await chromium.launch({channel:'chrome',args:['--enable-gpu']})
+const origin='http://127.0.0.1:5187'
+const root=resolve('dist')
+try{
+  for(const mobile of [false,true]){
+    const p=await browser.newPage({isMobile:mobile,hasTouch:mobile,
+      viewport:mobile?{width:390,height:844}:{width:960,height:540}})
+    const errors=[]
+    p.on('pageerror',e=>errors.push(e.message))
+    p.on('console',m=>{if(/GL_INVALID|Shader Error|FRAMEBUFFER_INCOMPLETE|CONTEXT_LOST/.test(m.text()))errors.push(m.text())})
+    await p.routeWebSocket('wss://**/*',()=>{})
+    await p.route('**/*',async route=>{
+      const u=new URL(route.request().url())
+      if(u.origin!==origin||u.pathname==='/wall/info')return route.fulfill({json:{}})
+      const path=resolve(root,u.pathname==='/'?'index.html':decodeURIComponent(u.pathname.slice(1)))
+      assert(path.startsWith(root+sep))
+      await route.fulfill({path})
+    })
+    await p.goto(origin+'/')
+    await p.waitForSelector('#enter',{timeout:90000})
+    p.setDefaultTimeout(7000)
+    const go=i=>p.evaluate(id=>crypta.go(id),i)
+    const use=()=>mobile?p.tap('#use'):p.keyboard.press('e')
+    const label=txt=>p.waitForFunction(s=>!document.querySelector('#use').hidden&&document.querySelector('#use span').textContent===s,txt)
+    if(mobile){
+      await p.tap('#enter')
+      const input=await p.context().newCDPSession(p)
+      await input.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:89,y:715}]})
+      await label('Tirar con la blanca')
+      await input.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]})
+    }else{
+      await p.keyboard.down('w')
+      await label('Tirar con la blanca')
+      await p.keyboard.up('w')
+    }
+    const positions=await p.evaluate(()=>crypta.table.balls.map(b=>b.x))
+    await use()
+    await p.waitForFunction(()=>crypta.table.moving)
+    await p.waitForFunction(()=>!crypta.table.moving)
+    assert(await p.evaluate(xs=>crypta.table.balls.some((b,i)=>i>0&&b.x!==xs[i]),positions))
+    if(mobile)await p.tap('#pause')
+    else await p.keyboard.press('Escape')
+    await p.waitForSelector('#menu')
+    await p.waitForSelector('#grip-aim',{state:'hidden'})
+    assert.equal(await p.textContent('#name'),'Salón de billar')
+    if(mobile)await p.tap('#enter')
+    else await p.click('#enter')
+    await p.waitForFunction(()=>crypta.state.active)
+    await p.evaluate(()=>crypta.walker.place(['Portón',null,[1.62,5,1.56],[1.62,3.3,1.16]]))
+    await label('Abrir portón')
+    await p.waitForSelector('#grip-aim')
+    if(mobile)await p.touchscreen.tap(125,415)
+    else await use()
+    await p.waitForFunction(()=>crypta.doors.list[1].t===1)
+    await use()
+    await p.waitForFunction(()=>crypta.doors.list[1].t===0)
+    await go(74)
+    await p.waitForSelector('#coffee [data-action="grab"]')
+    await p.waitForFunction(()=>crypta.cafe.pickup?.value===1)
+    if(mobile){
+      await p.touchscreen.tap(172,328)
+      await p.waitForSelector('#reward')
+      assert.equal(await p.evaluate(()=>crypta.cafe.state),'empty')
+    }
+    await go(59)
+    await label('Apagar el neón')
+    await use()
+    await label('Encender el neón')
+    await use()
+    await label('Apagar el neón')
+    await go(58)
+    await label('Avivar las brasas')
+    await use()
+    await p.keyboard.press('n')
+    await p.evaluate(()=>crypta.skyShow.zap({sats:777,payment:'abc012'}))
+    await p.waitForTimeout(500)
+    assert.equal(await p.evaluate(()=>crypta.skyShow.waiting),1)
+    if(mobile)await p.tap('#sky-alert')
+    else await p.keyboard.press('z')
+    await p.waitForFunction(()=>crypta.skyShow.uniforms.meteorCount.value===1)
+    assert.equal(await p.evaluate(()=>crypta.renderer.getContext().getError()),0)
+    assert.deepEqual(errors,[])
+    await p.close()
+    console.log(mobile?'Táctil OK':'Escritorio OK')
+  }
+}finally{await browser.close()}

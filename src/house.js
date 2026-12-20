@@ -1,0 +1,239 @@
+import {mosaic} from './exteriors'
+import {clearCloth} from './billiards'
+import {chairModels} from './chair-models'
+import * as T from 'three'
+import { HDRLoader } from 'three/addons/loaders/HDRLoader.js'
+import { MeshoptDecoder as decoder } from 'meshoptimizer'
+import houseSurface from './surface.glsl?raw'
+import chairShadow from './chair-shadow.glsl?raw'
+import vertex from './vertex.glsl?raw'
+import {panels,runs} from './visibility'
+import lawnURL from './lawn.webp'
+import climbersURL from './climbers.webp'
+import {maps,trimPlants} from './house-data'
+import {initialQuality} from './quality'
+import motionURL from './compact/motion.bin?url'
+
+const surface=chairShadow+houseSurface
+const compactMaps=import.meta.glob('./compact/*.webp',{eager:true,import:'default'})
+async function motionIndices(){
+  const response=await fetch(motionURL)
+  if(!response.ok)throw Error('motion.bin '+response.status)
+  const stream=response.body.pipeThrough(new DecompressionStream('gzip'))
+  return new Response(stream).arrayBuffer()
+}
+export const asset = name => import.meta.env.BASE_URL + name
+export async function get(name) {
+  const result = await fetch(asset(name))
+  if (!result.ok) throw Error(name+' '+result.status)
+  return result
+}
+function lookup(materials){
+  const values = new Float32Array(256*16)
+  for (const [i,m] of materials.entries()){
+    const oak=m.name.startsWith('Roble en espiga')
+    const light=m.name.startsWith('Neón Bitcoin')?[22,3.4,.04]:m.ec.map(x=>x*m.emit)
+    const type=maps.indexOf(m.tex)+1
+    const rough=oak?.235:m.r
+    values.set([...(m.tint||m.base),type],i*4)
+    values.set([rough,m.met,oak?2:m.name.includes('horizontal')?1:0,m.name.startsWith('Hojas')?1:0],(256+i)*4)
+    values.set([...light,0],(512+i)*4)
+    values.set([...(m.scale||[1,1,1]),0],(768+i)*4)
+  }
+  const t=new T.DataTexture(values,256,4,T.RGBAFormat,T.FloatType)
+  t.needsUpdate=true
+  return t
+}
+export async function loadHouse(scene,report){
+  const loader=new T.TextureLoader()
+  const compactStart=initialQuality()==='performance'
+  const texture=async name=>{
+    const small=compactStart&&compactMaps['./compact/'+name.replace(/\.jpg$/,'.webp')]
+    const t=await loader.loadAsync(small||asset(name))
+    if(name.endsWith('.jpg') && name!=='probes.jpg'){
+      t.wrapS=t.wrapT=T.RepeatWrapping
+      t.anisotropy=8
+      if(!name.endsWith('-nr.jpg'))t.colorSpace=T.SRGBColorSpace
+    }else{
+      t.flipY=false
+      if(name==='radiance.png'){t.generateMipmaps=false;t.minFilter=T.LinearFilter}
+    }
+    return t
+  }
+  const files=['radiance.png','probes.jpg',...maps.flatMap(m=>[m+'.jpg',m+'-nr.jpg'])]
+  let loaded=0
+  const [meta,boxes,sky,textures,geometry,flag,lawn,climbers,motion]=await Promise.all([
+    get('house.json').then(r=>r.json()),get('probes.json').then(r=>r.json()),
+    new HDRLoader().loadAsync(asset('sky.hdr')),
+    Promise.all(files.map(async f=>{let t=await texture(f);report(++loaded*4);return t})),
+    get('house.bin').then(r=>r.body.pipeThrough(new DecompressionStream('gzip'))),
+    texture('gadsden.svg'),loader.loadAsync(lawnURL),loader.loadAsync(climbersURL),
+    compactStart?motionIndices().catch(e=>{console.warn(e);return null}):null,decoder.ready
+  ])
+  for(const map of [lawn,climbers]){
+    map.colorSpace=T.SRGBColorSpace
+    map.wrapS=map.wrapT=T.MirroredRepeatWrapping
+    map.anisotropy=8
+  }
+  flag.colorSpace=T.SRGBColorSpace;flag.anisotropy=8
+  const u={flag:{value:flag},night:{value:0},party:{value:0},neon:{value:1},tiles:{value:mosaic()},
+    table:{value:lookup(meta.materials)},lm:{value:textures[0]},panos:{value:textures[1]},
+    rowCut:{value:(meta.rows+.5)/meta.width},sunDir:{value:new T.Vector3(.186,-1,.41).normalize()},
+    // The same 60 probe vectors are sent for every door material.
+    // Pack them once instead of flattening Vector3s on each uniform upload.
+    boxes:{value:new Float32Array(boxes.flat(2))}
+  }
+  maps.forEach((_,i)=>{u['map'+i]={value:textures[2+i*2]};u['nr'+i]={value:textures[3+i*2]}})
+  // Only shrink the repeating material maps. The lighting atlas uses
+  // exact texel addresses, and signs, screens and interaction art stay sharp.
+  const details=[...textures.slice(2),lawn,climbers].map((texture,i)=>{
+    const file=files[i+2],small=file&&compactStart
+    return {texture,file,original:small?null:texture.image,compact:small?texture.image:null}
+  })
+  let loading
+  function loadOriginals(){
+    const missing=details.filter(d=>!d.original)
+    if(!missing.length)return
+    return loading??=Promise.all(missing.map(async d=>{
+      d.original=(await loader.loadAsync(asset(d.file))).image
+    })).finally(()=>{loading=null})
+  }
+  function setTextureQuality(quality){
+    const compact=quality==='performance'
+    for(const d of details){
+      const {texture,original}=d
+      if(compact&&!d.compact){
+        const image=d.compact=document.createElement('canvas')
+        image.width=image.height=1024
+        image.getContext('2d',{alpha:false}).drawImage(original,0,0,1024,1024)
+      }
+      const image=compact?d.compact:original
+      texture.anisotropy=compact?2:8
+      if(texture.image===image)continue
+      texture.dispose()
+      texture.image=image
+      texture.needsUpdate=true
+    }
+  }
+  const materials=[false,true].map(glass=>new T.ShaderMaterial({
+    uniforms:u,defines:glass?{PANE:1}:{},side:glass?T.FrontSide:T.DoubleSide,
+    transparent:glass,depthWrite:!glass,vertexShader:vertex,fragmentShader:surface
+  }))
+  // Reuse the two grass sampler slots to stay within WebGL 2's 16-unit minimum.
+  const garden=new T.ShaderMaterial({
+    uniforms:{...u,map3:{value:lawn},nr3:{value:climbers}},defines:{GARDEN:1},
+    side:T.DoubleSide,vertexShader:vertex,fragmentShader:surface
+  })
+  const clusters=[],walls=[],shrubTips=[]
+  let trimmedLeaves=0
+  let pos=0,last=performance.now()
+  const table=motion&&new Uint32Array(motion,0,1)[0]===meta.bytes?
+    new Uint32Array(motion,4,meta.chunks.length*2):null
+  let cursor=table?4+table.byteLength:0
+  const chairs=chairModels(meta)
+  for await (const [c,bytes] of readChunks(geometry,meta)) {
+    const buffer=new ArrayBuffer(c.n*20)
+    decoder.decodeVertexBuffer(new Uint8Array(buffer),c.n,20,bytes.subarray(0,c.v))
+    // WebGL reserves the maximum index for primitive restart.
+    let index=c.n<=65535?new Uint16Array(c.count):new Uint32Array(c.count)
+    decoder.decodeIndexBuffer(new Uint8Array(index.buffer),c.count,index.BYTES_PER_ELEMENT,bytes.subarray(c.v,c.v+c.i))
+    pos+=c.v+c.i
+    const g=new T.BufferGeometry()
+    const short=new T.InterleavedBuffer(new Uint16Array(buffer),10)
+    // A second byte view would upload the entire interleaved stream twice.
+    g.setAttribute('position',new T.InterleavedBufferAttribute(short,3,0,true))
+    g.setAttribute('materialId',new T.InterleavedBufferAttribute(short,1,3))
+    g.setAttribute('atlas',new T.InterleavedBufferAttribute(short,2,4,true))
+    g.setAttribute('direction',new T.InterleavedBufferAttribute(short,2,6))
+    g.setAttribute('wood',new T.InterleavedBufferAttribute(short,2,8,true))
+    const hi=c.lo.map((x,j)=>x+c.size[j])
+    // The cedar side table is baked into the same batch as the parquet.
+    // Slide only its top, shelf and frame clear of the dispenser and cup.
+    if(c.lo[0]<6.53&&hi[0]>6.97&&c.lo[1]<6.37&&hi[1]>7.02&&c.lo[2]<6.09&&hi[2]>6.79){
+      const a=short.array,dy=Math.round(.155*65535/c.size[1])
+      for(let i=0;i<a.length;i+=10){
+        if(a[i+3]!==19&&a[i+3]!==20&&a[i+3]!==39)continue
+        const x=c.lo[0]+c.size[0]*a[i]/65535,y=c.lo[1]+c.size[1]*a[i+1]/65535,z=c.lo[2]+c.size[2]*a[i+2]/65535
+        if(x>6.53&&x<6.97&&y>6.37&&y<6.86&&z>6.08&&z<6.80)a[i+1]+=dy
+      }
+    }
+    clearCloth(c,short.array)
+    const filter=chairs.detach(clusters.length,c,short.array,index)
+    if(filter)index=filter(index)
+    const count=trimPlants(c,short.array,index,p=>{if(trimmedLeaves++%7===0)shrubTips.push(p)})
+    g.setDrawRange(0,count)
+    // Keep both levels in one GPU buffer so switching never uploads geometry.
+    const slot=clusters.length*2,length=table?.[slot]
+    let indices=index,fast
+    if(length){
+      const size=table[slot+1]
+      indices=new index.constructor(count+length)
+      indices.set(index.subarray(0,count))
+      const dst=new Uint8Array(indices.buffer,count*index.BYTES_PER_ELEMENT)
+      decoder.decodeIndexBuffer(dst,length,index.BYTES_PER_ELEMENT,new Uint8Array(motion,cursor,size))
+      cursor+=size
+      const reduced=filter?filter(indices.subarray(count)).length:length
+      fast={start:count,count:reduced,ranges:runs(c,short.array,indices,count,reduced)}
+    }
+    g.setIndex(new T.BufferAttribute(indices,1))
+    g.boundingSphere=new T.Sphere(new T.Vector3(.5,.5,.5),.867)
+    const opaque=hi[1]>13.18&&c.lo[0]<10.42&&hi[2]>1.30?garden:materials[0]
+    const material=c.leaf?new T.ShaderMaterial({
+      uniforms:{...u,origin:{value:new T.Vector3(...c.lo)}},defines:c.glass?{MOVING:1,PANE:1}:{MOVING:1},transparent:c.glass,depthWrite:!c.glass,
+      side:T.DoubleSide,vertexShader:vertex,fragmentShader:surface
+    }):c.glass?materials[1]:opaque
+    const m=new T.Mesh(g,material)
+    if(c.event)m.userData.garden='event'
+    m.position.fromArray(c.lo);m.scale.fromArray(c.size)
+    m.updateMatrix();m.matrixAutoUpdate=false
+    const center=m.scale.clone().multiplyScalar(.5).add(m.position)
+    const bounds=new T.Box3(m.position.clone(),new T.Vector3(...hi)).expandByScalar(.001)
+    // Include the banner displacement applied in the vertex shader.
+    if(hi[0]>7.2&&c.lo[0]<9.3&&hi[1]>17.50&&c.lo[1]<18.2&&hi[2]>5.94&&c.lo[2]<6.99){
+      bounds.expandByVector(new T.Vector3(0,.29,.41))
+    }
+    if(!c.event)panels(c,short.array,index,m,walls)
+    clusters.push({m,leaf:c.leaf,center,lo:c.lo,hi,bounds,fast,ranges:runs(c,short.array,index,0,count)})
+    scene.add(m)
+    if(performance.now()-last>44){
+      report(49+Math.floor(40*pos/meta.bytes))
+      await new Promise(r=>requestAnimationFrame(r))
+      last=performance.now()
+    }
+  }
+  const home={clusters,walls,shrubTips,setTextureQuality,loadOriginals,materials:meta.materials,probes:boxes,night:u.night,party:u.party,neon:u.neon,weathering:u.map1,brick:u.map4,grass:u.map3,panoramas:u.panos,openings:meta.openings,sky,sun:u.sunDir.value,chairs:[]}
+  chairs.build(scene,home)
+  return home
+}
+
+// A gzip block may end anywhere inside a mesh. Reuse one scratch buffer and
+// consume the trailer as well, so truncated or oversized streams still fail.
+async function* readChunks(stream,{chunks,bytes}){
+  const reader=stream.getReader()
+  const scratch=new Uint8Array(Math.max(...chunks.map(c=>c.v+c.i)))
+  let block=new Uint8Array(0),offset=0,total=0
+  try{
+    for(const c of chunks){
+      const length=c.v+c.i
+      let copied=0
+      while(copied<length){
+        if(offset===block.length){
+          const next=await reader.read()
+          if(next.done)throw Error('Archivo de geometría incompleto')
+          block=next.value
+          offset=0
+        }
+        const n=Math.min(block.length-offset,length-copied)
+        scratch.set(block.subarray(offset,offset+n),copied)
+        offset+=n
+        copied+=n
+      }
+      total+=length
+      yield [c,scratch]
+    }
+    if(total!==bytes||offset!==block.length||!(await reader.read()).done)
+      throw Error('Tamaño de geometría incorrecto')
+  }finally{
+    reader.releaseLock()
+  }
+}

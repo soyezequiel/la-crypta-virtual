@@ -1,0 +1,152 @@
+from pathlib import Path
+import sys,json,collections
+P=Path(__file__).resolve().parents[1]
+W=P/'work'
+sys.path.insert(0,str(W/'lib'))
+import numpy as np,cv2
+from PIL import Image
+s=25
+occ=np.load(W/'vol.npy')
+# Rebuild only the kitchen storey, before the normal body and headroom sweeps.
+# Keep the hall threshold, exterior walls and the other two storeys intact.
+def kitchen_box(x,y,u,v,h=2.44,solid=1):
+ i,j=np.rint((np.array([x,y])+[1,11])*s).astype(int)
+ a,b=np.rint((np.array([u,v])+[1,11])*s).astype(int)
+ occ[96:96+round(h*s),j:b+1,i:a+1]=solid
+kitchen_box(6.76,13.08,10.00,17.15,solid=0)
+for bounds in [
+ (6.73,15.02,7.71,15.16),(8.67,15.02,10.04,15.16),
+ (6.74,13.08,7.16,13.47,.77),(7.08,13.39,7.33,13.62,.48),
+ (6.74,13.48,7.31,14.64,.87),(6.74,14.64,7.21,15.01,1.43),
+ (8.14,13.04,8.64,13.13,.91),(8.65,13.03,10.03,13.40),
+ (9.68,13.4,10.03,14.21),(9.07,13.59,9.68,14.13,1.32),
+ (9.20,14.15,10.03,15.02,1.92),(8.76,14.84,9.17,15.02,.86),
+ (6.74,15.16,7.29,16.81,.88),(6.74,16.81,7.19,17.19),
+ (7.53,16.65,8.46,17.19,.87),(9.48,15.16,10.03,17.19,1.31),
+ (9.45,16.75,10.03,17.19),(8.44,15.18,8.87,16.14,.98)]:
+ kitchen_box(*bounds)
+# Oak sill, two fixed returns of the gates, radiator and stairwell return.
+for bounds in [(6.49,7.80,7.83,8.16,.061),(6.49,8.02,6.75,8.105,1.13),
+               (7.579,8.02,7.856,8.83,1.20),(6.48,7.21,6.61,7.795,.765),
+               (7.94,11.97,8.052,12.26,2.02),(7.56,10.054,7.95,11.1,.16),
+               (7.72,10.07,7.83,10.163,1.027)]:
+ kitchen_box(*bounds)
+# Match the splayed lower flight before the voxel dilation. The walkable
+# tops are continuous with the original four treads behind the new edge.
+kitchen_box(7.835,9.054,8.937,10.099,2.42,0)
+kitchen_box(7.51,9.365,7.98,10.152,.16)
+kitchen_box(7.88,9.305,7.998,9.474,1.129)
+for i in range(24):
+ x=7.95+.04*i
+ y=9.366+.744*(x-7.95)/.94
+ kitchen_box(x,y,x+.04,10.124,(1+i//6)*.168)
+ kitchen_box(x,y-.035,x+.04,y+.035,1.071+i*.0279)
+kitchen_box(7.846,9.02,7.995,9.352,.188)
+# WC below the stair. Preserve the sloping soffit and the walls at the jamb.
+kitchen_box(8.07,6.99,9.99,8.88,1.71,0)
+for bounds in [(8.91,8.01,9.01,8.93,1.81),(9.26,8.27,9.67,8.92,.49),
+               (9.56,7.04,10.00,7.62,.89),(9.83,7.82,10.01,8.37,1.05)]:
+ kitchen_box(*bounds)
+# Salon has a lower floor. The right-hand jamb is flush with the print wall.
+def room_box(floor,x,y,u,v,h,solid=1):
+ level=1+round((floor+.4)*s)
+ i,j=np.rint((np.array([x,y])+[1,11])*s).astype(int)
+ a,b=np.rint((np.array([u,v])+[1,11])*s).astype(int)
+ occ[level:level+round(h*s),j:b+1,i:a+1]=solid
+for bounds in [(8.181,17.595,9.875,18.221,1.548),(9.875,17.571,10.242,18.421,.705),
+               (6.57,18.674,7.061,19.267,1.484),(6.61,19.88,7.624,20.222,.504)]:
+ room_box(0,*bounds)
+room_box(3.112,4.35,7.355,4.919,7.74,.233,0)
+room_box(3.112,4.24,7.738,6.28,7.965,2.56)
+room_box(3.112,4.59,7.13,6.205,7.744,.51)
+# Armchair, cabinet in the recess, bronze stand, blue box and the stack of files.
+room_box(6.08,6.51,5.02,7.08,6.32,1.17,0)
+room_box(6.08,6.52,6.879,6.96,7.32,1.51,0)
+room_box(6.08,6.55,6.138,6.923,6.485,1.41)
+for j in range(6):
+ room_box(6.08,8.59-.09*j,4.665+.078*j,8.656-.09*j,4.78+.078*j,2.03)
+room_box(6.08,6.495,5.302,7.194,6.094,1.145)
+room_box(6.08,1.711,9.936,3.073,10.532,.768)
+room_box(6.08,3.023,9.04,3.897,9.094,2.02)
+room_box(6.08,.45,9.119,2.219,9.267,2.04)
+room_box(6.08,.52,9.372,.927,11.317,2.04)
+room_box(6.08,5.887,6.797,6.274,7.923,.873)
+room_box(6.08,6.517,10.736,6.787,11.058,.85)
+room_box(6.08,4.278,9.841,4.644,10.091,.181)
+room_box(6.08,4.155,8.686,4.78,8.942,.212)
+# Remove the former overhang, including its rail, from the source voxel
+# volume. The brickwork below terminates at 17.50, on all three floors.
+room_box(5.76,6.32,17.56,10.52,20.13,1.64,0)
+# Clear the old office front, including the full-height lateral wall.
+room_box(6.08,6.43,13.96,10.40,17.50,2.51,0)
+room_box(6.04,6.69,13.96,10.13,17.24,.04)
+for bounds in [
+ (6.43,13.96,6.74,15.14,2.35),(10.03,13.96,10.4,15.14,2.35),
+ (6.69,14.83,7.53,15.14,2.35),(9.23,14.83,10.13,15.14,2.35),
+ (8.87,12.94,9.97,13.60,.74),
+ (9.37,14.37,9.85,14.79,.97),(7.02,14.19,7.36,14.54,1.14),
+ (6.43,15.14,6.69,17.50,1.11),(10.13,15.14,10.40,17.50,1.11),
+ (6.43,17.22,10.40,17.50,1.11),
+ (7.52,16.76,7.88,17.11,1.04)]:
+ room_box(6.08,*bounds)
+Z,Y,X=occ.shape
+# Opaque barriers at handle-to-eye height used by the door interaction rays.
+layers=np.array([occ[k+26:k+36].all(axis=0) for k in (10,95,162)])
+np.packbits(layers,bitorder='little').tofile(P/'public/sight.bin')
+# Sweep the body vertically, then horizontally by its radius; the feet can rise on stairs.
+def dilation(rad):
+ kernel=cv2.getStructuringElement(cv2.MORPH_ELLIPSE,(rad*2+1,rad*2+1))
+ return np.stack([cv2.dilate(o,kernel) for o in occ])
+fat=dilation(5)
+free=fat.copy()
+for k in range(1,42):
+ if k==36:low=free[112:125,531:547,238:257].copy()
+ free[:-k]&=1-fat[k:]
+# Slight head dip below the straight upper landing over the winding steps.
+free[112:125,531:547,238:257]|=low
+free[175:]=0;free[:8]=0
+free[:,:,:27]=0;free[:,:,284:]=0;free[:,:25]=0
+# compact per-cell stack
+z,y,x=np.nonzero(free)
+stack=np.zeros((Y,X,5),np.uint8)
+for iz in range(Z):
+ ys,xs=np.where(free[iz])
+ if len(ys):stack[ys,xs,np.sum(stack[ys,xs]>0,axis=1)]=iz
+print('spans',len(x))
+table=collections.defaultdict(list)
+for iz,iy,ix in zip(z.tolist(),y.tolist(),x.tolist()):table[(ix,iy)].append(iz)
+def coords(pt):return tuple(round((a+b)*s) for a,b in zip(pt,(1,11,.4)))
+def near(pt,r=13):
+ x,y,z=coords(pt)
+ return min(((i,j,k) for i in range(x-r,x+r+1) for j in range(y-r,y+r+1) for k in table.get((i,j),[]) if abs(k-z)<10),key=lambda a:(x-a[0])**2+(y-a[1])**2+2*(z-a[2])**2,default=None)
+start=near([7.4,9,3.39])
+seen={start:None};queue=collections.deque(seen)
+while queue:
+ x,y,z=queue.popleft()
+ for i,j in ((x-1,y),(x+1,y),(x,y-1),(x,y+1)):
+  for k in table.get((i,j),[]):
+   if abs(z-k)<=7 and (i,j,k) not in seen:
+    seen[i,j,k]=(x,y,z);queue.append((i,j,k))
+print('connected',len(seen))
+views=json.loads((P/'public/views.json').read_text())
+for i,(name,t,(x,y,z),to,f) in enumerate(views):
+ p=near([x,y,z-1.56])
+ print(i+1,name,p,'ok' if p in seen else '--')
+out=np.zeros((Y,X*3,3),'uint8')
+for (x,y),zs in table.items():
+ for z in zs:
+  i=0 if z<75 else 1 if z<140 else 2
+  out[Y-1-y,i*X+x]=(38,150+z%50,157) if (x,y,z) in seen else (255,128,55)
+Image.fromarray(out).save(W/'walk.png')
+stack.tofile(P/'public/walk.bin')
+# One byte of headroom per span, including the under-stair clearance exception.
+space=np.zeros_like(stack)
+for level in range(5):
+ ys,xs=np.nonzero(stack[:,:,level])
+ floor=stack[ys,xs,level]
+ clear=np.ones(len(xs),bool)
+ for dz in range(36,57):
+  clear &= fat[floor+dz,ys,xs]==0
+  if dz>=42:space[ys,xs,level]+=clear
+space.tofile(P/'public/clearance.bin')
+

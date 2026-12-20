@@ -1,0 +1,75 @@
+﻿The MIT License
+
+Copyright © 2010-2026 three.js authors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+MIT License
+
+Copyright (c) 2016-2026 Arseny Kapoulkine
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+Gadsden flag.svg — Christopher Gadsden, Lexicon, Vikrum. https://commons.wikimedia.org/wiki/File:Gadsden_flag.svg · CC BY-SA 3.0 https://creativecommons.org/licenses/by-sa/3.0/ . El SVG se conserva sin cambios. La aplicación del diseño a la tela 3D se comparte bajo la misma licencia.
+
+Vehicles on Villanueva - OpenX Assets
+MPL-2.0 AND CC-BY-4.0
+https://www.mozilla.org/MPL/2.0/
+https://creativecommons.org/licenses/by/4.0/
+Blender sources: https://github.com/vevalabs/openx-assets/tree/1a63f13b5cfee3e01207a84b13b40fc172d92a95/src/vehicles
+Adaptation: merged and quantized geometry, distance meshes, custom paint, glazing, lighting and wheel animation.
+
+fiat_ducato_2014
+(c) 2025 Dogan Ulus <dogan.ulus@bogazici.edu.tr>
+(c) 2019 razor24 <https://sketchfab.com/razor24>, licensed under CC-BY-4.0
+
+generic_hatchback_2007
+(c) 2026 Dogan Ulus <dogan.ulus@bogazici.edu.tr>
+(c) 2020-2025 Daniel Zhabotinsky <https://sketchfab.com/DanielZhabotinsky>, licensed under CC-BY-4.0
+
+generic_hatchback_2011
+(c) 2026 Dogan Ulus <dogan.ulus@bogazici.edu.tr>
+(c) 2020-2025 Daniel Zhabotinsky <https://sketchfab.com/DanielZhabotinsky>, licensed under CC-BY-4.0
+
+hyundai_tucson_2015
+(c) 2025 Dogan Ulus <dogan.ulus@bogazici.edu.tr>
+(c) 2019 razor24 <https://sketchfab.com/razor24>, licensed under CC-BY-4.0
+
+toyota_corolla_2014
+(c) 2026 Dogan Ulus <dogan.ulus@bogazici.edu.tr>
+(c) 2023 Armored Wave <https://sketchfab.com/armoredwave>, licensed under CC-BY-4.0
+
+volvo_v60_polestar_2013
+(c) 2025 Dogan Ulus <dogan.ulus@bogazici.edu.tr>
+(c) 2023 myedsu <https://sketchfab.com/myedsu>, licensed under CC-BY-4.0

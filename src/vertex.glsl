@@ -1,0 +1,56 @@
+attribute float materialId;
+attribute vec2 atlas, wood;
+attribute vec2 direction;
+uniform sampler2D lm;
+uniform float rowCut;
+varying vec3 worldP, worldN, detail;
+varying vec2 vAtlas, vWood;
+flat varying int mat;
+#ifdef MOVING
+uniform vec3 origin;
+varying vec3 restP;
+flat varying vec2 rot;
+#endif
+void main(){
+#ifdef MOVING
+  rot=normalize(modelMatrix[0].xy);
+  restP=origin+position*vec3(length(modelMatrix[0].xyz),length(modelMatrix[1].xyz),modelMatrix[2].z);
+#endif
+  worldP=(modelMatrix*vec4(position,1.)).xyz;
+  // Three UNORM8 components packed into two little-endian words.
+  vec3 bytes=vec3(mod(direction.x,256.),floor(direction.x/256.),mod(direction.y,256.));
+  worldN=(bytes*(1./255.))*2.-1.;
+  mat=int(materialId+.5);
+#ifdef GARDEN
+  if(mat>=29&&mat<=36&&worldP.y>18.3){
+    vec2 q=worldP.xy;
+    float cut=.39+.11*sin(7.*q.x+3.*q.y)+.09*sin(12.*q.y-q.x);
+    worldP.z=1.341+cut*(worldP.z-1.341);
+  }
+  if(mat>=153&&mat<=157&&worldP.y>18.37&&worldP.z<1.4)worldP.z-=.009;
+#endif
+  // Tuck grass blades under the gravel by the outdoor coffee table.
+  if(mat>=29&&mat<=36&&all(lessThan(abs(worldP.xy-vec2(2.95,30.11)),vec2(1.72,1.42))))
+    worldP.z=min(worldP.z,1.347);
+  if(mat>=29&&mat<=36&&worldP.x>8.7&&abs(worldP.y-29.15)<1.4){
+    vec2 bed=(worldP.xy-vec2(9.65,29.15))/vec2(.83,1.25);
+    float rim=length(bed)+.08*sin(worldP.y*13.)+.06*sin(worldP.x*19.);
+    worldP.z=mix(min(worldP.z,1.347),worldP.z,smoothstep(.69,1.04,rim));
+  }
+  // Pin the upper corners to the rail, keeping the folds outside the stone lip.
+  if(mat==2&&worldP.y>17.50&&worldP.y<18.2&&worldP.z>5.94&&worldP.x>7.2&&worldP.x<9.3)
+  {
+    float tie=smoothstep(7.00,7.13,worldP.z);
+    worldP.y=mix(17.61+.31*(worldP.y-17.51),17.456,tie);
+    worldP.z+=tie*mix(-.077,.035,smoothstep(7.28,8.12,worldP.x));
+    worldP.z-=max(0.,6.96-worldP.z)*.39;
+  }
+  vAtlas=atlas;
+  vWood=wood*4.-1.;
+  detail=vec3(0.);
+  if(atlas.y<rowCut){
+    vec3 s=texelFetch(lm,ivec2(atlas*vec2(textureSize(lm,0))),0).rgb;
+    detail=12.*s*s*s;
+  }
+  gl_Position=projectionMatrix*viewMatrix*vec4(worldP,1.);
+}

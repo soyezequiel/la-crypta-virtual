@@ -1,0 +1,361 @@
+import * as T from 'three'
+import {surroundings,collider,advance} from './bottle-collisions.js'
+import {serving} from './fluid-physics.js'
+import {grip,throwSpeed} from './grip.js'
+import {firstHit} from './interaction-geometry.js'
+import {pickupLight} from './pieces.js'
+import {chairAim,topChair,stackSlot} from './chairs.js'
+
+export function bottleControls(home,walker,sound,wake,cafe,objects){
+ const items=home.bottles,{camera,doors}=walker,nearby=surroundings(objects,doors)
+ const chairs=home.chairs,props=[...items,...chairs],cup=cafe.body,containers=[...props,cup]
+ doors.chairs=chairs
+ const fragile=items.filter(b=>b.parts)
+ const withDebris=containers.concat(...fragile.map(b=>b.parts))
+ const bodies=()=>fragile.some(b=>b.mode==='broken')?withDebris:containers
+ const wrist=grip(walker,nearby,impact)
+ collider(cup)
+ cup.begin=()=>{cancel();wrist.begin(cup,false)}
+ cup.follow=dt=>wrist.move(cup,dt,bodies(),power())
+ for(const b of fragile)b.play=sound.contact
+ const ray=new T.Raycaster(),point=new T.Vector3(),hit=new T.Vector3()
+ const direction=new T.Vector3(),device=new T.Vector2()
+ const lights=new Map(props.map(b=>[b,pickupLight(b.group)]))
+ const hud=document.querySelector('#interaction'),reticle=document.querySelector('#grip-aim')
+ const ui=document.createElement('div')
+ ui.id='bottles';ui.hidden=true
+ ui.innerHTML=`<button data-action="pickup"><b>E</b><span></span></button>
+   <button data-action="throw"><b>F</b> Tirar</button>
+   <button data-action="place"><b>E</b> Apoyar</button>
+   <button data-action="drop"><b>G</b> Soltar</button>
+   <button data-action="inspect" aria-pressed="false"><b>Clic der.</b> Girar</button>
+   <div class="grip-help" role="status"></div>
+   <label class="reach">Cerca <input type="range" aria-label="Distancia del objeto" min="-30" max="105" value="0"> Lejos</label>
+   <button data-action="return"><b>R</b> Devolver</button>`
+ hud.append(ui)
+ const [pick,toss,place,drop,inspect,help,reach,restore]=ui.children
+ let held,target,lit,shardDelay=0,charge,warning='',until=0
+ const carrying=()=>held||(cafe.state==='held'?cup:null)
+ const power=()=>charge?T.MathUtils.clamp((performance.now()-charge.start)/950,0,1):0
+ function cancel(){
+   charge=null;warning='';wrist.cancel();wake()
+ }
+ function beginCharge(source){
+   const b=carrying()
+   if(!b||wrist.placing)return false
+   if(!charge)charge={source,b,start:performance.now()}
+   wake()
+   return true
+ }
+ function finishCharge(source){
+   if(charge?.source!==source)return false
+   const b=charge.b,force=power()
+   charge=null
+   if(b===carrying())release('throw',force)
+   return true
+ }
+ function setInspection(on){
+   if(!carrying()||wrist.placing)return false
+   wrist.inspecting=on;wake()
+   return true
+ }
+ function rotate(dx,dy){
+   if(!carrying()||!wrist.inspecting)return false
+   wrist.rotate(dx,dy);wake()
+   return true
+ }
+ function zoom(change){
+   if(!carrying()||wrist.placing)return false
+   wrist.extension+=change;wake()
+   return true
+ }
+ function warn(text){
+   warning=text;until=performance.now()+1900;wake()
+ }
+ for(const b of props){
+   collider(b)
+   b.surface??=b.name==='Termo'?'metal':b.r>.1?'plastic':'glass'
+   b.mounted=home.taps.some(s=>s.tank===b)
+ }
+ function freeHand(){
+   return ['empty','rest','brew','loose'].includes(cafe.state)
+ }
+ // Avoid prompting through a closed door or an upper shelf. Reuse the
+ // result while the eye and the object remain close to the tested segment.
+ const eye=new T.Vector3(),lastPoint=new T.Vector3()
+ let tested,revision,clear
+ function visible(b){
+   const p=b.group.position
+   if(tested===b&&revision===doors.revision&&eye.distanceToSquared(camera.position)<.0036&&
+      lastPoint.distanceToSquared(p)<.0036)return clear
+   tested=b;revision=doors.revision
+   eye.copy(camera.position);lastPoint.copy(p)
+   ray.ray.direction.subVectors(p,eye).normalize()
+   ray.far=eye.distanceTo(p)-b.r
+   clear=!firstHit(ray,objects,true)
+   return clear
+ }
+ function aim(event){
+   if(held||!freeHand())return
+   // Most frames have no reachable containers. Build the picking ray only
+   // when a bottle or dispenser is actually within arm's reach.
+   let best,score=Infinity,ready=false
+   function prepare(){
+     if(ready)return
+     camera.updateMatrixWorld()
+     device.set(event?event.clientX/innerWidth*2-1:0,event?1-event.clientY/innerHeight*2:0)
+     ray.setFromCamera(device,camera)
+     ready=true
+   }
+   for(const b of items){
+     if(b.mode==='broken')continue
+     const p=b.group.position,d2=p.distanceToSquared(camera.position)
+     if(d2>2.25**2||d2<.08**2)continue
+     prepare()
+     const dist=Math.sqrt(d2)
+     // A small amount of aim assistance on the neck and the cap, without
+     // selecting a neighbouring bottle through the one under the cursor.
+     const extra=event?.016:.032
+     for(const [z,r,y=0,x=0] of b.shape){
+       point.set(x,y,z).applyQuaternion(b.group.quaternion).add(p)
+       const d=ray.ray.distanceToPoint(point)
+       if(d>r+extra)continue
+       const value=dist-r+Math.max(0,d-r)*6+d*.35
+       if(value<score){best=b;score=value}
+     }
+   }
+   let seat
+   for(const b of chairs){
+     if(b.mode==='stored'||b.group.position.distanceToSquared(camera.position)>2.65**2)continue
+     prepare()
+     const distance=chairAim(ray.ray,b,event?.018:.025)
+     if(distance<score&&distance<2.25){score=distance;seat=b}
+   }
+   if(seat){
+     ray.far=score
+     if(!firstHit(ray,objects,true))return topChair(chairs,seat)
+   }
+   if(best)return visible(best)?best:undefined
+   for(const s of home.taps){
+     if(s.tank.mode==='home'&&s.tank.liquid.volume>=serving)continue
+     if(camera.position.distanceToSquared(s.tap)>=1.9**2)continue
+     prepare()
+     if(ray.ray.intersectsBox(s.bounds))return s
+   }
+ }
+ function reset(b){
+   if(b===held){cancel();held=null}
+   if(b.stack){stackSlot(chairs,b);b.unstacking=false}
+   b.reassemble?.()
+   b.group.position.copy(b.home);b.group.quaternion.copy(b.rotation)
+   b.mode='home';b.velocity.setScalar(0);b.spin.setScalar(0)
+   if(b.type==='garden'&&home.party.value){b.mode='stored';b.group.visible=false}
+   b.moving=true;b.area=null
+   wake()
+ }
+ function nearestBroken(local){
+   let best,score=Infinity
+   for(const b of fragile){
+     if(b.mode!=='broken')continue
+     const impact=camera.position.distanceTo(b.group.position),home=camera.position.distanceTo(b.home)
+     if(local&&impact>=3&&home>=2.25)continue
+     const distance=Math.min(impact,home)
+     if(distance<score){score=distance;best=b}
+   }
+   return best
+ }
+ function use(event){
+   const b=aim(event)
+   if(!b)return false
+   if(b.tank){
+     if(b.tank.liquid.volume<serving)b.tank.liquid.refill()
+     reset(b.tank)
+     return true
+   }
+   held=b;cancel()
+   b.dragDistance=0
+   sound.enable()
+   if(b.chair)sound.contact(b.surface==='metal'?'chairMetal':'chairWood',b.group.position,.18)
+   if(b.parts)sound.contact(b.candle?'candleGlass':'jarGlass',b.group.position,.16)
+   wrist.begin(b)
+   wake()
+   return true
+ }
+ function release(action,force=0){
+   const b=carrying()
+   if(action==='return'&&!b){
+     const broken=nearestBroken(false)
+     if(broken){reset(broken);return true}
+   }
+   if(!b)return false
+   if(b===cup&&action==='drop')return false
+   if(wrist.placing&&action==='interact')return true
+   cancel()
+   if(b===cup&&action==='return')return cafe.act('return')
+   if(b===cup&&action==='interact'){
+     if(cafe.act('fill')||cafe.act('interact'))return true
+   }else if(!b.chair&&(action==='place'||action==='interact')){
+     const placed=wrist.place(b,bodies(),objects)
+     if(placed)return true
+     if(placed===false||action==='place'){
+       warn('Apuntá a una superficie plana y libre')
+       return true
+     }
+   }
+   if(action==='return'||b.unstacking){reset(b);return true}
+   // Keep the launch on this side of thin walls, even when standing flush
+   // against a door, and aim slightly inward toward the centre of the view.
+   const p=b.group.position
+   direction.subVectors(p,camera.position)
+   ray.far=direction.length()+b.r
+   ray.set(camera.position,direction.normalize())
+   const first=firstHit(ray,objects)
+   if(!b.chair&&first&&first.distance<ray.far)
+     ray.ray.at(Math.max(.05,first.distance-b.r-.01),p)
+   b.mode='free';b.quiet=0
+   if(b.chair){
+     b.velocity.z=0
+     b.velocity.clampLength(0,action==='drop'?1.7:.38)
+     b.spin.clampLength(0,.45)
+   }else{b.velocity.setScalar(0);b.spin.setScalar(0)}
+   if(action==='throw'){
+     camera.getWorldDirection(direction)
+     hit.copy(camera.position).addScaledVector(direction,2.6)
+     b.velocity.subVectors(hit,p).setLength(throwSpeed(b,force))
+     b.velocity.z+=.8+.76*force
+     b.spin.set(-1,.24,.27).applyQuaternion(camera.quaternion).multiplyScalar((b.chair?1.55:b.r>.1?4.7:9)*(.75+force))
+   }
+   if(b===cup)cup.toss()
+   held=null;wake()
+   return true
+ }
+ pick.onclick=()=>use()
+ toss.onpointerdown=e=>{
+   if(e.button===0&&beginCharge(e.pointerId))toss.setPointerCapture(e.pointerId)
+ }
+ toss.onpointerup=e=>finishCharge(e.pointerId)
+ toss.onlostpointercapture=toss.onpointercancel=e=>{if(charge?.source===e.pointerId)cancel()}
+ toss.onclick=e=>{if(e.detail===0&&carrying())release('throw')}
+ place.onclick=()=>release(document.pointerLockElement?'interact':'place')
+ inspect.onclick=()=>setInspection(!wrist.inspecting)
+ reach.firstElementChild.oninput=e=>{wrist.extension=+e.target.value/100;wake()}
+ drop.onclick=()=>release('drop')
+ restore.onclick=()=>release('return')
+ function impact(b,speed){
+   if(b.chair){
+     sound.contact(b.surface==='metal'?'chairMetal':'chairWood',b.group.position,Math.min(1,speed*.27))
+     return
+   }
+   if(b.fragment){
+     if(shardDelay<=0&&b.surface!=='fabric'){
+       const tone=b.surface==='metal'?'jarMetal':b.surface==='wood'?'candleLid':b.surface==='wax'?'wax':'shard'
+       sound.contact(tone,b.group.position,Math.min(.38,speed*.09))
+       shardDelay=.06
+     }
+   }else sound.coffee('impact',b.group.position,b.surface)
+ }
+ function update(dt,active,modal){
+   let changing=false
+   shardDelay-=dt
+   if(modal&&charge)cancel()
+   const list=bodies()
+   if(held){
+     const placing=wrist.placing
+     changing=wrist.move(held,dt,list,power())
+     if(held.chair&&held.group.position.z-held.h/2<walker.level*.04-.33){
+       const speed=Math.hypot(held.velocity.x,held.velocity.y)
+       held.dragDistance+=dt*speed
+       if(held.dragDistance>.24){
+         const tone=held.type==='office'?'caster':held.surface==='metal'?'chairScrape':'chairSlide'
+         sound.contact(tone,held.group.position,Math.min(.35,speed*.16))
+         held.dragDistance=0
+       }
+     }
+     if(held.mode==='rest'){
+       if(held.candle)sound.contact('candleGlass',held.group.position,.13)
+       else sound.coffee('impact',held.group.position,held.surface)
+       held.moving=true;held=null;cancel()
+     }else if(placing&&!wrist.placing)warn('No hay paso libre para apoyarlo')
+   }
+   for(const b of list){
+     const flying=b.mode==='free'
+     if(flying){
+       advance(b,dt,nearby,list,impact)
+       if(b===cup)cup.sync()
+       else if(b.group.position.z< -2){
+         if(b.fragment){b.group.visible=false;b.mode='stored'}
+         else reset(b)
+       }
+     }
+     const moving=b===held&&changing
+     if(flying||moving||b.moving||b.draw||b.pump){
+       b.moving=b.liquid?.update(dt,b.group.quaternion,b.velocity,b.pump,b.draw)
+       b.draw=0
+       changing=true
+     }
+   }
+   target=aim()
+   const next=active&&!modal&&!held?(target?lights.get(target):cafe.pickup):null
+   if(lit!==next){
+     if(lit)lit.value=0
+     lit=next
+     if(lit)lit.value=1
+     hud.classList.toggle('pickup',!!lit)
+     changing=true
+   }
+   const repair=!held&&!target&&freeHand()&&nearestBroken(true)
+   const current=carrying()
+   if(charge&&charge.b!==current)cancel()
+   if(warning&&performance.now()>until)warning=''
+   ui.toggleAttribute('hidden',modal||!current&&!target&&!repair)
+   reticle.toggleAttribute('hidden',modal||!active)
+   reticle.classList.toggle('charging',!!charge)
+   hud.classList.toggle('charging',active&&!!charge)
+   const amount=power()
+   reticle.classList.toggle('full',amount===1)
+   if(charge)reticle.style.setProperty('--power',amount*360+'deg')
+   changing=changing||!!charge||!!warning
+   if(!ui.hidden){
+     ui.classList.toggle('repair',!!repair)
+     ui.classList.toggle('carrying',!!current)
+     ui.classList.toggle('cup',current===cup)
+     pick.toggleAttribute('hidden',!target)
+     toss.toggleAttribute('hidden',!current)
+     inspect.toggleAttribute('hidden',!current)
+     help.toggleAttribute('hidden',!current)
+     const contextual=active&&document.pointerLockElement!==null
+     place.toggleAttribute('hidden',!held)
+     const placeText=held?.chair?' Soltar':contextual?' Apoyar o soltar':' Apoyar'
+     if(place.lastChild.textContent!==placeText)place.lastChild.textContent=placeText
+     drop.toggleAttribute('hidden',!held||held.chair===true)
+     restore.toggleAttribute('hidden',!current&&!repair)
+     reach.toggleAttribute('hidden',!current||!wrist.inspecting)
+     if(current){
+       const label=contextual?'Mantené clic':current===cup?'Clic':'F'
+       if(toss.firstChild.textContent!==label)toss.firstChild.textContent=label
+       if(inspect.getAttribute('aria-pressed')!==String(wrist.inspecting)){
+         inspect.setAttribute('aria-pressed',String(wrist.inspecting))
+         inspect.lastChild.textContent=wrist.inspecting?' Listo':' Girar'
+       }
+       if(wrist.inspecting)reach.firstElementChild.value=Math.round(wrist.extension*100)
+       const hint=warning||(wrist.placing?'Apoyando…':
+         current.unstacking?'Retrocedé para sacar la silla':
+         contextual&&wrist.inspecting?'Mové para girar · Rueda para acercar':
+         current.chair?'Mirá hacia arriba para levantar la silla':'')
+       if(help.textContent!==hint)help.textContent=hint
+       help.classList.toggle('notice',!!warning||wrist.placing)
+     }
+     const action=repair?' Reponer '+repair.name.toLowerCase():' Devolver'
+     if(restore.lastChild.textContent!==action)restore.lastChild.textContent=action
+     if(target){
+       const label=target.tank?(target.tank.liquid.volume<serving?'Cambiar bidón':'Reponer bidón'):
+         target.stack&&target.mode==='home'&&target.tier?'Sacar silla de arriba':'Agarrar '+target.name.toLowerCase()
+       if(pick.lastChild.textContent!==label)pick.lastChild.textContent=label
+     }
+   }
+   return changing
+ }
+ return {items,chairs,update,use,release,beginCharge,finishCharge,cancel,setInspection,rotate,zoom,
+   get carrying(){return carrying()},get inspecting(){return wrist.inspecting},
+   get held(){return held},get focused(){return !!(target||held)}}
+}

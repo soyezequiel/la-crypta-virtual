@@ -1,0 +1,112 @@
+#include <tonemapping_pars_fragment>
+varying vec2 st;
+uniform float night;
+uniform sampler2D imageTex, attrs, depth, lightDepth, sky, meter;
+uniform mat4 lightMatrix, world, windowMatrix;
+uniform sampler2D windowDepth;
+uniform vec2 lens, size;
+uniform vec3 sunDir, eye;
+uniform float bias,frame;
+uniform sampler2D historyTex;
+float noise(vec2 v){return fract(52.982*fract(dot(v,vec2(.06711056,.00583715))));}
+float distanceZ(vec2 uv){
+  return 3.6/(120.-texture(depth,uv).r*119.97);
+}
+vec3 positionAt(vec2 uv){return vec3((uv*2.-1.)*lens,-1.)*distanceZ(uv);}
+vec3 sampleSky(vec3 d){
+  vec2 uv=vec2(fract(.5-atan(d.y,d.x)/6.283185-.374),.5+asin(d.z)/3.14159265);
+  vec3 daylight=texture(sky,uv).rgb*1.35+vec3(.32,.42,.62);
+  return mix(daylight,vec3(1.26,1.32,1.41),.64*(1.-smoothstep(-5.,1.,eye.y)));
+}
+float contact(vec3 p,vec3 normal,float seed){
+  float sum=0.;
+  vec2 dir=vec2(cos(seed*6.283),sin(seed*6.283));
+  for(int i=0;i<CONTACT_SAMPLES;i++){
+    float f=(float(i)+seed)/float(CONTACT_SAMPLES);
+    float r=.012+.39*f*f;
+    vec2 uv=st+dir*(r/(-p.z*2.*lens));
+    vec3 delta=positionAt(uv)-p;
+    float d=length(delta);
+    sum+=max(0.,(dot(normal,delta)-.002)/(d+.0001)-.09)*max(1.-d*2.18,0.);
+    dir=mat2(-.737,.676,-.676,-.737)*dir;
+  }
+  return clamp(1.-sum*.175*(16./float(CONTACT_SAMPLES)),.31,1.);
+}
+#if SCATTER_SAMPLES > 0
+// Single-scattering integral along the camera ray, clipped by opaque geometry.
+vec3 scattering(vec3 d,float len,float seed){
+  float segment=min(len,24.);
+  vec3 a=(lightMatrix*vec4(eye,1.)).xyz*.5+.5;
+  vec3 b=(lightMatrix*vec4(d*segment,0.)).xyz*.5;
+  float lit=0.,dust=0.;
+  vec3 start=(windowMatrix*vec4(eye,1.)).xyz*.5+.5;
+  vec3 travel=(windowMatrix*vec4(d*segment,0.)).xyz*.5;
+  for(int j=0;j<SCATTER_SAMPLES;j++){
+    float t=(float(j)+seed)/float(SCATTER_SAMPLES);
+    vec3 q=a+b*t;
+    vec3 s=start+travel*t;
+    vec3 samplePoint=eye+d*segment*t;
+    if(samplePoint.y>.35 && samplePoint.y<8. && samplePoint.z>3.1 && samplePoint.z<8.97 &&
+       all(lessThan(abs(s.xy-.5),vec2(.49))) && s.z<textureLod(windowDepth,s.xy,0.).r)dust+=1.;
+    if(all(lessThan(abs(q.xy-.5),vec2(.5))) && q.z<textureLod(lightDepth,q.xy,0.).r+.00016)lit+=1.;
+  }
+  float angle=max(dot(d,sunDir),0.);
+  float phase=.14+.44*pow(angle,5.)+1.38*pow(angle,34.);
+  float intensity=mix(.00016,.00155,smoothstep(.05,1.,eye.y)*(1.-smoothstep(12.,14.,eye.y)));
+  return vec3(1.,.766,.48)*phase*(lit*intensity+dust*.0035)*(28./float(SCATTER_SAMPLES))*segment+vec3(.40,.49,.64)*segment*.00043;
+}
+#endif
+// meteor shader
+void main(){
+  vec3 p=positionAt(st);
+  vec3 ray=normalize(mat3(world)*p);
+  float seed=fract(noise(gl_FragCoord.xy)+.61803399*frame);
+  vec3 rgb=textureLod(imageTex,st,0.).rgb;
+  vec4 props=texture(attrs,st);
+  float exposure=texelFetch(meter,ivec2(0),0).r*exp2(bias);
+  if(p.z< -118.) rgb=mix(sampleSky(ray),vec3(.009,.017,.042),night);
+  else{
+    rgb*=contact(p,props.xyz,seed);
+    #if REFLECTION_STEPS > 0
+    if(props.w<.41&&props.z>0.&&p.z> -12.){
+      vec3 refl=reflect(normalize(p),normalize(props.xyz));
+      vec3 q=p+props.xyz*.032;
+      // Short screen-space trace for polished details and contact reflections
+      for(int i=0;i<REFLECTION_STEPS;i++){
+        float stepSize=.036+.017*float(i);
+        q+=refl*stepSize;
+        vec2 uv=.5-q.xy/(2.*q.z*lens);
+        if(q.z>-.04||any(greaterThan(abs(uv-.5),vec2(.5))))break;
+        float dz=-q.z-distanceZ(uv);
+        if(dz>0.&&dz<stepSize*1.8){
+          float border=smoothstep(0.,.13,min(.5-abs(uv.x-.5),.5-abs(uv.y-.5)));
+          float f=pow(1.-clamp(dot(normalize(-p),props.xyz),0.,1.),4.);
+          vec3 reflected=textureLod(imageTex,uv,props.w*8.+.06*float(i)).rgb;
+          rgb+=min(reflected,vec3(4.))*border*(.038+f*.22)*(1.-smoothstep(.22,.41,props.w));
+          break;
+        }
+      }
+    }
+    #endif
+  }
+  #if SCATTER_SAMPLES > 0
+  if(night<1.)rgb+=scattering(ray,length(p),seed)*(1.-night)*mix(.45,1.,smoothstep(-5.,1.,eye.y));
+  #endif
+  if(night>.5)rgb=meteorLighting(rgb,ray,eye+mat3(world)*p,mat3(world)*props.xyz,p.z< -118.);
+  vec3 bloom=vec3(0.);
+  for(int i=2;i<=7;i++){
+    bloom+=max(textureLod(imageTex,st,float(i)).rgb-.46,vec3(0.))*.017;
+  }
+  rgb=(rgb+bloom)*exposure;
+  vec2 r=(st-.5)*vec2(1.,.83);
+  rgb*=1.-smoothstep(.04,.52,dot(r,r))*.48;
+  vec3 film=AgXToneMapping(rgb);
+  film=mix(vec3(dot(film,vec3(.22,.7,.08))),film,1.15);
+  film=pow(max(film,vec3(0.)),vec3(1.17));
+  film*=mix(vec3(.93,.98,1.095),vec3(1.035,1.,.983),smoothstep(.01,.37,film.g));
+  if(frame>0.){
+    vec3 cached=texelFetch(historyTex,ivec2(gl_FragCoord.xy),0).rgb;
+    film=mix(cached,film,1./(frame+1.));
+  }
+  gl_FragColor=vec4(film,1.);
+}

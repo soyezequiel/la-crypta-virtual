@@ -1,0 +1,186 @@
+import * as T from 'three'
+import {advance} from './bottle-collisions.js'
+import {firstHit} from './interaction-geometry.js'
+
+const clamp=T.MathUtils.clamp
+const up=new T.Vector3(0,0,1)
+
+export function throwSpeed(body,power){
+ const normal=body.throwSpeed??(body.r>.1?3.35:body.parts?5.2:5.55)
+ return normal*(.72+1.08*clamp(power,0,1))
+}
+
+// The wrist drives a spring at the same substeps as the contact solver.
+// All displacements, even while extending or rotating, pass through advance.
+export function grip(walker,nearby,impact){
+ const {camera}=walker
+ const target=new T.Vector3(),error=new T.Vector3(),start=new T.Vector3()
+ const previous=new T.Vector3(),eye=new T.Vector3(),oldRotation=new T.Quaternion()
+ const orientation=new T.Quaternion(),inspection=new T.Quaternion(),delta=new T.Quaternion()
+ const euler=new T.Euler(),axis=new T.Vector3()
+ let elapsed=0,extension=0,inspecting=false,placing,omega,chairTurn=0,chairYaw=0,chair
+ const drive={
+   speed:4.4,turn:10,
+   step(b,dt){
+     const {position,quaternion}=b.group
+     error.subVectors(target,position)
+     b.velocity.addScaledVector(error,omega*omega*dt)
+       .multiplyScalar(1/(1+2*omega*dt)).clampLength(0,drive.speed)
+     delta.copy(quaternion).invert().premultiply(orientation)
+     const angle=2*Math.acos(Math.min(1,Math.abs(delta.w)))
+     b.spin.set(delta.x,delta.y,delta.z).normalize()
+       .multiplyScalar(Math.sign(delta.w||1)*Math.min(drive.turn,angle*omega*.8))
+   }
+ }
+ function begin(b,lift=true){
+   chair=b.chair
+   if(chair){
+     b.unstacking=!!(b.stack&&b.mode==='home'&&b.tier)
+     chairTurn=0
+     chairYaw=euler.setFromQuaternion(b.group.quaternion,'ZXY').z+walker.yaw
+   }
+   elapsed=lift?0:1
+   // Pull the top chair close enough to clear a stack in a narrow aisle.
+   placing=null;extension=b.unstacking?-.12:0;inspecting=false
+   eye.copy(camera.position);start.copy(b.group.position)
+   inspection.identity()
+   b.mode='held';b.velocity.setScalar(0);b.spin.setScalar(0)
+   b.area=null;b.quiet=0
+ }
+ function rotate(dx,dy){
+   if(chair){chairTurn-=dx*.009;return}
+   // Apply the drag around screen axes even when the camera looks down.
+   delta.setFromEuler(euler.set(dy*.009,dx*.009,0,'XYZ'))
+   inspection.premultiply(delta).normalize()
+ }
+ function hand(b,power){
+   if(b.chair){
+     const yaw=walker.yaw,d=clamp(1.04+extension,.78,1.78)
+     const lift=.49*T.MathUtils.smoothstep(walker.pitch,-.5,.14)+power*.23
+     target.set(camera.position.x+Math.sin(yaw)*d,camera.position.y+Math.cos(yaw)*d,
+       walker.level*.04-.4+b.h*.5+lift+walker.lift)
+     orientation.setFromAxisAngle(up,chairYaw-yaw+chairTurn)
+     if(b.unstacking){
+       const height=start.z+b.h+.02
+       target.lerp(start,1-T.MathUtils.smoothstep(elapsed,.32,.78))
+       target.z=T.MathUtils.lerp(start.z,height,T.MathUtils.smoothstep(elapsed,0,.33))
+       if(Math.hypot(b.group.position.x-start.x,b.group.position.y-start.y)>.64)b.unstacking=false
+     }
+     return
+   }
+   const scale=Math.tan(camera.fov*Math.PI/360)/camera.zoom,wide=Math.min(camera.aspect,1)
+   const size=Math.max(b.h*.5,b.r)
+   const natural=Math.max(b.cup?.29:.34,b.h*(b.parts?1.14:.97)/scale,b.r*2.32/(wide*scale))
+   const close=Math.max(size+.09,Math.min(natural*.76,size*1.25/(scale*wide)))
+   const reach=Math.max(natural,1.35)
+   const d=clamp(natural+extension-power*.08,close,reach)
+   const side=inspecting?0:.43*(1-.84*clamp(extension/.75,0,1))
+   target.set(d*scale*wide*side,-d*scale*(inspecting?.04:.31+power*.08),-d)
+     .applyQuaternion(camera.quaternion).add(camera.position)
+   if(inspecting){
+     orientation.copy(camera.quaternion).multiply(inspection)
+       .multiply(delta.setFromAxisAngle(axis.set(1,0,0),-Math.PI/2))
+   }else{
+     const pitch=b.cup?clamp(walker.pitch+.12,-.1,.12):.08+walker.pitch*.27
+     orientation.setFromEuler(euler.set(pitch,b.cup?0:-.075+walker.turn*2,-walker.yaw,'ZXY'))
+     orientation.multiply(delta.setFromAxisAngle(axis.set(1,0,0),Math.PI/2))
+       .multiply(inspection).multiply(delta.setFromAxisAngle(axis,-Math.PI/2))
+   }
+   if(elapsed<.48){
+     // Lift before retracting the arm so the jar clears the bottles in front.
+     const f=T.MathUtils.smoothstep(elapsed,.23,.48)
+     target.lerp(start,1-f)
+     target.z+=Math.min(1,(1-f)*1.55)*T.MathUtils.smoothstep(elapsed,0,.12)*Math.min(.39,b.h+.16)
+   }
+ }
+ function move(b,dt,bodies,power=0){
+   const {position,quaternion}=b.group
+   previous.copy(position);oldRotation.copy(quaternion)
+   // Choosing another room in the tour teleports the visitor. Start the
+   // sweep at the new eye instead of dragging a body across the house.
+   if(eye.distanceToSquared(camera.position)>.64){
+     placing=null;elapsed=1
+     position.copy(camera.position);b.velocity.setScalar(0)
+   }
+   eye.copy(camera.position)
+   elapsed+=dt
+   if(placing){
+     placing.time+=dt
+     target.copy(placing.point)
+     if(!placing.lowering)target.z+=.085
+     orientation.copy(placing.rotation)
+   }else hand(b,power)
+   omega=placing?38:32/Math.pow(1+b.mass*.7,.28)
+   drive.speed=placing?2.4:clamp(5.1-Math.sqrt(b.mass)*.72,2.7,4.7)
+   drive.turn=b.chair?4:10
+   const travel=Math.min(drive.speed,Math.hypot(b.velocity.length(),omega*target.distanceTo(position)))
+   const turn=Math.min(drive.turn,orientation.angleTo(quaternion)*omega*.8)
+   drive.limit=travel+turn*(b.h*.5+b.r)
+   if(dt>0)advance(b,dt,nearby,bodies,impact,drive)
+   if(placing){
+     if(position.distanceTo(target)<.006&&quaternion.angleTo(orientation)<.025){
+       if(!placing.lowering)placing.lowering=true
+       else if(available(b,placing,bodies)){
+         position.copy(target);quaternion.copy(orientation)
+         b.velocity.setScalar(0);b.spin.setScalar(0);b.mode='rest'
+         placing=null
+       }
+     }
+     if(placing?.time>1.35)placing=null
+   }
+   // After a dormant frame the first RAF timestamp can precede the input.
+   // Keep the next tick scheduled even if this one cannot integrate yet.
+   return elapsed<(b.unstacking?.85:.5)||!!placing||dt<.003&&drive.limit>.001||position.distanceToSquared(previous)>1e-10||
+     quaternion.angleTo(oldRotation)>.0001
+ }
+ // Check the full footprint and body, including handles, once per request.
+ const probe={group:{position:new T.Vector3()}},ray=new T.Ray(),hit=new T.Vector3()
+ const center=new T.Vector3(),otherPoint=new T.Vector3()
+ function available(b,pose,bodies){
+   probe.h=b.h;probe.r=b.r;probe.group.position.copy(pose.point)
+   probe.area=null
+   const faces=nearby(probe)
+   for(const [z,r,y=0,x=0] of b.shape){
+     center.set(x,y,z).applyQuaternion(pose.rotation).add(pose.point)
+     for(const face of faces){
+       if(face.bounds.distanceToPoint(center)>=r)continue
+       if(face.closestPointToPoint(center,hit).distanceTo(center)<r-.001)return false
+     }
+     for(const o of bodies){
+       if(o===b||o.mode==='broken'||o.mode==='stored'||center.distanceTo(o.group.position)>o.h+o.r+r)continue
+       for(const [oz,or,oy=0,ox=0] of o.shape){
+         otherPoint.set(ox,oy,oz).applyQuaternion(o.group.quaternion).add(o.group.position)
+         if(center.distanceTo(otherPoint)<r+or+.001)return false
+       }
+     }
+   }
+   return true
+ }
+ function place(b,bodies,objects){
+   camera.updateMatrixWorld()
+   const test=new T.Raycaster()
+   test.setFromCamera({x:0,y:0},camera);test.far=1.95
+   const first=firstHit(test,objects)
+   // No horizontal surface in reach (null) is different from an unsafe
+   // placement (false). E can release into open air without dropping on clutter.
+   if(!first||first.distance>=test.far||objects.some(o=>o.leaf&&o.m===first.object)||
+     first.point.z>camera.position.z-.09||
+     Math.abs(first.face.normal.clone().transformDirection(first.object.matrixWorld).z)<.998)return null
+   const point=first.point.clone()
+   point.z+=b.h/2+.001
+   const pose={point,rotation:new T.Quaternion().setFromAxisAngle(up,-walker.yaw),time:0}
+   if(!available(b,pose,bodies))return false
+   ray.direction.set(0,0,-1)
+   for(let i=0;i<8;i++){
+     const a=i*Math.PI/4
+     ray.origin.copy(first.point).add(axis.set(Math.cos(a)*b.r*.91,Math.sin(a)*b.r*.91,.03))
+     if(!probe.faces.some(f=>ray.intersectTriangle(f.a,f.b,f.c,false,hit)&&Math.abs(hit.z-first.point.z)<.003))return false
+   }
+   placing=pose;inspecting=false
+   return true
+ }
+ return {begin,move,rotate,place,
+   get placing(){return !!placing},cancel(){placing=null;inspecting=false},
+   get inspecting(){return inspecting},set inspecting(value){inspecting=value},
+   get extension(){return extension},set extension(value){extension=clamp(value,-.3,1.05)}}
+}

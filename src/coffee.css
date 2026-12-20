@@ -1,0 +1,107 @@
+/* The same actions are clickable in the menu and on touch, and become
+   keyboard hints when the mouse controls the camera. */
+#interaction{
+ position:fixed;z-index:3;left:50%;transform:translateX(-50%);bottom:clamp(105px,19%,165px);
+ display:flex;align-items:center;justify-content:center;flex-wrap:wrap;
+ width:max-content;max-width:calc(100% - 20px);gap:2px;padding:3px;
+ color:var(--cream);background:#141812da;border-radius:14px;
+ box-shadow:inset 0 0 0 1px #fff2,0 3px 14px #0002;
+ font:600 13px Arial;text-align:center
+}
+#interaction:not(:has(> :not([hidden]))),
+#interaction:has(> :not([hidden])) ~ #tip{display:none}
+#bottles,#coffee{display:contents}
+#coffee span{padding:5px 9px;color:#ffda9e}
+#interaction button{gap:7px;min-height:38px;padding:0 10px;white-space:nowrap;touch-action:manipulation;border-radius:11px}
+#interaction button:disabled{opacity:.6}
+#interaction button:hover,#interaction [aria-pressed=true]{background:#fff2}
+#interaction b{
+ display:grid;place-items:center;min-width:20px;height:20px;padding:0 5px;
+ font:600 11px Arial;color:#e2fff3;border-radius:5px;background:#a2f4cf19;border:1px solid #b6f3d888
+}
+#bottles [data-action=place]{order:-1}
+#bottles [data-action=throw],#bottles [data-action=inspect]{touch-action:none}
+#bottles .grip-help{
+ position:absolute;left:50%;transform:translateX(-50%);bottom:calc(100% + 6px);
+ width:max-content;max-width:92vw;padding:6px 12px;border-radius:10px;
+ background:#141812da;font:500 12px Arial;pointer-events:none
+}
+#bottles .grip-help:empty{display:none}
+#bottles .notice{color:#ffdf99}
+#bottles .reach{display:flex;align-items:center;justify-content:center;gap:10px;order:2;flex-basis:100%;padding:0 8px}
+#bottles .reach input{width:min(42vw,175px);height:36px;margin:0;accent-color:#9debcf;touch-action:none}
+#interaction[data-input=mouse]{bottom:max(6%,22px)}
+#interaction.pickup{
+ top:calc(50% + clamp(56px,14vh,150px));bottom:auto
+}
+#interaction[data-input=mouse]{
+ gap:5px 16px;padding:8px 13px;border-radius:10px;pointer-events:none;
+ background:#101411c9;box-shadow:0 2px 12px #0002;text-shadow:0 1px 2px #0008
+}
+#interaction[data-input=mouse] button{min-height:20px;padding:0}
+#interaction[data-input=mouse] #coffee span{padding:0}
+#interaction[data-input=mouse] :is(.reach,[data-action=drop],.carrying [data-action=return]),
+#interaction[data-input=mouse]:has(#bottles:not([hidden]) [aria-pressed=true]) button{display:none}
+#interaction[data-input=mouse]:has(#bottles:not([hidden]) [aria-pressed=true]) .grip-help{
+ position:static;transform:none;background:none;padding:2px 0
+}
+#interaction:not([data-input]) [data-action=inspect]{display:none}
+#interaction.charging{opacity:0;pointer-events:none}
+
+/* Keep touch actions away from the movement pad, jump and pause. */
+#interaction[data-input=touch]:not(.pickup){bottom:max(155px,24%)}
+#interaction[data-input=touch]:has(#bottles.carrying:not([hidden])){top:max(76px,11%);bottom:auto}
+#interaction[data-input=touch]:has(#bottles.cup:not([hidden])) #coffee span{flex-basis:100%;padding:5px 6px 1px}
+#interaction[data-input=touch]:has(#bottles.carrying:not([hidden])) ~ #sky-alert{top:auto;bottom:24%}
+#interaction[data-input=touch] .grip-help{bottom:auto;top:calc(100% + 6px)}
+#interaction[data-input=touch] b{display:none}
+#interaction[data-input=touch] button{min-height:44px;min-width:44px;padding:0 clamp(6px,2.2vw,13px)}
+#interaction[data-input=touch] :is(#use,[data-action=grab],[data-action=fill],[data-action=pickup]),
+#interaction[data-input=touch] [data-action=throw]{background:#9debcf;color:#102822}
+#interaction[data-input=touch] [aria-pressed=true]{background:#ffdf99;color:#221a0e}
+@media(pointer:coarse),(max-width:580px){
+ #interaction:not([data-input]) b{display:none}
+ #interaction:not([data-input]) button{min-height:44px;padding:0 8px}
+ #interaction:not([data-input]){bottom:27%}
+ #interaction:not([data-input]) [data-action=inspect]{display:flex}
+}
+@media(max-height:520px){
+ #interaction:not([data-input]){bottom:auto;top:25%}
+ #interaction[data-input=touch]:not(.pickup),
+ #interaction[data-input=touch]:has(#bottles.carrying:not([hidden])),
+ #interaction[data-input=touch].pickup{
+   top:max(10px,env(safe-area-inset-top));bottom:auto;max-width:calc(100vw - 148px)
+ }
+}
+
+/* A single sight for walking, picking up, billiards and throwing. */
+#grip-aim{
+ position:fixed;z-index:2;top:50%;left:50%;transform:translate(-50%,-50%);
+ width:4px;height:4px;border-radius:50%;pointer-events:none;
+ background:#fffdf0;box-shadow:0 0 0 1px #131a18a8,0 0 4px #0007
+}
+#grip-aim::before,#grip-aim::after{content:"";position:absolute;border-radius:50%}
+#grip-aim::before{inset:-6px;border:1.5px solid #bcffe5;box-shadow:0 0 2px #000b,inset 0 0 2px #0007;opacity:0;transition:opacity .12s}
+#interaction.pickup + #grip-aim::before,
+#interaction:not(.charging):has(#use:not([hidden],.pool),#use.aiming:not([hidden]),
+ #coffee:not([hidden]) [data-action=fill]:not([hidden]),#bottles:not([hidden]) [data-action=pickup]:not([hidden])) + #grip-aim::before{opacity:1}
+#grip-aim.charging::after{
+ inset:-20px;background:conic-gradient(var(--arc,#9debcf) var(--power),#14262599 0);
+ mask:radial-gradient(transparent 58%,#000 61% 69%,transparent 71%)
+}
+#grip-aim.charging{filter:drop-shadow(0 1px 2px #000a)}
+#grip-aim.full{--arc:#ffda92}
+
+#reward{
+ position:fixed;z-index:3;left:50%;transform:translateX(-50%);background:#0c1f21ef;
+ border-radius:25px;box-shadow:0 6px 28px #0004;border:1px solid #ffffff36;
+ width:max-content;pointer-events:none;top:12%;font:600 16px Arial;padding:14px 22px;color:#ffdc93;max-width:91vw;text-align:center
+}
+#reward i{position:absolute;bottom:0;left:50%;width:7px;height:12px}
+@media(min-height:521px){
+ #interaction[data-input=touch] ~ #reward{top:18px;max-width:calc(100% - 144px);font-size:13px;padding:8px 12px}
+}
+@media(max-height:520px){
+ #reward{top:26%}
+ #interaction[data-input=touch] ~ #reward{top:auto;bottom:8%;max-width:max(160px,calc(100% - 300px));font-size:13px;padding:8px 12px}
+}

@@ -1,0 +1,317 @@
+import {flightKey,flightSetup} from './aerial'
+import {billiards} from './billiards'
+import {playthings} from './playthings'
+import {wall} from './wall'
+import {meteors} from './meteors'
+import {bottleControls} from './bottles'
+import {coffee} from './coffee'
+import {fluidQuality} from './fluid-physics.js'
+import {postnet} from './postnet'
+import {bitcoin} from './coin'
+import {obelisk} from './obelisk'
+import {trophy} from './trophy'
+import {laundryBottles} from './vessels'
+import {appliances} from './appliances'
+import {kitchen,kitchenTexture} from './kitchen'
+import {powderRoom} from './powder-room'
+import {passage} from './passage'
+import {decorationMaps,interiors} from './interiors'
+import {upstairs} from './upstairs'
+import {terrace} from './terrace'
+import {gardenLayout,collectSetup} from './garden-layout'
+import {yard,gardenArt,dailyYard} from './yard'
+import {lounge} from './lounge'
+import {metegol} from './metegol'
+import {lowerCourt} from './lower-court'
+import {heritage} from './heritage'
+import {hardware} from './hardware'
+import {laptop} from './laptop'
+import {soundscape} from './sound'
+import {patio} from './patio'
+import {gardenTextures} from './woodpile'
+import {workshop} from './fittings'
+import {furnish} from './furniture'
+import {entrance} from './entrance'
+import {garden,gallery} from './artwork'
+import {outside,service} from './exteriors'
+import * as T from 'three'
+import { loadHouse,get } from './house'
+import { Doors } from './doors'
+import { Walker } from './walk'
+import {fleet,reflection} from './vehicles'
+import { neighborhood } from './neighborhood'
+import { optics } from './renderer'
+import './style.css'
+import { reception } from './reception'
+import { controls } from './controls'
+const $=s=>document.querySelector(s)
+// Optional on-device measurement. Count only frames actually drawn and let
+// the existing render loop sleep normally when the scene is still.
+function frameMeter(){
+  const label=document.createElement('div')
+  label.id='fps'
+  label.hidden=true
+  document.body.append(label)
+  let start=0,count=0,previous=0,peak=0
+  return (now,drew,running)=>{
+    if(!running){
+      start=0
+      label.hidden=true
+    }else if(!start){
+      start=previous=now
+      count=peak=0
+    }else{
+      if(drew){
+        count++
+        peak=Math.max(peak,now-previous)
+        previous=now
+      }
+      if(now-start>=1000){
+        label.textContent=Math.round(1000*count/(now-start))+' FPS · pico '+Math.round(peak)+' ms'
+        label.hidden=false
+        count=peak=0
+        start=now
+      }
+    }
+  }
+}
+async function start(){
+  const measure=new URLSearchParams(location.search).get('fps')==='1'?frameMeter():null
+  const scene=new T.Scene()
+  // The root transform never moves. Children still update their own dirty matrices.
+  scene.matrixAutoUpdate=false
+  const renderer=new T.WebGLRenderer({canvas:$('#world'),powerPreference:'high-performance'})
+  const camera=new T.PerspectiveCamera(65,innerWidth/innerHeight,.03,120)
+  const [home,views,spans,sight,clearance,slope,models,woodpileMaps,kitchenArt,paintings,yardArt]=await Promise.all([
+    loadHouse(scene,p=>$('#progress').value=p),
+    get('views.json').then(r=>r.json()),get('walk.bin').then(r=>r.arrayBuffer()),
+    ...['sight.bin','clearance.bin','slope.bin'].map(name=>get(name).then(r=>r.arrayBuffer())),fleet(),gardenTextures(),kitchenTexture(),decorationMaps(),gardenArt()
+  ])
+  // Stand clear of the jamb so both the sunlit hall and the study are visible.
+  views[3]=['Salón de billar',null,[3.31,8.42,4.96],[3.41,5.41,4.35],18]
+  views.push(['Fachada',null,[4.72,-8.94,1.56],[5.19,.3,5.4],19])
+  views[26][2]=[7.64,12.92,1.56]
+  views[32]=['Estudio superior',null,[7.46,3.13,7.64],[8.66,1.28,6.97],18]
+  views[33]=['Baño superior',null,[5.49,1.66,7.64],[3.55,1.92,6.94],18]
+  views.push(['Balcón del frente',null,[1.81,4.99,7.64],[1.81,3.12,7.31],18],
+    ['Recepción',null,[2.22,9.91,1.56],[1.12,12.4,1.69],18])
+  views.push(['Muro de firmas',null,[2.827,9.26,4.956],[.34,10.24,4.742],18],
+    ['Escenario del jardín',null,[5.22,29.29,2.92],[5.68,35,2.29],18],
+    ['Escalinata de calle',null,[2.84,-4.82,1.56],[6.85,-4.0,1.842],18],
+    ['Portón de calle',null,[1.78,-8.18,1.56],[1.76,-5.76,.913],18],
+    ['Isotipo del frente',null,[3.46,-2.835,1.56],[4.27,.05,2.79],18])
+  views.push(['Laptop del estudio',null,[4.12,1.334,5.24],[4.77,1.334,3.815],18],
+    ['Brasero',null,[3.14,25.56,2.92],[2.51,26.57,2.03],18],
+    ['Neón del jardín',null,[7.36,29.28,2.92],[9.84,29.03,2.34],18],
+    ['Bandera de Gadsden',null,[8.16,22.95,2.92],[8.22,17.76,6.48],18],
+    ['Herrajes del comedor',null,[3.1,11.94,4.96],[2.94,10.9,3.39],18],
+    ['Café en el jardín',null,[3.44,28.29,2.92],[3.01,30.02,1.93],18],
+    ['Rincón del balcón',null,[9.04,15.58,7.65],[7.38,16.62,6.81],18],
+    ['Mesa de trabajo',null,[8.165,13.298,7.65],[9.54,13.28,7.07],18],
+    ['Depósito',null,[5.64,6.21,1.56],[4.61,6.333,.87],18],
+    ['Cafetería',null,[3.498,12.18,4.96],[3.31,13.743,4.59],18],
+    ['Afiches del comedor',null,[1.35,9.643,4.96],[1.049,7.98,4.752],18],
+    ['Villanueva desde la entrada',null,[7.9,-1.26,4.76],[1.8,-19,5.42],18],
+    ['Barrio desde el jardín',null,[5.1,25.4,2.92],[14,35,8],18],
+    ['Vereda de Villanueva',null,[4.05,-9.29,1.56],[3,-20,3.5],18])
+  views.push(['Copa LABITCONF',null,[3.27,6.64,4.68],[1.165,7.112,4.21],18],
+    ['Metegol',null,[8.36,18.36,1.56],[9.72,19.13,.64],18],
+    ['Dispenser',null,[7.71,6.701,7.64],[6.75,6.312,6.94],18],
+    ['Cafetera',null,[2.98,12.54,4.96],[2.56,13.40,4.53],18],
+    ['Lavarropas',null,[7.8,13.87,1.56],[7.05,13.64,.54],18])
+  views.push(['Vitral del hall',null,[6.2,5.1,4.96],[8.65,5.1,4.7],18],
+    ['Chimenea',null,[2.95,5.628,4.78],[.81,5.628,4.605],18],
+    ['Cristalero',null,[8.62,1.93,4.96],[6.78,1.85,4.62],18])
+  views.push(['Obelisco de mesa',null,[1.11,9.46,4.96],[.664,8.784,4.604],18],
+    ['Vista del Obelisco',null,[5.14,24.3,2.92],[-3.25,78,29.9],18],
+    ['Moneda de Bitcoin',null,[7.5,32.98,2.92],[8.13,34.31,2.04],18])
+  views.push(['Postnet',null,[3.414,13.23,4.96],[3.34,13.8,4.61],18],
+    ['Top de zaps',null,[3.78,13.33,4.96],[4.818,13.076,4.81],18])
+  views.push(['Café caliente',null,[2.60,12.795,4.96],[2.561,13.35,4.516],18])
+  views.push(['Cielo de zaps',null,[5.14,24.3,2.92],[5.14,44,16],18])
+  views.push(['Pileta de entrada',null,[8.36,13.77,4.96],[6.79,14.15,4.61],18],
+    ['Cocina del fondo',null,[8.12,14.82,4.96],[8.01,16.69,4.65],18],
+    ['Barra y hornos',null,[7.63,16.18,4.96],[9.64,16.09,4.65],18])
+  views[30]=['Baño de cortesía',null,[7.633,7.432,4.94],[9.88,7.359,4.581],15]
+  home.bottles=[];home.taps=[]
+  powderRoom(scene,home,paintings.calcos)
+  passage(scene,home,paintings)
+  interiors(scene,home,paintings)
+  upstairs(scene,home,paintings)
+  terrace(scene,home)
+  const doors=new Doors(home.clusters,home.openings,new Uint8Array(sight))
+  doors.party=home.party
+  doors.neon=home.neon
+  const kit=workshop(scene,doors,home.night,home.weathering)
+  entrance(kit);const ink=gallery(kit);outside(kit,new Float32Array(slope));service(kit)
+  hardware(kit)
+  yard(scene,home,yardArt,kit)
+  lowerCourt(scene,home,kit,woodpileMaps)
+  heritage(scene,home,kit,paintings)
+  const walker=new Walker(camera,new Uint8Array(spans),doors,new Uint8Array(clearance))
+  const sound=soundscape(walker,home.night,x=>{
+    if(traffic(state.active?x:null)){
+      trafficChanged=true
+      wake()
+    }
+  },()=>{if(state.active)state.prompt()})
+  const pc=laptop(scene,kit,camera,sound)
+  const eventDoors=Object.assign(Object.create(doors),{barriers:[]})
+  const partyKit=workshop(scene,eventDoors,home.night,home.weathering)
+  const smoke=patio(kit,scene,camera,home.night,woodpileMaps,home.shrubTips,partyKit)
+  const table=billiards(scene,home,kit,sound)
+  const fittings=kit.finish()
+  const furniture=furnish(workshop(scene,doors,home.night,home.weathering,home.panoramas))
+  trophy(scene,home)
+  laundryBottles(scene,home)
+  appliances(scene,home)
+  kitchen(scene,home,kitchenArt)
+  const stage=collectSetup(scene,doors,'event',()=>{
+    garden(partyKit)
+    bitcoin(scene,home)
+    doors.barriers.push(...eventDoors.barriers)
+    lounge(scene,home)
+    furniture.push(...furnish(workshop(scene,doors,home.night,home.weathering,home.panoramas),true))
+    return partyKit.finish()
+  })
+  fittings.push(...stage)
+  collectSetup(scene,doors,'normal',()=>dailyYard(scene,home,yardArt,doors))
+  if(flightKey())collectSetup(scene,doors,'flight',()=>flightSetup(scene,home))
+  metegol(scene,home)
+  const monument=obelisk(scene,home,camera)
+  const gl=renderer.getContext(),info=gl.getExtension('WEBGL_debug_renderer_info')
+  const software=info&&/swiftshader|llvmpipe|software|basic render/i.test(gl.getParameter(info.UNMASKED_RENDERER_WEBGL))
+  const simulate=fluidQuality(navigator,software)
+  const cafe=coffee(scene,home,walker,sound,wake,furniture)
+  const bottles=bottleControls(home,walker,sound,wake,cafe,[...home.clusters,...furniture,...fittings])
+  const skyShow=meteors(camera,home.night,wake)
+  // Live textures are already marked dirty. Only restart the
+  // accumulation when the updated surface is in the current view.
+  const pendingTextures=new Set()
+  function flushTextures(){
+    for(const texture of pendingTextures)renderer.initTexture(texture)
+    pendingTextures.clear()
+  }
+  function surfaceChanged(bounds,texture){
+    if(bounds&&!viewer.inView(bounds)){
+      // Upload off-screen canvas changes while idle instead of waiting for
+      // the first frame that reveals the 2048 x 1200 signature wall.
+      if(texture){
+        pendingTextures.add(texture)
+        if(!scheduled)flushTextures()
+      }
+      return
+    }
+    viewer.resetView()
+    wake()
+  }
+  const pay=postnet(scene,home,camera,surfaceChanged,(sats,watching,bill)=>{
+    skyShow.zap({sats,payment:bill.payment})
+    if(watching&&cafe.state!=='held'&&!state.active)state.coffeeView()
+    cafe.paid(sats)
+  },item=>{
+    if(skyShow.zap(item)&&item.wallCoffee)cafe.paid(item.sats)
+  })
+  const viewer=optics(renderer,scene,camera,home,doors)
+  Object.assign(viewer.u,skyShow.uniforms)
+  const environment=new T.WebGLCubeRenderTarget(256,{type:T.HalfFloatType,generateMipmaps:true,minFilter:T.LinearMipmapLinearFilter})
+  const traffic=neighborhood(scene,camera,home,environment.texture,models)
+  for(const {m,bounds} of [...fittings,...furniture])viewer.addStatic(m,bounds)
+  for(const m of scene.children)if(m.userData.street)viewer.addStatic(m)
+  let trafficChanged=false
+  const details=reception(scene)
+  let shadowTime=0,refreshPending=false
+  let cut=true,last=performance.now()
+  const layout=gardenLayout(scene,home,walker,sound,viewer,$('#party'))
+  viewer.showFlight=on=>{
+    for(const {m} of home.clusters)if(m.userData.garden==='flight')m.userData.stored=!on
+    viewer.refreshShadows()
+  }
+  function go(id){
+    if([53,58,62,81].includes(id))layout.apply(true)
+    if([47].includes(id))layout.apply(false)
+    walker.place(views[id-1]);viewer.u.frame.value=0;cut=true
+    if(id===77){
+      // The front-on photograph is over the pool table. Face the mantel from the aisle.
+      walker.yaw=Math.atan2(.81-camera.position.x,5.628-camera.position.y)
+      walker.aim()
+    }
+  }
+  // Let the browser sleep after convergence. Input and media events wake a single loop.
+  // Hold the first frame until the graphics resources are ready. Network
+  // callbacks and the initial camera placement can request a draw sooner.
+  let scheduled=true
+  function wake(){
+    if(scheduled)return
+    scheduled=true
+    last=performance.now()
+    requestAnimationFrame(draw)
+  }
+  walker.onInput=wake
+  const wallBounds=fittings.find(({m})=>m.material.uniforms.art.value===ink)?.bounds
+  const mural=wall(ink,walker,sound,()=>surfaceChanged(wallBounds,ink),pay,()=>state.wallView())
+  const play=playthings(camera,table,smoke,home,layout,sound,viewer,wake,cafe)
+  const state=controls(walker,viewer,go,views,pc,sound,monument,pay,cafe,mural,bottles,play)
+  skyShow.alert.onclick=()=>state.skyView()
+  for(const type of ['resize','keydown','keyup','pointerdown','pointerup','pointercancel','click'])
+    window.addEventListener(type,wake)
+  document.addEventListener('pointerlockchange',wake)
+  $('#prefs').addEventListener('input',wake)
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden){viewer.resetView();wake()}})
+  for(const type of ['play','playing','pause','ended','seeked','error'])pc.video.addEventListener(type,wake)
+  window.crypta={table,play,bottles,mural,skyShow,cafe,pay,monument,doors,walker,go,views,viewer,camera,renderer,state,pc,layout,frames:0}
+  function draw(now){
+    const elapsed=(now-last)*.001
+    const delta=Math.max(0,Math.min(.08,elapsed))
+    last=now
+    if(state.active){
+      // The first rAF timestamp may precede the input that woke us.
+      if(delta>0)walker.tick(delta)
+      if(doors.step(delta,camera.position)){
+        cut=true
+        refreshPending=true
+      }
+      if(refreshPending && (now-shadowTime>175||doors.list.every(d=>d.blocked||d.t===Number(d.open)))){
+        viewer.refreshShadows()
+        shadowTime=now
+        refreshPending=false
+        cut=true
+      }
+    }
+    const pos=camera.position
+    details.visible=pos.z<3.16 && pos.y<13.38 && pos.x<4.75
+    sound.update()
+    const physics=simulate(viewer.quality,elapsed,!document.hidden&&!cut&&!viewer.settled)
+    const modal=pay.active||mural.active
+    const brewing=cafe.update(delta,state.active,modal,physics)
+    const bottlesMoving=bottles.update(delta,state.active,modal)
+    if(bottles.focused)$('#coffee').toggleAttribute('hidden',true)
+    const rolling=table.update(delta)
+    if(state.active)state.prompt()
+    const writing=mural.update(now,state.wallVisible())
+    const streak=skyShow.update(now)
+    const dynamic=pc.update(delta)||rolling||brewing||bottlesMoving||writing||streak
+    const before=renderer.info.render.frame
+    window.crypta.tris=viewer.render(delta,cut,dynamic||trafficChanged,smoke.update(now,layout.active),pc.visible||cafe.steaming)
+    trafficChanged=false
+    cut=false
+    if(++window.crypta.frames===2){$('#loading').hidden=true;$('#menu').hidden=false;document.body.classList.add('ready')}
+    const moving=state.active&&(walker.walking||walker.velocity.lengthSq()||
+      walker.lift||walker.vz||walker.settling||refreshPending||doors.list.some(d=>!d.blocked&&d.t!==Number(d.open)))
+    scheduled=Boolean(table.moving||streak||writing||brewing||bottlesMoving||moving||!viewer.settled||smoke.visible||pc.visible)
+    measure?.(now,renderer.info.render.frame!==before,state.active&&scheduled)
+    if(scheduled)requestAnimationFrame(draw)
+    else if(pendingTextures.size)flushTextures()
+  }
+  $('#progress').value=92
+  $('#status').textContent='Encendiendo las luces'
+  await viewer.prepare()
+  $('#status').textContent='Preparando Villanueva'
+  $('#progress').value=96
+  await new Promise(resolve=>requestAnimationFrame(resolve))
+  reflection(renderer,scene,environment,home.clusters)
+  $('#progress').value=98
+  scheduled=false
+  wake()
+}
+start().catch(e=>{console.error(e);$('#status').textContent='No se pudo abrir el recorrido. '+e.message;$('#retry').hidden=false;$('#retry').onclick=()=>location.reload()})

@@ -1,0 +1,94 @@
+LA CRYPTA   /   RECORRIDO WEB
+
+NOVEDADES DE LA COMMUNITY CALL
+
+Para compartir por internet abrí "CC por Internet.cmd". Cualquiera con el enlace
+temporal podrá ver el recorrido y firmar. Cerrá la consola para cortar el acceso.
+Para compartir en la misma red usá "Abrir La Crypta.cmd".
+Elegí Muro de firmas, dejá el QR a la vista y escanealo desde el celular.
+Cada dibujo se publica en Nostr. Las firmas del 15/12/2026 llevan una estrella.
+Elegí Cielo de zaps para ver las estrellas fugaces de noche desde el jardín.
+El archivo CC.md explica la conexión, el respaldo y la moderación del muro.
+
+Extraé todo el ZIP en una misma carpeta y abrí "Abrir La Crypta.cmd".
+Usa Node.js para servir la escena desde esta computadora. Se probó con Node 24 y
+Chrome con aceleración gráfica. La visita funciona sin conexión. El postnet y el ranking requieren internet.
+Mientras recorrés la casa, dejá abierta la consola del servidor.
+Dirección local   http://127.0.0.1:5188/
+
+Elegí Explorar para capturar el mouse. Caminá con WASD y mirá con el mouse.
+Saltá con Espacio o el botón Saltar en una pantalla táctil.
+Shift permite caminar más rápido. Esc pausa el recorrido y libera el mouse.
+Para ver la intro, elegí Laptop del estudio y hacé clic o tocá la computadora.
+Mientras explorás, mirá la laptop y usá E o clic para reproducir, pausar o seguir.
+La cámara se acerca cuando mirás el centro de la pantalla. Girá para alejarla.
+El sonido sale de la laptop. Probalo con auriculares mientras caminás.
+Ajustes permite bajar o silenciar el ambiente sin afectar al video.
+Con auriculares, caminá del parquet a la escalera de madera y probá el
+damero, la alfombra y las lajas del jardín. Los pasos siguen el movimiento real.
+Desde la oficina, abrí y cerrá la puerta del balcón para escuchar el jardín.
+La puerta suena al girar, al trabarse y al llegar al tope. La reverberación
+cambia al pasar de un ambiente a otro. Ambiente regula también pasos y puertas.
+
+Para escuchar la pieza original, elegí Escenario del jardín y usá E, clic
+o toque sobre la tarima. Repetí para detenerla. Podés caminar mientras suena.
+El escenario y el video de la laptop se alternan al iniciar uno de los dos.
+De noche, elegí Jardín, entrá en Explorar y quedate quieto nueve segundos.
+La armonía se desvanece al caminar. También hay motivos breves al encender
+el Obelisco y al mirar de cerca la moneda del jardín durante un instante.
+En Ajustes, Música controla estas piezas por separado del ambiente y del video.
+
+En Cafetería, tocá el postnet de la mesita o elegí Postnet y presioná E.
+Elegí Naranja, creador de la página, o La Crypta. Ingresá los sats y generá
+la factura. Escaneá el QR, abrí tu billetera o copiá la factura o dirección LN.
+Con Alby u otra extensión WebLN también podés pagar directamente.
+Para figurar en Top de zaps, firmá el zap con una extensión Nostr NIP-07 y
+pagá esa factura. Copiar la dirección por separado no identifica el postnet.
+La pantalla muestra un top de cinco perfiles por destinatario de los últimos
+30 días, según los recibos disponibles en los relays de Nostr.
+Una vez confirmado el pago, la cafetera prepara tu espresso en esta sesión.
+Agarrá la taza con E, tomá con F y apoyala con G en la mesita de la cafetería
+o apuntando a una superficie plana cercana. También hay botones táctiles.
+Si hay otro café pendiente, se prepara cuando dejás la taza vacía.
+El control Ambiente regula también el sonido del pago y de la cafetera.
+
+Para tomar agua sin pagar, elegí Café caliente y agarrá la taza vacía
+de la cafetera. También podés usarla al terminar el espresso.
+Subí la escalera de madera o elegí Dispenser en el selector. Mirá el
+dispenser y usá E, clic o Llenar con agua. Cuando termine, retirala con E.
+Con F tomás un sorbo y con G la apoyás. Podés volver a llenarla al vaciarla.
+Probá la mesita de madera de la cafetería, la rejilla metálica del dispenser
+y el vidrio de la mesa de Café en el jardín. Apuntá al borde libre de objetos.
+El agua y el café se balancean al moverte. Solo el espresso caliente genera vapor.
+
+El nombre del ambiente abre el selector. Las flechas cambian el punto de partida.
+Para ver el mobiliario nuevo, elegí Café en el jardín, Rincón del balcón,
+Mesa de trabajo, Depósito, Cafetería o Afiches del comedor.
+El ícono de ajustes permite cambiar la exposición, el ángulo de visión y la sensibilidad.
+Con la tecla N o desde Ajustes podés cambiar entre día y noche.
+En el selector buscá Muro de firmas, Escenario del jardín, Escalinata de calle,
+Portón de calle e Isotipo del frente.
+Para ver la cuadra y las terrazas elegí Villanueva desde la entrada, Barrio desde el jardín o Vereda de Villanueva.
+El entorno es una interpretación de la zona. Las calles son parte del paisaje.
+En una pantalla táctil, usá el círculo izquierdo y arrastrá con el dedo derecho.
+
+Desde el hall del piso 1, la escalera de madera sube al piso 2.
+La escalera clara junto a la cocina baja al damero de planta baja.
+Seguí el lavadero para llegar al patio y subir al jardín.
+
+Acercate a las puertas y usá E, clic o el botón táctil para abrir o cerrar.
+Cerrá la puerta blanca del anexo para seguir por el pasillo hasta el cuarto delantero.
+Podés salir de la cochera por el portón y volver por la puerta lateral.
+Si la hoja se detiene, retrocedé para dejarla girar.
+Elegí Vitral del hall, Chimenea o Cristalero para ver los detalles de la casa.
+En Obelisco de mesa, usá E, clic o toque sobre la miniatura. Abrí Vista del Obelisco
+para verlo desde el jardín. Volvé a usar la miniatura para ocultarlo.
+Con N alternás entre día y noche. En Ajustes podés desactivar el movimiento de cámara.
+En el selector también tenés Moneda de Bitcoin junto al mural.
+El selector incluye Recepción, Balcón del frente, Baño del frente y Escritorio del frente.
+Desde el estudio se puede abrir la puerta doble y subir el escalón al balcón.
+La distribución y las medidas son estimaciones del proyecto de Blender.
+
+Para alojarlo con otro servidor estático, publicá solamente la carpeta dist.
+El servidor debe enviar intro-cc.mp4 como video/mp4 y admitir solicitudes de rango.
+El archivo house.bin lleva su propia compresión interna. Se sirve como binario.

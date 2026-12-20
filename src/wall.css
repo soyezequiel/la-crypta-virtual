@@ -1,0 +1,55 @@
+#wall-dock{position:fixed;top:48%;right:2.5%;transform:translateY(-50%);padding:12px;width:192px;border-radius:18px;background:#181410ea;border:1px solid #ffe4ca45;box-shadow:0 10px 32px #0004;text-align:center;font-size:14px}
+#wall-dock img{width:100%;border-radius:9px;image-rendering:pixelated}
+#wall-dock button{width:100%;font-weight:bold;font-size:13px}
+#wall-dock strong,#wall-dock small{display:block;margin-top:8px}
+#wall-dock small{color:#ffc281;font-size:12px}
+#wall-dock .here{background:#ffc281;color:#221709;margin-top:12px;height:36px;border-radius:24px}
+#wall-dock .archive{margin-top:8px;padding:5px}
+@media(max-width:800px),(max-height:615px){
+ #wall-dock{display:flex;align-items:center;top:82px;transform:none;width:auto;padding:6px;gap:9px}
+ #wall-dock img{width:42px}
+ #wall-dock .here,#wall-dock .archive{width:auto;padding-inline:10px;margin:0}
+ #wall-dock strong,#wall-dock small{display:none}
+}
+.guestbook{min-height:100dvh;overflow:auto;display:grid;place-items:center;background:#191510}
+.ink,.wall-panel{color:#fff6e7;font:15px/1.4 Arial,sans-serif;background:#211d18;border:1px solid #ffffff26;border-radius:24px;padding:24px;width:min(456px,95vw);max-height:94dvh;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;box-shadow:0 16px 68px #0005}
+.guestbook .ink{box-shadow:none;max-height:none;border:0;background:none;width:min(500px,100vw);padding:24px 20px}
+.ink::backdrop,.wall-panel::backdrop{background:#0f0a079e;backdrop-filter:blur(5px)}
+.ink-head{display:flex;align-items:center;gap:10px;font-size:21px;font-weight:bold}
+.ink-head span,.wall-panel small{margin-left:auto;color:#ffbd78;font:bold 11px monospace;letter-spacing:1.2px}
+.ink h1,.wall-panel h2{font:normal 36px/1.07 Georgia,serif;margin:24px 0 16px;text-wrap:balance}
+.ink p,.wall-panel p,.ink small{font-size:14px;color:#d7cbbb}
+.ink small{display:block;text-align:center;font-size:12px}
+.ink button,.wall-panel button,.ink a{-webkit-tap-highlight-color:transparent;min-height:42px;border-radius:12px;padding:0 10px;font-weight:bold;font-size:14px}
+.ink .primary,.wall-panel .primary{display:flex;justify-content:center;align-items:center;background:#ffc281;color:#211406;text-decoration:none;width:100%;min-height:50px;font-size:16px;border-radius:30px;margin-top:16px}
+.ink button:disabled{opacity:.48;cursor:default}
+.pen-row,.edit-row,.weight{display:flex;align-items:center;justify-content:space-between}
+.pen-row{margin:12px 0}
+.pen-row button,.weight button{padding:0;width:42px;border-radius:50%;border:2px solid transparent}
+.pen-row button[aria-pressed=true],.weight button[aria-pressed=true]{border-color:#ffc281}
+.pen-row i,.weight i{border-radius:50%;width:30px;aspect-ratio:1;background:#f7ead6;box-shadow:0 0 0 1px #fff6}
+.sheet{position:relative}
+.ink canvas{position:static;display:block;width:100%;height:auto;border-radius:14px;touch-action:none;cursor:crosshair;background:#f9f0df}
+.ink .mini{background:#e3d5be}
+.sheet span{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none;font:italic 24px Georgia;color:#877868}
+.edit-row{margin:10px 0 18px}
+.edit-row button{font-size:13px;padding-inline:5px}
+.weight{gap:2px}
+.weight button{width:36px;min-height:36px}
+.alias{display:block;font-size:14px;color:#eedec7}
+.alias input{display:block;width:100%;margin-top:6px;padding:13px 12px;border-radius:10px;border:1px solid #fff3;background:#fff1;color:inherit;font-size:16px}
+.ink output,.wall-panel output{display:block;float:none;margin-top:12px;color:#ffc281;font-size:14px;overflow-wrap:anywhere}
+.ink .alternatives button,.ink .donate,.ink .remote button,.wall-panel button{width:100%;margin-top:6px}
+.ink .pair{text-align:center}
+.ink .pair p{margin:10px 0 0}
+.ink .copy{background:#ffffff12;margin-bottom:6px}
+.ink .back{color:#e6ccac;padding:0}
+.ink hr{margin:24px 0 12px;border:0;border-top:1px solid #fff2}
+.ink .donate,.wall-panel button:not(.primary){background:#ffffff0f}
+.ink .dismiss,.wall-panel .dismiss{margin-top:14px;color:#cfbfae;width:100%}
+.wall-panel{width:min(370px,94vw);text-align:center;overflow-wrap:anywhere}
+.wall-panel a{color:#ffc281;overflow-wrap:anywhere;display:block;margin-block:12px;user-select:text}
+.wall-panel img{width:min(248px,100%);border-radius:12px;image-rendering:pixelated}
+.wall-panel h2{font-size:30px;margin:12px 0}
+.wall-panel select{background:#31291f;color:#fff4dc;padding:9px;border-radius:9px;width:100%}
+@media(max-width:360px){.ink{padding:14px}.weight button{width:30px;min-height:30px}.pen-row button{width:38px;min-height:38px}.ink-head span{font-size:10px}.ink h1{font-size:32px}}

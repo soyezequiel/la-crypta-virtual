@@ -1,0 +1,164 @@
+import * as T from 'three'
+
+// The seven resin colours in the house export, in material order (117–123).
+const spots=[[4.152,5.471],[4.232,5.862],[2.648,5.961],[2.628,5.767],
+  [2.764,6.018],[3.565,5.336],[2.996,5.324]]
+const radius=.029, bed=3.856, height=bed+radius
+const pockets=[2.352,3.418,4.484].flatMap(x=>[5.087,6.189].map(y=>({x,y})))
+
+// Remove the fixed balls, number inlays and cue from both levels of detail.
+// Collapse vertices in place to preserve the packed index offsets used on phones.
+export function clearCloth(c,a){
+  if(c.lo.some((lo,i)=>lo>[4.29,6.19,3.93][i]||lo+c.size[i]<[2.58,4.92,3.85][i]))return
+  for(let i=0;i<a.length;i+=10){
+    const mat=a[i+3]
+    if(mat!==0&&mat!==9&&mat!==45&&mat!==57&&mat!==84&&(mat<117||mat>123))continue
+    const z=c.lo[2]+c.size[2]*a[i+2]/65535
+    if(z<3.855||z>3.93)continue
+    const x=c.lo[0]+c.size[0]*a[i]/65535,y=c.lo[1]+c.size[1]*a[i+1]/65535
+    const cue=(mat===57||mat===84||mat===0&&y>6.12&&y<6.17)&&x>3.48&&x<4.2&&Math.abs(y-5.343-(x-3.725)*1.755)<.045
+    if(cue||spots.some(([u,v])=>(x-u)**2+(y-v)**2<.044**2))a[i]=a[i+1]=a[i+2]=0
+  }
+}
+
+export function rack(){
+  return spots.map(([x,y])=>({x,y,z:height,vx:0,vy:0,fall:0}))
+}
+
+// Equal mass impacts. At maximum speed each substep travels less than half a radius.
+export function advance(balls,dt,hit){
+  for(let remaining=dt;remaining>0;remaining-=1/240){
+    const h=Math.min(remaining,1/240)
+    for(const [i,b] of balls.entries()){
+      if(b.fall){
+        b.fall=Math.min(.35,b.fall+h)
+        b.z=height-4.9*b.fall*b.fall
+        continue
+      }
+      b.x+=h*b.vx;b.y+=h*b.vy
+      const speed=Math.hypot(b.vx,b.vy)
+      if(speed){
+        const drag=Math.max(0,1-h*(.51/speed+.2))
+        b.vx*=drag;b.vy*=drag
+        const pocket=pockets.find(p=>(p.x-b.x)**2+(p.y-b.y)**2<.081**2)
+        if(pocket){
+          b.x=pocket.x;b.y=pocket.y;b.fall=h;b.vx=b.vy=0
+          hit('pocket',b,1)
+          continue
+        }
+        if(b.x<2.4||b.x>4.436){
+          b.x=T.MathUtils.clamp(b.x,2.4,4.436)
+          hit('rail',b,Math.abs(b.vx));b.vx*=-.79
+        }
+        if(b.y<5.142||b.y>6.134){
+          b.y=T.MathUtils.clamp(b.y,5.142,6.134)
+          hit('rail',b,Math.abs(b.vy));b.vy*=-.79
+        }
+      }
+      for(let j=0;j<i;j++){
+        const a=balls[j]
+        if(a.fall)continue
+        const dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy)
+        if(d>=2*radius||!d)continue
+        const x=dx/d,y=dy/d,push=radius-d/2
+        b.x+=push*x;b.y+=push*y;a.x-=push*x;a.y-=push*y
+        const impulse=.968*((a.vx-b.vx)*x+(a.vy-b.vy)*y)
+        if(impulse<=0)continue
+        b.vx+=impulse*x;b.vy+=impulse*y;a.vx-=impulse*x;a.vy-=impulse*y
+        hit('resin',b,impulse)
+      }
+    }
+  }
+  return balls.some(b=>b.vx||b.vy||b.fall&&b.fall<.35)
+}
+
+export function billiards(scene,home,kit,sound){
+  // Rest the cue on the far rail, clear of the ball paths.
+  kit.rod([2.72,4.98,3.913],[3.11,4.98,3.913],.014,0x45241a)
+  kit.rod([3.11,4.98,3.913],[4.12,4.98,3.913],.009,0xc99d65)
+  kit.rod([4.12,4.98,3.913],[4.134,4.98,3.913],.009,0x375766)
+  let balls=rack(),moving=false
+  const sphere=new T.SphereGeometry(radius,28,18)
+  const material=new T.ShaderMaterial({
+    uniforms:{night:home.night},
+    vertexShader:`varying vec3 N,P,local,tint;
+      void main(){
+        local=normal; tint=instanceColor;
+        N=mat3(instanceMatrix)*normal;
+        P=(modelMatrix*instanceMatrix*vec4(position,1.)).xyz;
+        gl_Position=projectionMatrix*viewMatrix*vec4(P,1.);
+      }`,
+    fragmentShader:`varying vec3 N,P,local,tint;
+      uniform float night;
+      layout(location=1) out vec4 props;
+      void main(){
+        vec3 n=normalize(N),v=normalize(cameraPosition-P);
+        vec3 l=normalize(vec3(3.42,5.64,5.37)-P);
+        float shine=pow(max(0.,dot(n,normalize(l+v))),160.);
+        float disc=smoothstep(.94,.96,abs(dot(normalize(local),vec3(.48,.48,.735))));
+        vec3 c=mix(tint,vec3(.92,.85,.73),disc*step(tint.g,.71));
+        c*=.21+.54*max(0.,dot(n,l))+.14*n.z;
+        c+=vec3(1.,.84,.63)*shine*2.1+.13*pow(1.-max(0.,dot(n,v)),3.);
+        gl_FragColor=vec4(c*mix(vec3(1.),vec3(.61,.48,.37),night),1.);
+        props=vec4(0.);
+      }`
+  })
+  const mesh=new T.InstancedMesh(sphere,material,balls.length)
+  const shade=new T.InstancedMesh(new T.PlaneGeometry(.119,.119),new T.ShaderMaterial({
+    transparent:true,depthWrite:false,
+    vertexShader:`varying vec2 st; void main(){
+      st=uv-.5;gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);
+    }`,
+    fragmentShader:`varying vec2 st; layout(location=1) out vec4 props;
+      void main(){gl_FragColor=vec4(0.,0.,0.,.72*exp(-23.*dot(st,st)));props=vec4(0.);}`
+  }),balls.length)
+  for(const m of [mesh,shade]){
+    m.boundingSphere=new T.Sphere(new T.Vector3(3.42,5.64,height),1.38)
+    m.layers.set(1)
+    scene.add(m)
+  }
+  const matrix=new T.Matrix4(),axis=new T.Vector3(),turn=new T.Quaternion()
+  const rolls=balls.map((_,i)=>{
+    mesh.setColorAt(i,new T.Color().fromArray(home.materials[117+i].base))
+    return new T.Quaternion()
+  })
+  function sync(){
+    for(const [i,b] of balls.entries()){
+      matrix.makeRotationFromQuaternion(rolls[i]).setPosition(b.x,b.y,b.z)
+      mesh.setMatrixAt(i,matrix)
+      shade.setMatrixAt(i,matrix.makeTranslation(b.x,b.y,b.fall?3.4:bed+.001))
+    }
+    mesh.instanceMatrix.needsUpdate=shade.instanceMatrix.needsUpdate=true
+  }
+  sync()
+  function hit(kind,b,speed){
+    if(speed>.11)sound.contact(kind,b,Math.min(1,speed*.73))
+  }
+  return {
+    get balls(){return balls},
+    get moving(){return moving},
+    get reset(){return balls[0].fall>0||balls.slice(1).every(b=>b.fall)},
+    shoot(target){
+      if(moving)return
+      if(this.reset){balls=rack();sync();hit('rail',balls[0],1);return}
+      const cue=balls[0]
+      let dx=target.x-cue.x,dy=target.y-cue.y
+      const d=Math.hypot(dx,dy)
+      if(d<.06){dx=-.59;dy=-.135}
+      const k=Math.min(2.55,1.29+d*.85)/Math.hypot(dx,dy)
+      cue.vx=dx*k;cue.vy=dy*k
+      moving=true
+      hit('cue',cue,1.5)
+    },
+    update(dt){
+      if(!moving)return false
+      for(const [i,b] of balls.entries()){
+        const speed=Math.hypot(b.vx,b.vy)
+        if(speed)rolls[i].premultiply(turn.setFromAxisAngle(axis.set(-b.vy,b.vx,0).normalize(),speed*dt/radius))
+      }
+      moving=advance(balls,dt,hit)
+      sync()
+      return true
+    }
+  }
+}

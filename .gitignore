@@ -1,0 +1,10 @@
+node_modules/
+work/
+dist/
+*.zip
+__pycache__/
+muro.ndjson
+wall-bundle.mjs
+/Sites-La-Crypta/
+/Sites-staged/
+/review/*
