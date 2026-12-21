@@ -1,5 +1,6 @@
 import {generateSecretKey,getPublicKey,finalizeEvent,verifyEvent,getEventHash} from 'nostr-tools/pure'
 import {encrypt,decrypt,getConversationKey} from 'nostr-tools/nip44'
+import {bytesToHex,hexToBytes} from '@noble/hashes/utils.js'
 import {contacts} from '../contacts.js'
 
 export const owner = contacts[0].key
@@ -33,12 +34,31 @@ export async function authorize(topic,signer) {
   const until = request.created_at + duration
   request.content = JSON.stringify({session,until})
   const grant = await signAsAccount(signer,request,account)
+  return playIdentity(topic,secret,grant,{session,until})
+}
+
+export function restoreIdentity(topic,saved) {
+  const data = validGrant(saved?.grant,topic)
+  if (!data || !isKey(saved.secret)) return null
+  const secret = hexToBytes(saved.secret)
+  try {
+    if (getPublicKey(secret) === data.session) return playIdentity(topic,secret,saved.grant,data)
+  } catch { /* The saved key is invalid. */ }
+  secret.fill(0)
+  return null
+}
+
+function playIdentity(topic,secret,grant,{session,until}) {
   let closed = false
   function check() {
     if (closed || now() >= until) throw Error('Sesión vencida')
   }
   return {
     session, grant, account:grant.pubkey, until,
+    remember() {
+      check()
+      return {secret:bytesToHex(secret),grant}
+    },
     sign(kind,data) {
       check()
       if (![kinds.presence,kinds.direct,kinds.change,kinds.snapshot].includes(kind)) throw Error('Sin permiso')

@@ -3,7 +3,7 @@ import {chromium} from 'playwright'
 import {WebSocket} from 'ws'
 import {generateSecretKey,getPublicKey,finalizeEvent,verifyEvent} from 'nostr-tools/pure'
 import {encrypt,decrypt,getConversationKey} from 'nostr-tools/nip44'
-import {authorize,kinds,validGrant,readProfile,now} from '../src/multiplayer/identity.js'
+import {authorize,kinds,validGrant,readProfile,restoreIdentity,now} from '../src/multiplayer/identity.js'
 import {startLab} from './mp-lab.mjs'
 
 const key = generateSecretKey()
@@ -19,6 +19,16 @@ assert(validGrant(first.grant,topic))
 assert(!validGrant(first.grant,'wrong'))
 assert(!validGrant(first.grant,topic,first.until))
 assert(!validGrant({...JSON.parse(JSON.stringify(first.grant)),sig:'0'.repeat(128)},topic))
+const saved = JSON.parse(JSON.stringify(first.remember()))
+const resumed = restoreIdentity(topic,saved)
+assert.equal(resumed.session,first.session)
+assert.equal(resumed.account,account)
+assert.equal(resumed.until,first.until)
+assert(verifyEvent(resumed.sign(kinds.change,{})))
+assert.throws(()=>resumed.sign(kinds.admin,{}))
+assert.equal(restoreIdentity('wrong',saved),null)
+assert.equal(restoreIdentity(topic,{...saved,secret:second.remember().secret}),null)
+resumed.close()
 assert.throws(()=>first.sign(kinds.admin,{}))
 assert.throws(()=>first.sign(9735,{}))
 assert(verifyEvent(first.sign(kinds.change,{object:'chair'})))
@@ -90,18 +100,33 @@ async function enter(page) {
   await page.waitForFunction(()=>crypta.multiplayer.identity && !document.querySelector('#visit').open)
   if (!await page.evaluate(()=>crypta.state.active)) await page.click('#enter')
 }
+async function reopen(page) {
+  const identity = ()=>page.evaluate(()=>{
+    const {account,session,until} = crypta.multiplayer.identity
+    return {account,session,until}
+  })
+  const previous = await identity()
+  await page.reload({waitUntil:'domcontentloaded'})
+  await page.waitForSelector('#enter',{timeout:90000})
+  assert.deepEqual(await identity(),previous)
+  await page.click('#enter')
+}
 try {
   const a = await open(key)
   await a.screenshot({path:'work/multiplayer/inicio.png'})
   await a.evaluate(()=>{crypta.multiplayer.game.home.neon.value=1-crypta.multiplayer.game.home.neon.value})
   await enter(a)
   assert(await a.evaluate(()=>!!crypta.multiplayer.game.home.neon.value===crypta.multiplayer.initial.get('garden/neon')))
+  await reopen(a)
   await a.tap('#pause')
   await a.click('#join')
   await a.click('#logout')
+  await a.waitForFunction(()=>localStorage.getItem(crypta.multiplayer.topic+':visit')===null)
   await a.click('#byPhone')
   await phone(a,lab.url)
-  console.log('Extensión y teléfono NIP-46 OK')
+  await a.waitForFunction(()=>!document.querySelector('#visit').open)
+  await reopen(a)
+  console.log('Extensión y teléfono NIP-46 · sesión recuperada al recargar y borrada al cerrar sesión')
   const b = await open(generateSecretKey())
   await enter(b)
   await a.waitForFunction(()=>[...crypta.multiplayer.mesh.peers.values()].some(p=>p.channel?.readyState==='open' && p.pose))

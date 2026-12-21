@@ -269,7 +269,7 @@ async function start(){
     if (world) {
       window.crypta.multiplayer=world
       const {mount} = await import('./multiplayer/visit.js')
-      mount(world)
+      await mount(world)
     }
   }
   function draw(now){

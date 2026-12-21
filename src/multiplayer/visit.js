@@ -1,6 +1,8 @@
 import {generateSecretKey,finalizeEvent,getPublicKey} from 'nostr-tools/pure'
+import {bytesToHex,hexToBytes} from '@noble/hashes/utils.js'
 import {phoneSigner} from '../wall-network.js'
-import {authorize,kinds,now,owner} from './identity.js'
+import {authorize,isKey,kinds,now,owner,restoreIdentity} from './identity.js'
+import {changeVisit,holdVisit,readVisit} from './visit-state.js'
 import './visit.css'
 import {startVisit} from './people.js'
 import {share} from './shared.js'
@@ -36,7 +38,8 @@ export function mount(lab) {
   const find = id => dialog.querySelector(id)
   if (!lab.test) find('#alias').hidden=find('#simulate').hidden=true
   const notice = text => find('p').textContent = text
-  let attempt, timer
+  const storageKey = `${lab.topic}:visit`
+  let attempt, approval, timer, activeVisit, pageLeft = false
   lab.owner = owner
   lab.dialog = dialog
   lab.connect = () => {
@@ -60,16 +63,30 @@ export function mount(lab) {
     find('#access').hidden = !!lab.identity
     find('#logout').hidden = find('#members').hidden = !lab.identity
   }
-  function logout() {
-    clearInterval(timer)
+  function disconnect() {
     if (!lab.identity) return
-    lab.disconnect?.()
-    lab.identity?.close()
-    lab.identity = lab.signer = null
-    lab.adminSigner=null
-    find('#members').replaceChildren()
-    update()
+    clearInterval(timer)
+    approval?.abort()
+    approval = null
+    try { lab.disconnect?.() }
+    finally {
+      lab.identity.close()
+      lab.identity = lab.signer = lab.adminSigner = null
+      activeVisit.release?.()
+      activeVisit = null
+      find('#members').replaceChildren()
+      update()
+    }
+  }
+  function forget(record) {
+    return changeVisit(storageKey,current=>current===record ? null : undefined)
+  }
+  function logout() {
+    if (!activeVisit) return
+    const removal = forget(activeVisit.record)
+    disconnect()
     notice('Sesión cerrada')
+    return removal
   }
   lab.logout = logout
   button.onclick = () => {
@@ -78,61 +95,122 @@ export function mount(lab) {
   }
   dialog.onclose = () => {
     attempt?.abort()
+    approval?.abort()
+    approval = null
     find('a').hidden = true
     find('a').removeAttribute('href')
   }
   dialog.onkeydown = event => event.stopPropagation()
   find('#back').onclick = () => dialog.close()
   find('#logout').onclick = logout
+  function extension() {
+    if (!window.nostr?.signEvent) throw Error('Usá una extensión Nostr o conectá otra app.')
+    return window.nostr
+  }
+  function simulated(key) {
+    return {getPublicKey:()=>getPublicKey(key),signEvent:event=>finalizeEvent(event,key)}
+  }
+  function phone(signal,admin=false) {
+    return phoneSigner(signal,uri=>{
+      const link = find('a')
+      link.href = uri
+      link.hidden = false
+      if (admin) link.scrollIntoView({block:'nearest'})
+    },()=>notice(admin?'Confirmá la decisión':'Confirmá la firma en la app'),{
+      name:'La Crypta',permission:admin?kinds.admin:kinds.grant,relays:lab.relays
+    })
+  }
+  function connect(identity,saved,record,release,signer) {
+    activeVisit = {record,release}
+    lab.identity = identity
+    lab.signer = signer
+    lab.adminSigner = () => {
+      if (saved.mode === 'extension') return extension()
+      if (saved.mode === 'simulate') return signer
+      approval ??= new AbortController()
+      return phone(approval.signal,true)
+    }
+    lab.profile = {name:typeof saved.name === 'string' && saved.name.slice(0,32) || identity.account.slice(0,10)}
+    lab.connect()
+    timer = setInterval(()=>{ if (now() >= identity.until) logout() },1000)
+    update()
+  }
   async function login(mode) {
-    if (attempt) return
+    if (attempt || lab.identity) return
     attempt = new AbortController()
     const {signal} = attempt
+    let identity, release
     find('#access').hidden = true
     notice('Esperando la firma…')
     try {
-      let signer = window.nostr
-      if (lab.test && mode === 'simulate') {
-        const key = generateSecretKey()
-        signer = {getPublicKey:()=>getPublicKey(key),signEvent:event=>finalizeEvent(event,key)}
+      const guestKey = mode === 'simulate' ? generateSecretKey() : null
+      const signer = guestKey ? simulated(guestKey) : mode === 'byPhone' ? phone(signal) : extension()
+      identity = await authorize(lab.topic,signer)
+      if (signal.aborted) return
+      const saved = {mode,identity:identity.remember(),
+        name:guestKey ? find('#alias').value.trim() : '',
+        guestKey:guestKey ? bytesToHex(guestKey) : undefined}
+      const record = JSON.stringify(saved)
+      release = await holdVisit(storageKey,identity.session)
+      if (signal.aborted) return
+      connect(identity,saved,record,release,signer)
+      if (release) await changeVisit(storageKey,()=>signal.aborted ? undefined : record)
+      if (signal.aborted) {
+        if (lab.identity === identity) await logout()
+        return
       }
-      if (mode === 'byPhone') {
-        signer = phoneSigner(signal,uri => {
-          find('a').href = uri
-          find('a').hidden = false
-        },()=>notice('Confirmá la firma en la app'),{
-          name:'La Crypta',permission:kinds.grant,relays:lab.relays
-        })
-      }
-      if (!signer?.signEvent) throw Error('Usá una extensión Nostr o conectá otra app.')
-      const identity = await authorize(lab.topic,signer)
-      if (signal.aborted) return identity.close()
-      lab.identity = identity
-      lab.signer = signer
-      lab.adminSigner=()=>mode!=='byPhone'?signer:phoneSigner(signal,uri=>{
-        find('a').href=uri
-        find('a').hidden=false
-        find('a').scrollIntoView({block:'nearest'})
-      },()=>notice('Confirmá la decisión'),{name:'La Crypta',permission:kinds.admin,relays:lab.relays})
-      lab.profile = {name:mode === 'simulate' && find('#alias').value.trim() || identity.account.slice(0,10)}
-      await lab.connect?.()
-      if (signal.aborted) return logout()
-      timer = setInterval(()=> {
-        if (now() >= identity.until) logout()
-      },1000)
-      update()
       dialog.close()
       enter.click()
     } catch (e) {
-      if (lab.identity) logout()
+      if (identity && lab.identity === identity) disconnect()
       notice(e.message || 'Se canceló la firma')
     } finally {
+      if (identity && lab.identity !== identity) {
+        identity.close()
+        release?.()
+      }
       attempt = null
       find('#access').hidden = !!lab.identity
+    }
+  }
+  async function resume() {
+    const record = readVisit(storageKey)
+    if (!record) return
+    let identity, release
+    try {
+      const saved = JSON.parse(record)
+      identity = restoreIdentity(lab.topic,saved.identity)
+      if (!identity) throw Error('Sesión vencida o inválida')
+      let signer = saved.mode === 'extension' ? window.nostr : null
+      if (lab.test && saved.mode === 'simulate' && isKey(saved.guestKey)) {
+        signer = simulated(hexToBytes(saved.guestKey))
+        if (signer.getPublicKey() !== identity.account) throw Error('La cuenta cambió')
+      } else if (!['extension','byPhone'].includes(saved.mode)) throw Error('Sesión inválida')
+      release = await holdVisit(storageKey,identity.session)
+      if (!release || pageLeft || attempt || lab.identity || readVisit(storageKey) !== record) return
+      if (now() >= identity.until) throw Error('Sesión vencida')
+      connect(identity,saved,record,release,signer)
+    } catch {
+      await forget(record)
+      if (identity && lab.identity === identity) disconnect()
+    } finally {
+      if (identity && lab.identity !== identity) {
+        identity.close()
+        release?.()
+      }
     }
   }
   for (const id of ['extension','byPhone']) find('#'+id).onclick = () => login(id)
   if (lab.test) find('#simulate').onclick=()=>login('simulate')
   update()
-  window.addEventListener('pagehide', logout)
+  window.addEventListener('pagehide',()=>{
+    pageLeft = true
+    attempt?.abort()
+    disconnect()
+  })
+  window.addEventListener('pageshow',event=>{
+    pageLeft = false
+    if (event.persisted) resume()
+  })
+  return resume()
 }
