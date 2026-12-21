@@ -18,7 +18,7 @@ const yardUnit=(scene,home,title,pos=[0,0,0],angle=0,day=[1.14,1.15,1.19])=>
 
 // Four corners of a flat painted surface. The source is oblique, so account for
 // the change in projected height along it rather than just interpolating pixels.
-function painted({add},tex,w,h,a,b,z,bottom,top,shade=0xffffff){
+function painted({add},tex,w,h,a,b,z,bottom,top,leftPerspective=1){
  const [x,y]=a,dx=b[0]-x,dy=b[1]-y,L=Math.hypot(dx,dy)
  const g=new T.PlaneGeometry(L,z,42,8),uv=g.attributes.uv
  const [l,t,r,v]=top,[p,q,s,m]=bottom
@@ -26,21 +26,33 @@ function painted({add},tex,w,h,a,b,z,bottom,top,shade=0xffffff){
  for(let i=0;i<uv.count;i++){
    const u=uv.getX(i),k=uv.getY(i)
    const f=u*start/((1-u)*end+u*start)
-   uv.setXY(i,((1-f)*(p*(1-k)+l*k)+f*(s*(1-k)+r*k))/w,
-     1-((1-f)*(q*(1-k)+t*k)+f*(m*(1-k)+v*k))/h)
+   // At a photo join the left edge must follow the same projection at every height.
+   const j=k/(k+(1-k)*leftPerspective)
+   uv.setXY(i,((1-f)*(p*(1-j)+l*j)+f*(s*(1-k)+r*k))/w,
+     1-((1-f)*(q*(1-j)+t*j)+f*(m*(1-k)+v*k))/h)
  }
- add(g.rotateX(pi/2).rotateZ(Math.atan2(dy,dx)),[x+dx/2,y+dy/2,1.347+z/2],shade,16,tex)
+ add(g.rotateX(pi/2).rotateZ(Math.atan2(dy,dx)),[x+dx/2,y+dy/2,1.347+z/2],0xffffff,16,tex)
 }
 
-function muralWall(f,art){
+function muralWall(f,art,home){
  const {box,tube,rod,lathe,oval,add}=f
  const W=11.058,angle=-.3525
  const pt=(s,d=0)=>[5.2+Math.cos(angle)*(s-W/2)+d*Math.sin(angle),
     36.225+Math.sin(angle)*(s-W/2)-d*Math.cos(angle)]
  // The high-resolution view covers the logo. The wider shot supplies both ends of the same wall.
  painted(f,art.mural,343,84,pt(0),pt(1.353),2.289,[1,42,30,47],[0,15,30,14])
- painted(f,art.marca,343,163,pt(1.351),pt(7.831),2.289,[1,109,306,151],[1,28,306,7])
- painted(f,art.mural,343,84,pt(7.83),pt(W),2.289,[214,68,341,76],[214,7,343,4])
+ // Match the overlapping photographs in UV space using points on the plaster
+ // around the arrow and the animal. Derive both ends of the join from that fit.
+ const toWide=new T.Matrix3().set(
+   .932681,.017602,.069521,
+   .367584,1.227301,-.148657,
+   .512434,.031397,.968603)
+ const join=pt(8.152),edgeX=334,edgeTop=5.07,edgeBottom=154.86
+ const project=y=>new T.Vector3(edgeX/343,1-y/163,1).applyMatrix3(toWide)
+ const top=project(edgeTop),bottom=project(edgeBottom)
+ const wide=({x,y,z})=>[343*x/z,84*(1-y/z)]
+ painted(f,art.marca,343,163,pt(1.351),join,2.289,[1,109,edgeX,edgeBottom],[1,28,edgeX,edgeTop])
+ painted(f,art.mural,343,84,join,pt(W),2.289,[...wide(bottom),341,76],[...wide(top),343,4],bottom.z/top.z)
  // The painting wraps onto the left wall. Close the diagonal return around the tree.
  const a=[.173,32.16],b=[.173,36.117],c=pt(.934,.012)
  const segment=(l,r)=>{
@@ -73,6 +85,10 @@ function muralWall(f,art){
     [.947,37.492,3.33],[2.203,37.213,3.352],[5.2,36.17,3.31],[9.88,34.39,3.431]],.007,ink,0,42)
  box([8.776,34.738,1.709],[.301,.163,.192],0xddd9d0,.018)
  f.build()
+ const {material}=home.clusters.find(({m})=>m.material.uniforms?.art?.value===art.marca).m
+ material.defines.MURAL=1
+ material.uniforms.wideArt={value:art.mural}
+ material.uniforms.toWide={value:toWide}
 }
 
 function sideFence(f,art){
@@ -253,7 +269,7 @@ export function dailyYard(scene,home,art,doors){
 }
 export function yard(scene,home,art,kit){
  streamers(yardUnit(scene,home,'Jardín · guirnaldas y banderines',[0,0,0],0,[1.69,1.608,1.524]))
- muralWall(yardUnit(scene,home,'Jardín · mural y árbol'),art)
+ muralWall(yardUnit(scene,home,'Jardín · mural y árbol'),art,home)
  sideFence(yardUnit(scene,home,'Jardín · pared de las banderas'),art)
  kit.barrier([.155,36.12,2.464],[.904,37.746,2.48],.078)
  kit.barrier([2.209,36.513,1.606],[2.209,36.513,1.606],.232)

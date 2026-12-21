@@ -15,10 +15,10 @@ export function throwSpeed(body,power){
 export function grip(walker,nearby,impact){
  const {camera}=walker
  const target=new T.Vector3(),error=new T.Vector3(),start=new T.Vector3()
- const previous=new T.Vector3(),eye=new T.Vector3(),oldRotation=new T.Quaternion()
+ const previous=new T.Vector3(),eye=new T.Vector3(),oldRotation=new T.Quaternion(),startRotation=new T.Quaternion()
  const orientation=new T.Quaternion(),inspection=new T.Quaternion(),delta=new T.Quaternion()
  const euler=new T.Euler(),axis=new T.Vector3()
- let elapsed=0,extension=0,inspecting=false,placing,omega,chairTurn=0,chairYaw=0,chair
+ let elapsed=0,extension=0,inspecting=false,placing,omega,chairTurn=0,chairYaw=0,chair,fromMantel
  const drive={
    speed:4.4,turn:10,
    step(b,dt){
@@ -43,6 +43,9 @@ export function grip(walker,nearby,impact){
    // Pull the top chair close enough to clear a stack in a narrow aisle.
    placing=null;extension=b.unstacking?-.12:0;inspecting=false
    eye.copy(camera.position);start.copy(b.group.position)
+   startRotation.copy(b.group.quaternion)
+   fromMantel=b.figurine&&Math.abs(start.z-b.home.z)<.015&&
+     Math.abs(start.x-b.home.x)<.16&&Math.abs(start.y-b.home.y)<1.8
    inspection.identity()
    b.mode='held';b.velocity.setScalar(0);b.spin.setScalar(0)
    b.area=null;b.quiet=0
@@ -87,9 +90,16 @@ export function grip(walker,nearby,impact){
        .multiply(inspection).multiply(delta.setFromAxisAngle(axis,-Math.PI/2))
    }
    if(elapsed<.48){
-     // Lift before retracting the arm so the jar clears the bottles in front.
      const f=T.MathUtils.smoothstep(elapsed,.23,.48)
+     if(b.figurine)orientation.slerp(startRotation,1-f)
      target.lerp(start,1-f)
+     if(fromMantel){
+       // Draw the plinth straight out (+X) under the plaque before turning it.
+       target.x+=.24*T.MathUtils.smoothstep(elapsed,.04,.23)*(1-f)
+       target.z+=.038*T.MathUtils.smoothstep(elapsed,0,.09)*(1-f)
+       return
+     }
+     // Lift before retracting the arm so the jar clears the bottles in front.
      target.z+=Math.min(1,(1-f)*1.55)*T.MathUtils.smoothstep(elapsed,0,.12)*Math.min(.39,b.h+.16)
    }
  }
@@ -171,9 +181,12 @@ export function grip(walker,nearby,impact){
    const pose={point,rotation:new T.Quaternion().setFromAxisAngle(up,-walker.yaw),time:0}
    if(!available(b,pose,bodies))return false
    ray.direction.set(0,0,-1)
+   const [rx,ry]=b.footprint??[b.r,b.r]
    for(let i=0;i<8;i++){
      const a=i*Math.PI/4
-     ray.origin.copy(first.point).add(axis.set(Math.cos(a)*b.r*.91,Math.sin(a)*b.r*.91,.03))
+     axis.set(Math.cos(a)*rx*.91,Math.sin(a)*ry*.91,.03)
+     if(b.footprint)axis.applyQuaternion(pose.rotation)
+     ray.origin.copy(first.point).add(axis)
      if(!probe.faces.some(f=>ray.intersectTriangle(f.a,f.b,f.c,false,hit)&&Math.abs(hit.z-first.point.z)<.003))return false
    }
    placing=pose;inspecting=false

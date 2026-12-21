@@ -21,7 +21,8 @@ function avatar(g,x,y,r,img,name){
 function board(g,tops,live,images){
  g.fillStyle='#0c2022';g.fillRect(0,0,660,960)
  text(g,'Top de zaps',34,69,51)
- text(g,live?'●  EN LÍNEA':'●  SIN CONEXIÓN',626,61,20,live?mint:amber,'right')
+ const status=live===null?'CONECTANDO…':live?'EN LÍNEA':'SIN CONEXIÓN'
+ text(g,'●  '+status,626,61,20,live?mint:amber,'right')
  text(g,'POSTNET   /   ÚLTIMOS 30 DÍAS',37,111,21,mint)
  for(const [index,person] of contacts.entries()){
   const base=177+index*405,accent=index?mint:amber
@@ -89,7 +90,7 @@ export function postnet(scene,home,camera,invalidate,onPaid,onZap){
  tv.box([0,-.022,0],[.504,.006,.73],0x07090a,.003)
  tv.oval([.218,-.024,-.37],[.003,.002,.002],0x51e8ac,led)
  tv.build()
- let tops=[],online=false
+ let tops=[],online=null
  const images=contacts.map(person=>{
   const img=new Image()
   img.crossOrigin='anonymous';img.referrerPolicy='no-referrer'

@@ -1,0 +1,134 @@
+import * as T from 'three'
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
+import {basicShader,baseSkin,shirtShader} from './colors.js'
+import {baseCloth} from './basic-rig.js'
+import {bindCloth,breeze,clothShader,clothTexture,garment} from './cloth.js'
+import basicAsset from './basic.glb?url'
+
+// Only animate the preview while the user turns it or tests the fabric.
+export async function preview(stage,animal,signal,test) {
+  const {scene:model}=await new GLTFLoader().loadAsync(animal?.asset || basicAsset)
+  let mesh
+  model.traverse(o=>{if(o.isSkinnedMesh) mesh=o})
+  const map=mesh.material.map
+  mesh.material.dispose()
+  let renderer,observer,frame
+  const drape=clothTexture(),cloth=garment(!!animal)
+  function dispose() {
+    cancelAnimationFrame(frame)
+    drape.dispose()
+    observer?.disconnect()
+    mesh.skeleton.dispose()
+    mesh.geometry.dispose()
+    mesh.material.dispose()
+    map?.dispose()
+    map?.image?.close?.()
+    renderer?.dispose()
+    renderer?.forceContextLoss()
+  }
+  if (signal.aborted) return dispose()
+  signal.addEventListener('abort',dispose,{once:true})
+  bindCloth(mesh)
+  const shirt=new T.Vector4(0,0,0,0),outfit=new T.Color(),skinTone=new T.Color()
+  mesh.material=new T.ShaderMaterial({
+    vertexColors:true,side:T.DoubleSide,defines:animal?{USE_UV1:1}:{},
+    uniforms:{atlas:{value:map},shirt:{value:shirt},drape:{value:drape},outfit:{value:outfit},skinTone:{value:skinTone},
+      cloth:{value:new T.Color(baseCloth)},complexion:{value:new T.Color(baseSkin)}},
+    vertexShader:`
+      varying vec3 n,pigment;
+      varying vec2 st;
+      varying float fabric;
+      uniform vec3 outfit,skinTone;
+      ${clothShader}
+      ${animal?'':basicShader}
+      void main() {
+        st=uv;
+        vec3 p=position,direction=normal;
+        deformCloth(p,direction,0);
+        n=normalMatrix*direction;
+        ${animal?'fabric=uv1.x; pigment=color.rgb;':'fabric=0.; pigment=dress(color.rgb,uv,outfit,skinTone);'}
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
+      }`,
+    fragmentShader:`
+      varying vec3 n,pigment;
+      varying vec2 st;
+      varying float fabric;
+      uniform sampler2D atlas;
+      ${animal?shirtShader:''}
+      void main() {
+        vec3 v=normalize(n)*(gl_FrontFacing?1.:-1.);
+        vec3 base=pigment;
+        ${animal?'base*=dress(texture2D(atlas,st).rgb,fabric);':''}
+        gl_FragColor=vec4(base*(.78+.27*v.y+.24*v.z-.10*v.x),1.);
+        #include <colorspace_fragment>
+      }`
+  })
+  renderer=new T.WebGLRenderer({alpha:true,antialias:true})
+  const canvas=renderer.domElement
+  canvas.setAttribute('aria-label','Vista previa de tu avatar. Arrastrá o usá las flechas para girar.')
+  canvas.tabIndex=0
+  stage.replaceChildren(canvas)
+  const scene=new T.Scene()
+  scene.add(model)
+  model.rotation.y=-.26
+  const camera=new T.OrthographicCamera(-1,1,1,-1,.01,20)
+  camera.position.set(0,1.22,5)
+  camera.lookAt(0,1.22,0)
+  function draw(){renderer.render(scene,camera)}
+  let gust=-Infinity,until=0
+  function tick(ms) {
+    const age=(ms-gust)*.001
+    if (cloth.update(ms*.001,null,-model.rotation.y,0,breeze(age))) {
+      cloth.write(drape)
+      drape.needsUpdate=true
+      draw()
+    }
+    frame=ms<until || cloth.moving ? requestAnimationFrame(tick) : 0
+  }
+  function run(duration) {
+    until=Math.max(until,performance.now()+duration)
+    if (!frame) frame=requestAnimationFrame(tick)
+  }
+  test.disabled=false
+  test.addEventListener('click',()=>{gust=performance.now();run(1500)},{signal})
+  function resize() {
+    const w=stage.clientWidth,h=stage.clientHeight
+    if (!w || !h) return
+    const r=Math.max(.65,.5*h/w)
+    camera.top=r
+    camera.bottom=-r
+    camera.right=r*w/h
+    camera.left=-camera.right
+    camera.updateProjectionMatrix()
+    renderer.setPixelRatio(Math.min(2,devicePixelRatio))
+    renderer.setSize(w,h,false)
+    draw()
+  }
+  observer=new ResizeObserver(resize)
+  observer.observe(stage)
+  resize()
+  let last
+  canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);last=e.clientX;run(300)}
+  canvas.onpointermove=e=>{
+    if (!canvas.hasPointerCapture(e.pointerId)) return
+    model.rotation.y+=(e.clientX-last)*.016
+    last=e.clientX
+    run(450)
+    draw()
+  }
+  canvas.onkeydown=e=>{
+    if (e.key==='ArrowLeft'||e.key==='ArrowRight') {
+      e.preventDefault()
+      if (!frame) cloth.update(performance.now()*.001,null,-model.rotation.y)
+      model.rotation.y+=e.key==='ArrowLeft'?-.3:.3
+      run(450)
+      draw()
+    }
+  }
+  return (cloth,skin)=>{
+    outfit.set(cloth || baseCloth)
+    skinTone.set(skin || baseSkin)
+    shirt.set(outfit.r,outfit.g,outfit.b,cloth?1:0)
+    draw()
+  }
+}

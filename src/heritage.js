@@ -147,7 +147,7 @@ function fireplace(scene,home,kit,art){
  const origin=[.853,5.628,4.432]
  const f=fixture(scene,home,'Hogar tallado',origin,pi/2,2,[1.04,.87,.68],[.66,.44,.32])
  const {box,add,rod,oval,tube,lathe,build}=f
- mantel(f,art)
+ mantel(f,art,scene,home,origin)
  candles(scene,home,art,origin)
  const stone=0xe0c9a4
  for(const z of [-.266,-.095])box([0,-.018,z],[1.307,.036,.017],stone,.005)

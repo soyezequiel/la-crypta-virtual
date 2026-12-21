@@ -2,8 +2,10 @@ import {SimplePool} from 'nostr-tools/pool'
 import {generateSecretKey,getPublicKey,finalizeEvent,getEventHash} from 'nostr-tools/pure'
 import {npubEncode} from 'nostr-tools/nip19'
 import {decode,pages,kind,topic,template} from './wall-event'
+import {localRelays} from './local-relays.js'
 export {npubEncode}
-const relays=['wss://nos.lol','wss://relay.primal.net']
+// The local game allows public relay connections only for zap receipts.
+const relays=import.meta.env.MODE==='multiplayer-local'?localRelays():['wss://nos.lol','wss://relay.primal.net']
 const pool=new SimplePool({enableReconnect:true,maxWaitForConnection:6000})
 const tunnel=location.hostname.endsWith('.trycloudflare.com')
 const discovery=!tunnel&&!/^(localhost|127\.0\.0\.1|192\.168\.|10\.|172\.(1[6-9]|2[0-9]|3[01])\.)/.test(location.hostname)?null:fetch('./wall/info',{cache:'no-store',signal:AbortSignal.timeout(30000)})

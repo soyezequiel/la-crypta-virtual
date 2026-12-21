@@ -1,0 +1,181 @@
+import * as T from 'three'
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
+import {clone} from 'three/addons/utils/SkeletonUtils.js'
+import {basicRig,baseCloth} from './basic-rig.js'
+import {baseSkin,basicShader} from './colors.js'
+import {bindCloth,clothShader,clothTexture,garment} from './cloth.js'
+import asset from './basic.glb?url'
+
+const capacity=32
+const upright=new T.Matrix4().makeRotationFromEuler(new T.Euler(Math.PI/2,0,Math.PI,'ZXY'))
+
+// Each instance uses one row of the texture. The GLB has identity bind matrices,
+// two weights per vertex and UV masks for clothing and skin respectively.
+function material(poses,drape) {
+  return new T.ShaderMaterial({
+    vertexColors:true,side:T.DoubleSide,
+    uniforms:{poses:{value:poses},drape:{value:drape},cloth:{value:new T.Color(baseCloth)},complexion:{value:new T.Color(baseSkin)}},
+    vertexShader:`
+      uniform highp sampler2D poses;
+      ${basicShader}
+      ${clothShader}
+      attribute vec3 skinTone;
+      attribute vec4 skinIndex,skinWeight;
+      varying vec3 n,tint;
+      mat4 bone(float index) {
+        ivec2 p=ivec2(int(index)*4,gl_InstanceID);
+        return mat4(texelFetch(poses,p,0),texelFetch(poses,p+ivec2(1,0),0),
+          texelFetch(poses,p+ivec2(2,0),0),texelFetch(poses,p+ivec2(3,0),0));
+      }
+      void main() {
+        mat4 skin=bone(skinIndex.x)*skinWeight.x;
+        if (skinWeight.y>0.) skin+=bone(skinIndex.y)*skinWeight.y;
+        mat4 m=instanceMatrix*skin;
+        vec3 p=position,direction=normal;
+        deformCloth(p,direction,gl_InstanceID);
+        n=normalMatrix*mat3(m)*direction;
+        tint=dress(color.rgb,uv,instanceColor,skinTone);
+        gl_Position=projectionMatrix*modelViewMatrix*m*vec4(p,1.);
+      }`,
+    fragmentShader:`
+      varying vec3 n,tint;
+      layout(location=1) out vec4 properties;
+      void main() {
+        vec3 v=normalize(n)*(gl_FrontFacing?1.:-1.);
+        gl_FragColor=vec4(tint*(.58+.26*v.y+.20*v.z),1.);
+        properties=vec4(v,.86);
+      }`
+  })
+}
+
+function instance(template) {
+  const model=clone(template)
+  const skeleton=model.getObjectByName('Visitante').skeleton
+  return {model,skeleton,animate:basicRig(model,Math.random()*Math.PI*2),last:-Infinity,stopAt:0,open:0}
+}
+
+function pose(rig,root,distance,walking,down,yaw,now,game,audio) {
+  const {camera,state}=game
+  const near=distance<8 && state.active
+  if (walking || down) rig.stopAt=now+450
+  const idle=rig.near===near && now>=rig.stopAt
+  if (idle && now-rig.last<(near?32:95)) return false
+  const voice=state.active && distance<18 && audio && (audio.gain?.gain.value??1)>0 ? audio.level?.() || 0 : 0
+  if (idle && !near && !voice && !rig.open) return false
+  let x=0,y=0
+  if (near && !down && game.localPlayer) y=-game.walker.pitch
+  else if (near && !down) {
+    const dx=camera.position.x-root.position.x,dy=camera.position.y-root.position.y
+    const angle=yaw-Math.atan2(dx,dy)
+    const diff=Math.atan2(Math.sin(angle),Math.cos(angle))
+    if (Math.abs(diff)<.82) {
+      const interest=Math.min(1,(8-distance)/3,(.82-Math.abs(diff))*4)
+      x=diff*interest
+      y=Math.atan2(root.position.z+1.48-camera.position.z,Math.hypot(dx,dy))*interest
+    }
+  }
+  if (near) rig.cloth ??= garment()
+  else if (rig.near) rig.cloth.reset()
+  rig.near=near
+  rig.last=now
+  rig.open=rig.animate(now*.001,{walking,down,voice,x,y,near,motion:rig.cloth?.motion})>.001
+  if (near) rig.cloth.update(now*.001,root.position,yaw,down)
+  rig.model.updateMatrixWorld(true)
+  rig.skeleton.update()
+  return true
+}
+
+export function basicBatch(game,name='Visitantes') {
+  const {camera,scene}=game
+  const frustum=new T.Frustum(),matrix=new T.Matrix4(),bounds=new T.Sphere(new T.Vector3(),1.12)
+  let template,mesh,poses,drape,skinTones,loading=false,closed=false,previous=0
+  async function load() {
+    loading=true
+    try {
+      const gltf=await new GLTFLoader().loadAsync(asset)
+      const source=gltf.scene.getObjectByName('Visitante')
+      source.material.dispose()
+      if (closed) {
+        source.geometry.dispose()
+        source.skeleton.dispose()
+        return
+      }
+      template=gltf.scene
+      const width=source.skeleton.bones.length*4
+      poses=new T.DataTexture(new Float32Array(width*capacity*4),width,capacity,T.RGBAFormat,T.FloatType)
+      bindCloth(source)
+      drape=clothTexture(capacity)
+      mesh=new T.InstancedMesh(source.geometry,material(poses,drape),capacity)
+      skinTones=new T.InstancedBufferAttribute(new Float32Array(capacity*3),3).setUsage(T.DynamicDrawUsage)
+      mesh.geometry.setAttribute('skinTone',skinTones)
+      mesh.name=name
+      mesh.count=0
+      mesh.setColorAt(0,new T.Color())
+      mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
+      mesh.instanceColor.setUsage(T.DynamicDrawUsage)
+      mesh.frustumCulled=false
+      scene.add(mesh)
+      game.viewer.resetView()
+      game.wake()
+    } catch(error) {
+      console.warn('No se pudo cargar el visitante. Se conserva el modelo simple.',error)
+    }
+  }
+  return {
+    delay:0,
+    ready(){
+      if (!loading) load()
+      return !!mesh
+    },
+    start(){
+      this.delay=0
+      if (!mesh) return
+      previous=mesh.count
+      mesh.count=0
+      frustum.setFromProjectionMatrix(matrix.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))
+    },
+    add(avatar,distance,walking,down,yaw,now,audio){
+      const {root,color}=avatar
+      if (!root.visible || distance>32 || mesh.count>=capacity) return false
+      root.updateMatrix()
+      matrix.multiplyMatrices(root.matrix,upright)
+      bounds.center.set(0,.89,0).applyMatrix4(matrix)
+      if (!frustum.intersectsSphere(bounds) && !game.viewer.mirrors?.intersects(bounds)) return false
+      const rig=avatar.basic ??= instance(template)
+      const changed=pose(rig,root,distance,walking,down,yaw,now,game,audio)
+      if (rig.near) this.delay=34
+      else if (rig.open || (game.state.active && distance<18 && audio?.level)) this.delay ||= 100
+      const index=mesh.count++
+      if (rig.near) rig.cloth.write(drape,index)
+      else {
+        const size=drape.image.data.length/capacity
+        drape.image.data.fill(128,index*size,(index+1)*size)
+      }
+      const bones=rig.skeleton.boneMatrices
+      poses.image.data.set(bones,index*bones.length)
+      mesh.setMatrixAt(index,matrix)
+      mesh.setColorAt(index,color)
+      avatar.skin.toArray(skinTones.array,index*3)
+      return changed
+    },
+    finish(){
+      if (!mesh) return false
+      if (mesh.count) {
+        drape.needsUpdate=poses.needsUpdate=true
+        skinTones.needsUpdate=mesh.instanceMatrix.needsUpdate=mesh.instanceColor.needsUpdate=true
+      }
+      return mesh.count!==previous
+    },
+    dispose(){
+      closed=true
+      if (!mesh) return
+      mesh.removeFromParent()
+      mesh.geometry.dispose()
+      mesh.material.dispose()
+      mesh.dispose()
+      poses.dispose()
+      drape.dispose()
+      template.getObjectByName('Visitante').skeleton.dispose()
+    }
+  }
+}

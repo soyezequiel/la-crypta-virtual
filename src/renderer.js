@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {occlusion,fixtureRuns} from './visibility'
+import {createMirrors} from './mirrors'
 import {initialQuality,profiles} from './quality'
 import meteor from './meteor.glsl?raw'
 import finish from './finish.glsl?raw'
@@ -26,6 +27,7 @@ export function optics(renderer,scene,camera,{clusters,walls,sun,sky,night,setTe
  const props=[...bottles,...chairs]
  let quality=initialQuality(),profile=profiles[quality]
  const prime=depthPanels(scene,camera,walls)
+ const mirrors=createMirrors(scene,camera,doors,night)
  const visibility=occlusion(walls),fixed=[]
  function addStatic(m,bounds=new T.Box3().setFromObject(m)){
    fixed.push({m,bounds,lo:bounds.min.toArray(),hi:bounds.max.toArray(),ranges:fixtureRuns(m)})
@@ -272,6 +274,7 @@ export function optics(renderer,scene,camera,{clusters,walls,sun,sky,night,setTe
        c.occlusionRevision=-1
      }
    }
+   if(!frame && mirrors.active)mirrors.render(renderer,quality,clusters,fixed)
    for(const {m,lo,hi,center,bounds,doorBox} of clusters){
      m.visible=!m.userData.stored&&!(inside && ((z<2.82&&lo[2]>6.12)||(z>6.35&&hi[2]<3.06))) &&
        center.distanceToSquared(camera.position)<(inside?38:68)**2 &&
@@ -332,7 +335,7 @@ export function optics(renderer,scene,camera,{clusters,walls,sun,sky,night,setTe
    renderer.setRenderTarget(null)
    prepareScene(renderer,scene,camera)
  }
- return {render,u,refreshShadows,resetView,addStatic,prepare,
+ return {render,u,mirrors,refreshShadows,resetView,addStatic,prepare,
    inView:bounds=>frustum.intersectsBox(bounds),
    setQuality,get quality(){return quality},get settled(){return frame>=profile.frames}}
 }

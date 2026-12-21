@@ -2,6 +2,7 @@ import * as T from 'three'
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
 import {fixture,steel,walnut,fabric,alloy} from './pieces'
 import {maps,panel,uvMap} from './prints'
+import {loadFigurines} from './mantel'
 import ledge from './surfaces/repisa.webp'
 import sheets from './surfaces/afiches.webp'
 import study from './surfaces/estudio.webp'
@@ -15,7 +16,13 @@ import floron from './surfaces/floron.webp'
 import calcos from './surfaces/calcos.webp'
 
 const pi=Math.PI,cream=0xefe6ce,wal=0x402b22
-export const decorationMaps=()=>maps({ledge,sheets,study,adorno,threshold,halloween,ektar,fiat,velas,floron,calcos})
+export async function decorationMaps(){
+ const [art,figurines]=await Promise.all([
+   maps({ledge,sheets,study,adorno,threshold,halloween,ektar,fiat,velas,floron,calcos}),
+   loadFigurines().catch(error=>{console.warn(error);return null})
+ ])
+ return {...art,figurines}
+}
 
 function entry(scene,home,art){
  const f=fixture(scene,home,'Zaguán · seis cuadros y monograma',[9.919,2.085,4.601],-pi/2,1,

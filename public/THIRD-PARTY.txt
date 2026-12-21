@@ -73,3 +73,8 @@ toyota_corolla_2014
 volvo_v60_polestar_2013
 (c) 2025 Dogan Ulus <dogan.ulus@bogazici.edu.tr>
 (c) 2023 myedsu <https://sketchfab.com/myedsu>, licensed under CC-BY-4.0
+
+Mantel figurines adapted from Negr087/tamagostrich
+https://github.com/Negr087/tamagostrich/tree/33c236d6198e95fb695a2b1c9437a08bfe2106a1/public
+llama.glb, gorila.glb, mascota.glb, gato.glb, ardilla.glb, buho.glb, toro.glb, tigre.glb, ostrich.glb
+Simplified geometry, vertex colors and remodeled eyes for Nori.

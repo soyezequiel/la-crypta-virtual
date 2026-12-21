@@ -1,0 +1,134 @@
+import * as T from 'three'
+
+// The front faces of the bevelled mirrors are parallel to the YZ plane.
+// The two upstairs panes are part of the packed house mesh (material 41).
+const panes=[
+  ['Cortesía',9.9635,7.35,4.832,.686,.398,3.4],
+  ['Frente',6.2365,1.42,7.662,.756,.874,6.08],
+  ['Fondo',6.2364,10.903,7.662,.756,.874,6.08],
+  ['Servicio',9.9835,16.374,1.452,.724,.747,0]
+]
+const limits={performance:384,balanced:576,high:896}
+
+export function createMirrors(scene,camera,doors,night) {
+  // Layer 3 is visible only to the main camera, never to a reflection or shadow.
+  camera.layers.enable(3)
+  const view=new T.PerspectiveCamera()
+  view.layers.enable(1)
+  view.up.set(0,0,1)
+  view.lookAt(-1,0,0)
+  const matrix=new T.Matrix4(),main=new T.Frustum(),reflected=new T.Frustum()
+  const target=new T.WebGLRenderTarget(1,1,{count:2,type:T.HalfFloatType})
+  const glass=new T.ShaderMaterial({
+    side:T.BackSide,
+    uniforms:{image:{value:target.texture},night},
+    vertexShader:`
+      varying vec2 st;
+      void main(){
+        st=uv;
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+      }`,
+    fragmentShader:`
+      uniform sampler2D image;
+      uniform float night;
+      varying vec2 st;
+      layout(location=1) out vec4 properties;
+      void main(){
+        vec2 border=min(st,1.-st);
+        float rim=smoothstep(0.,.009,min(border.x,border.y));
+        vec3 light=texture2D(image,st).rgb;
+        vec3 color=light*vec3(.88,.936,.92)+vec3(.006,.008,.009)*(1.-.75*night);
+        gl_FragColor=vec4(color*mix(.68,1.,rim),1.);
+        properties=vec4(mat3(viewMatrix)*vec3(-1.,0.,0.),.65);
+      }`
+  })
+  const panels=panes.map(([name,x,y,z,w,h,floor])=>{
+    const geometry=new T.PlaneGeometry(w,h)
+    geometry.rotateY(Math.PI/2)
+    geometry.rotateX(Math.PI/2)
+    const mesh=new T.Mesh(geometry,glass)
+    mesh.position.set(x,y,z)
+    mesh.name='Espejo · '+name
+    mesh.layers.set(3)
+    mesh.visible=false
+    scene.add(mesh)
+    const bounds=new T.Box3().setFromObject(mesh)
+    return {mesh,bounds,x,y,z,w,h,floor}
+  })
+  let active,player,loading=false
+  function visible(panel) {
+    const {x,y,z,w,bounds}=panel,eye=camera.position
+    const distance=x-eye.x
+    if (distance<.035 || distance>6 || Math.abs(z-eye.z)>1.48 ||
+        Math.abs(y-eye.y)>4.5 || !main.intersectsBox(bounds)) return false
+    // Stop short of the backing wall. Check both edges through open doorways.
+    const dx=Math.max(0,distance-.16)
+    for (const f of [0,-.45,.45])
+      if (doors.visible(panel,eye.x,eye.y,dx,(y+f*w-eye.y)*dx/distance)) return true
+    return false
+  }
+  function update(game,lab,now) {
+    camera.updateMatrixWorld()
+    main.setFromProjectionMatrix(matrix.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))
+    const next=panels.find(visible)
+    const changed=next!==active
+    if (changed) {
+      if (active) active.mesh.visible=false
+      active=next
+      if (active) active.mesh.visible=true
+    }
+    if (!active) {
+      player?.hide()
+      return changed
+    }
+    const {x,y,z,w,h}=active,eye=camera.position
+    const d=x-eye.x,dy=y-eye.y,dz=z-eye.z
+    view.position.set(x+d,eye.y,eye.z)
+    // Off-axis frustum through the actual glass edges. Its near plane clips
+    // the wall behind the silvering, even when looking sideways at the pane.
+    view.near=d+.002
+    view.far=d+32
+    const k=view.near/d
+    view.projectionMatrix.makePerspective((dy-w/2)*k,(dy+w/2)*k,(dz+h/2)*k,(dz-h/2)*k,view.near,view.far)
+    view.projectionMatrixInverse.copy(view.projectionMatrix).invert()
+    view.updateMatrixWorld()
+    reflected.setFromProjectionMatrix(matrix.multiplyMatrices(view.projectionMatrix,view.matrixWorldInverse))
+    if (!game.state.active) return player?.hide() || changed
+    if (!loading) {
+      const request=loading=import('./multiplayer/mirror-player.js')
+      request.then(({mirrorPlayer})=>{
+        if (request!==loading) return
+        player=mirrorPlayer(game,view,scene)
+        game.viewer.resetView()
+        game.wake()
+      }).catch(error=>console.warn('No se pudo cargar el avatar del espejo.',error))
+    }
+    return player?.update(lab,now,reflected) || changed
+  }
+  function render(renderer,quality,clusters,fixed) {
+    if (!active) return
+    const {w,h}=active
+    const scale=limits[quality]/Math.max(w,h)
+    target.setSize(Math.round(w*scale),Math.round(h*scale))
+    // Re-evaluate visibility from the virtual eye. The primary camera will
+    // calculate its own draw ranges after this pass.
+    for (const {m,bounds,doorBox} of clusters)
+      m.visible=!m.userData.stored && reflected.intersectsBox(doorBox||bounds)
+    for (const {m,bounds} of fixed)
+      m.visible=!m.userData.stored && reflected.intersectsBox(bounds)
+    if (player) player.group.visible=player.visible
+    try {
+      renderer.setRenderTarget(target)
+      renderer.render(scene,view)
+    } finally {
+      if (player) player.group.visible=false
+    }
+  }
+  return {update,render,intersects:sphere=>!!active && reflected.intersectsSphere(sphere),
+    releasePlayer(){
+      player?.dispose()
+      player=null
+      loading=false
+    },
+    get active(){return active?.mesh.name}}
+}

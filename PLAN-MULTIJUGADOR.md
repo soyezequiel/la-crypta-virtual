@@ -19,7 +19,7 @@ En `CryptaWeb`, ejecutar `npm run lab`. Abrir `http://127.0.0.1:5211/?multijugad
 
 ### Pruebas de suspensión y recuperación
 
-Volver a compilar con `npm run build:multiplayer` antes de los ensayos de navegador. Para probar esta versión, recargar todos los participantes del laboratorio.
+Volver a compilar con `npm run build:multiplayer` antes de los ensayos de navegador. Para actualizar la partida local, reiniciar el lanzador y recargar las pestañas de los participantes.
 
 | Prueba | Qué verifica |
 | --- | --- |
@@ -34,7 +34,8 @@ La simulación de vuelos usa la geometría disponible en cada navegador. Una pue
 ### Separación entre compilaciones
 
 - `npm run build` genera el sitio individual en `dist`. No incluye el acceso multijugador.
-- `npm run build:multiplayer` genera el laboratorio en `work/multiplayer/site`. Las cuentas de ensayo y los relés locales usan un identificador de mundo separado. La política de red bloquea las imágenes de perfil externas.
+- `npm run lab` y **Abrir La Crypta.cmd** usan `work/multiplayer/local`. El postnet puede consultar los proveedores Lightning y los dos relés públicos de zaps. La partida y el muro usan los relés locales.
+- `npm run build:multiplayer` genera las pruebas sin acceso a Internet en `work/multiplayer/site`. Las cuentas de ensayo y los relés locales usan un identificador de mundo separado. La política de red bloquea las imágenes de perfil externas.
 - `npm run build:candidate` genera archivos estáticos para pruebas privadas en `work/multiplayer/candidate`. Lee `VITE_CRYPTA_RELAYS` con las direcciones WSS separadas por comas y, opcionalmente, `VITE_CRYPTA_STUN` con direcciones STUN. Con menos de dos relés queda disponible solo la exploración individual. Las direcciones se incorporan al cliente. Nunca incluir secretos. El modo privado prescinde de las cuentas simuladas y de un servidor de juego. No se seleccionaron relés públicos ni se publicó el sitio.
 
 ### Pruebas reproducibles
@@ -153,12 +154,12 @@ La primera ruta de ensayo chocó con un obstáculo al cruzar el jardín. El reco
 | Inventario inicial | Teclado y mouse | Pantalla táctil |
 | --- | --- | --- |
 | 29 grupos de puertas | Apuntar y pulsar E o clic | Aviso de acción o toque en la hoja |
-| 40 sillas, 27 recipientes y objetos frágiles | E para tomar o apoyar, F o clic sostenido para lanzar, clic derecho y rueda para orientar y acercar, R para devolver o reponer | Agarrar, apoyar o soltar, tirar, girar, deslizador de distancia, devolver o reponer |
+| 40 sillas, 27 recipientes y objetos frágiles, 9 figuras de animales | E para tomar o apoyar, F o clic sostenido para lanzar, clic derecho y rueda para orientar y acercar, R para devolver o reponer | Agarrar, apoyar o soltar, tirar, girar, deslizador de distancia, devolver o reponer |
 | 2 dispensadores, taza y cafetera | E para interactuar, F para beber, G para dejar, R para devolver la taza | Acciones contextuales de la taza y el dispensador |
 | Billar, laptop, Obelisco, neón, brasero y escenario | E o clic al apuntar | Aviso contextual o toque sobre el objeto |
 | Montaje y cielo | Ajustes y tecla N para cambiar la hora | Ajustes |
 
-Los 108 identificadores se generan al cargar el mapa. Las puertas usan los nombres de las hojas y los objetos móviles usan su posición de origen en milímetros. El billar se trata como una unidad. El muro, el postnet y las preferencias personales tienen circuitos propios. Las reglas de reposición y el selector del patio corresponden a las etapas 4 y 7.
+Los 117 identificadores se generan al cargar el mapa. Las puertas usan los nombres de las hojas y los objetos móviles usan su posición de origen en milímetros. El billar se trata como una unidad. El muro, el postnet y las preferencias personales tienen circuitos propios. Las reglas de reposición y el selector del patio corresponden a las etapas 4 y 7.
 
 **Repetición local.** Desde `CryptaWeb`, ejecutar `npm run build:multiplayer` y luego `npm run test:multiplayer`. El ensayo abre dos contextos aislados con `?multijugador=prueba`, claves temporales y dos relés simulados. La compilación de ensayo queda en `work/multiplayer/site`. La compilación habitual excluye el módulo de pruebas. El archivo principal de la compilación individual coincidió byte por byte con el de referencia.
 
@@ -252,7 +253,7 @@ Desde `CryptaWeb`, preparar la compilación con `npm run build`. Ejecutar las su
 | Cobertura | Pruebas del repositorio |
 | --- | --- |
 | Recorrido, física y controles | `npm test`, `test:visit`, `test:browser`, `test:controls` |
-| Objetos y líquidos | `test:chairs`, `test:bottles`, `test:candles`, `test:cup` |
+| Objetos y líquidos | `test:chairs`, `test:bottles`, `test:candles`, `test:figurines`, `test:cup` |
 | Audio, música y video | `test:audio`, `test:music`, `test:video` |
 | Identidad, firmas y pagos simulados | `test:wall`, `test:postnet` |
 | Calidad, visibilidad y rendimiento | `test:quality`, `test:visibility`, `test:mobile`, `test:mobile-motion`, `test:benchmark`, `test:stutter`, `test:interaction-bench` |

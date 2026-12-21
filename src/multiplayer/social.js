@@ -1,4 +1,5 @@
 import {roomAt,portals} from '../acoustics.js'
+import {voiceMeter} from './tiger-rig.js'
 
 export function social(lab) {
   const {game,mesh}=lab
@@ -58,6 +59,13 @@ export function social(lab) {
       sources.set(p.id,{el,source,pan,gain})
     }
     const nodes=sources.get(p.id)
+    const avatar=lab.avatars.get(p.id)
+    if (avatar?.character || avatar?.basic) {
+      nodes.level ??= voiceMeter(nodes.source)
+    } else if (nodes.level) {
+      nodes.level.dispose()
+      nodes.level=null
+    }
     const r=room(p.pose)
     if (nodes.room!==r) {
       nodes.room=r
@@ -69,7 +77,7 @@ export function social(lab) {
       nodes.pan['position'+axis].setTargetAtTime(p.pose[axis.toLowerCase()],ctx.currentTime,.035)
     }
   }
-  let track,pressed=false,request=0
+  let track,localMeter,pressed=false,request=0
   function update() {
     const live=!!track && !document.hidden && state.active && (mode.value==='open'||pressed)
     if (track) track.enabled=live
@@ -88,6 +96,8 @@ export function social(lab) {
   }
   function off() {
     request++
+    localMeter?.dispose()
+    localMeter=null
     pressed=false
     track?.stop()
     track=null
@@ -190,7 +200,13 @@ export function social(lab) {
   }
   lab.track=detach
   lab.peerLeft=detach
-  lab.voice={sources,get track(){return track}}
+  lab.voice={sources,get track(){return track},local:{
+    level(){
+      if (!track?.enabled || !sound.audio) return 0
+      localMeter ??= voiceMeter(sound.audio.ctx.createMediaStreamSource(new MediaStream([track])))
+      return localMeter()
+    }
+  }}
   const timer=setInterval(update,100)
   const disconnect=lab.disconnect
   lab.disconnect=()=>{

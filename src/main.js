@@ -252,6 +252,7 @@ async function start(){
   const mural=wall(ink,walker,sound,()=>surfaceChanged(wallBounds,ink),pay,()=>state.wallView())
   const play=playthings(camera,table,smoke,home,layout,sound,viewer,wake,cafe)
   const state=controls(walker,viewer,go,views,pc,sound,monument,pay,cafe,mural,bottles,play)
+  const observer={camera,viewer,walker,state,wake}
   skyShow.alert.onclick=()=>state.skyView()
   for(const type of ['resize','keydown','keyup','pointerdown','pointerup','pointercancel','click'])
     window.addEventListener(type,wake)
@@ -260,7 +261,8 @@ async function start(){
   document.addEventListener('visibilitychange',()=>{if(!document.hidden){viewer.resetView();wake()}})
   for(const type of ['play','playing','pause','ended','seeked','error'])pc.video.addEventListener(type,wake)
   window.crypta={table,play,bottles,mural,skyShow,cafe,pay,monument,doors,walker,go,views,viewer,camera,renderer,state,pc,layout,frames:0}
-  if ((import.meta.env.MODE === 'multiplayer-test' && new URLSearchParams(location.search).has('multijugador')) ||
+  if (((import.meta.env.MODE === 'multiplayer-test' || import.meta.env.MODE === 'multiplayer-local') &&
+       new URLSearchParams(location.search).has('multijugador')) ||
       import.meta.env.MODE === 'multiplayer-private') {
     const {createWorld} = await import('./multiplayer/session.js')
     const world = createWorld({...window.crypta, home, smoke, sound, scene, wake})
@@ -300,8 +302,9 @@ async function start(){
     if(state.active)state.prompt()
     const writing=mural.update(now,state.wallVisible())
     const streak=skyShow.update(now)
+    const reflectionChanged=viewer.mirrors.update(observer,window.crypta.multiplayer,now)
     const visitors = window.crypta.multiplayer?.frame?.(delta)
-    const dynamic=pc.update(delta)||rolling||brewing||bottlesMoving||writing||streak||visitors
+    const dynamic=pc.update(delta)||rolling||brewing||bottlesMoving||writing||streak||visitors||reflectionChanged
     const before=renderer.info.render.frame
     window.crypta.tris=viewer.render(delta,cut,dynamic||trafficChanged,smoke.update(now,layout.active),pc.visible||cafe.steaming)
     trafficChanged=false

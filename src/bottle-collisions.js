@@ -195,7 +195,8 @@ export function advance(b,dt,nearby,items,impact,drive,onContact){
    }
    for(const other of items){
      if(other===b||other.mode==='held'||other.mode==='remote'||other.mode==='broken'||other.mode==='stored'||b.fragment&&other.fragment)continue
-     const reach=b.chair||other.chair?radius+(other.contactRadius??other.h*.5+other.r):(b.h+other.h)*.58
+     const reach=b.chair||other.chair||b.figurine||other.figurine?
+       radius+(other.contactRadius??other.h*.5+other.r):(b.h+other.h)*.58
      if(p.distanceToSquared(other.group.position)>reach*reach)continue
      if(b.unstacking&&other.stack===b.stack&&other.mode==='home')continue
      collision:for(const [z,r,y=0,x=0] of shape){

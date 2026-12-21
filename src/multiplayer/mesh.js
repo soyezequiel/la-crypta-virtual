@@ -59,7 +59,7 @@ export function mesh(lab, handlers) {
       if (channel.bufferedAmount < (fast?32768:524288)) channel.send(JSON.stringify(message))
     } else if (message.type === 'pose' && Date.now()-peer.fallback > 3000 && peer.limited) {
       peer.fallback = Date.now()
-      direct(peer.id,{fallback:message})
+      direct(peer.id,{fallback:message,colors:lab.appearance?.packet})
     }
   }
   function broadcast(message,fast=false) {
@@ -174,9 +174,12 @@ export function mesh(lab, handlers) {
     if (seen.size > 1024) seen.delete(seen.values().next().value)
     const peer = discover(event,data)
     if (!peer || event.kind !== kinds.direct) return
-    const {description,round,fallback,hello} = identity.open(peer.id,data.body)
+    const {description,round,fallback,hello,colors} = identity.open(peer.id,data.body)
     if (typeof hello === 'string' && !peer.profileAt) peer.name = hello.slice(0,32)
-    if (fallback?.type === 'pose') return deliver(peer,fallback)
+    if (fallback?.type === 'pose') {
+      if (peer.channel?.readyState!=='open' && colors?.type==='colors') deliver(peer,colors)
+      return deliver(peer,fallback)
+    }
     if (description?.type === 'offer' && peer.id < self && round !== peer.round) {
       const pc = dial(peer,round)
       await pc.setRemoteDescription(description)

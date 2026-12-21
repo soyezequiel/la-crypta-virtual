@@ -103,9 +103,9 @@ try {
   assert.equal(relays.get('second').size,2)
   assert.equal(a.chairs,40)
   assert.equal(a.doors,29)
-  assert.equal(a.vessels,27)
+  assert.equal(a.vessels,36)
   assert.equal(a.entries.filter(id => id.startsWith('tap/')).length,2)
-  assert.equal(a.entries.length,108)
+  assert.equal(a.entries.length,117)
   for (const {trace} of [a,b]) {
     assert(trace.applied <= trace.sent && trace.sent <= trace.saved)
     assert(relays.get('first').has(trace.id))

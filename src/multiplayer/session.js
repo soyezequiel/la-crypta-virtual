@@ -1,7 +1,8 @@
 import {indexWorld, mapVersion, protocolVersion} from './world.js'
 import {poseOf} from './shared.js'
+import {localRelays} from '../local-relays.js'
 
-const test=import.meta.env.MODE==='multiplayer-test'
+const test=import.meta.env.MODE==='multiplayer-test'||import.meta.env.MODE==='multiplayer-local'
 export function createWorld(scene) {
   const world = test ? new URLSearchParams(location.search).get('multijugador') || 'local' : 'casa'
   if (!/^[a-z0-9-]{1,48}$/.test(world)) return
@@ -9,7 +10,7 @@ export function createWorld(scene) {
   const prefix = ['crypta', test?'test':'private', world, protocolVersion, mapVersion].join(':')
   const generation = 'initial'
   const storageKey = prefix + ':' + generation
-  const relays = test ? ['first','second'].map(name => new URL('/relay/'+name,location.origin.replace(/^http/,'ws')).href)
+  const relays = test ? localRelays()
     : [...new Set((import.meta.env.VITE_CRYPTA_RELAYS||'').split(',').map(s=>s.trim()).filter(s=>{
       try {return new URL(s).protocol==='wss:'} catch {return false}
     }))]

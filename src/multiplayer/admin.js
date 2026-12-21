@@ -1,15 +1,22 @@
 import {verifyEvent} from 'nostr-tools/pure'
 import {kinds,template,signAsAccount,now,isKey} from './identity.js'
+import {characters} from './characters.js'
+import {modelPanel} from './model-panel.js'
 
 const durations=[900,3600,86400,-1]
 export function authority(lab) {
   const records=new Map()
+  const assignments=new Map()
+  const modelFor=key=>assignments.get(key) ?? (key===lab.owner?'tigre':'')
+  const validModel=(key,target,value)=>key===lab.owner && isKey(target) &&
+    (value==='' || characters.has(value))
   const roles=new Map(), bans=[], repairs=new Map(), accepted=new Set()
   const animal=key=>key===lab.owner?'Tigre':roles.get(key)?.name
   const blocked=(key,at=now())=>bans.some(b=>b.target===key && at>=b.start && at<b.end)
   let clock=0
   function rebuild() {
     roles.clear()
+    assignments.clear()
     bans.length=0
     accepted.clear()
     repairs.clear()
@@ -20,7 +27,10 @@ export function authority(lab) {
       const {op,target,value,role}=data
       if (!animal(key) || blocked(key,time)) continue
       if (key!==lab.owner && role!==roles.get(key)?.id) continue
-      if (op==='role' && key===lab.owner && isKey(target) && target!==key &&
+      if (op==='avatar' && validModel(key,target,value)) {
+        // Cosmetic assignments survive house resets and never grant a role.
+        assignments.set(target,value)
+      } else if (op==='role' && key===lab.owner && isKey(target) && target!==key &&
           typeof value==='string' && value.length<=32) {
         roles.set(target,{id,name:value.trim()})
       } else if (op==='ban' && isKey(target) && target!==lab.owner && target!==key && durations.includes(value)) {
@@ -42,24 +52,27 @@ export function authority(lab) {
     if (records.has(event.id)) return accepted.has(event.id)
     if (event.kind!==kinds.admin || event.tags[0]?.[1]!==lab.topic ||
         event.created_at>now()+30 || !verifyEvent(structuredClone(event))) return false
-    const data=JSON.parse(event.content)
-    if (!Number.isSafeInteger(data.order) || data.order<1 || data.order>=2**48) return false
+    let data
+    try { data=JSON.parse(event.content) } catch { return false }
+    if (!Number.isSafeInteger(data?.order) || data.order<1 || data.order>=2**48) return false
+    if (data.op==='avatar' && !validModel(event.pubkey,data.target,data.value)) return false
     records.set(event.id,{event,id:event.id,key:event.pubkey,time:event.created_at,data})
     lab.reconcile(rebuild())
     return accepted.has(event.id)
   }
   async function act(op,target,value) {
-    const key=lab.identity.account
+    const identity=lab.identity,key=identity.account
     if (!lab.loaded || !animal(key) || blocked(key)) return false
+    if (op==='avatar' && !validModel(key,target,value)) return false
     const data={op,target,value,generation:lab.generation,role:roles.get(key)?.id,order:++clock}
     const event=await signAsAccount(lab.adminSigner(),template(lab.topic,kinds.admin,data),key)
-    if (lab.identity?.account!==key || !receive(event)) return false
+    if (lab.identity!==identity || !receive(event)) return false
     lab.mesh.broadcast({type:'change',event})
     lab.shared.log.track(event)
     lab.mesh.publish(event)
     return true
   }
-  return {act,receive,animal,blocked,records,accepted,repairs,roles}
+  return {act,receive,animal,blocked,records,accepted,repairs,roles,modelFor,assignments}
 }
 
 export function manage(lab) {
@@ -73,11 +86,13 @@ export function manage(lab) {
     for (const {event} of auth.records.values()) lab.mesh.transmit(peer,{type:'change',event})
   }
   const key=lab.identity.account
+  const models=key===lab.owner ? modelPanel(lab,auth) : null
   const panel=document.createElement('section')
   panel.innerHTML=`<strong></strong><select aria-label="Visitante"></select>
     <input placeholder="Clave pública en hexadecimal" aria-label="Clave de la cuenta">
-    <div><input placeholder="Animal (vacío para retirar)" maxlength="32" aria-label="Animal">
-    <button>Asignar o retirar animal</button></div>
+    <div><label>Rol de moderación
+    <input placeholder="Animal (vacío para retirar)" maxlength="32" aria-label="Animal"></label>
+    <button>Asignar o retirar rol</button></div>
     <select aria-label="Duración"><option value="900">15 minutos</option>
     <option value="3600">Una hora</option><option value="86400">Un día</option>
     <option value="-1">Permanente</option></select><button>Expulsar</button>
@@ -86,9 +101,10 @@ export function manage(lab) {
   const [title,users,target,roles,duration,ban,party,reset]=panel.children
   const notice=s=>lab.dialog.querySelector('p').textContent=s
   const roster=()=>{
+    models?.refresh()
     panel.hidden=!auth.animal(key)
     roles.hidden=key!==lab.owner
-    title.textContent=auth.animal(key)||''
+    title.textContent=key===lab.owner?'Moderación · Naranja':auth.animal(key)||''
     const previous=users.value
     users.replaceChildren(new Option('Elegir visitante',''))
     for (const p of lab.mesh.peers.values()) users.add(new Option(p.name+' · '+p.account.slice(0,8),p.account))
@@ -105,6 +121,7 @@ export function manage(lab) {
     layout.apply(party)
     log.retryDeferred()
     for (const peer of lab.mesh.peers.values()) if (lab.blocked(peer.account)) lab.mesh.drop(peer)
+    lab.refreshCharacters()
     roster()
     refresh()
     if (auth.blocked(key)) queueMicrotask(()=>{
@@ -121,7 +138,7 @@ export function manage(lab) {
     } catch {notice('No se pudo firmar la decisión.')}
   }
   users.onchange=()=>target.value=users.value
-  roles.lastElementChild.onclick=()=>request('role',target.value.trim(),roles.firstElementChild.value)
+  roles.lastElementChild.onclick=()=>request('role',target.value.trim(),roles.querySelector('input').value)
   ban.onclick=()=>request('ban',target.value.trim(),Number(duration.value))
   party.onclick=()=>request('party',null,!layout.active)
   reset.onclick=()=>{if (confirm('¿Restaurar la casa para todos?')) request('reset')}
@@ -141,6 +158,7 @@ export function manage(lab) {
   roster()
   const disconnect=lab.disconnect
   lab.disconnect=()=>{
+    models?.dispose()
     lab.updateMembers=lab.admin=lab.adminEvent=lab.sendAdmin=lab.blocked=null
     delete bottles.repair
     delete bottles.canRepair

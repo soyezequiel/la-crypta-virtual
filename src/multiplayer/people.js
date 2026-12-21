@@ -2,13 +2,14 @@ import * as T from 'three'
 import {mesh} from './mesh.js'
 import {fallAt} from './falls.js'
 import {motionInterval,recordMotion,sampleMotion} from './motion.js'
-
-const palette = [0xe98251,0x439b8c,0x819ad7,0xf4bc5e,0xbc8fb9,0x8bbc76,0xe57680,0x7dbac7,
-  0x8a78b8,0xb2a661,0x47aea8,0xefab89,0xafcaeb,0xd84f67,0xc5b6ea]
+import {characters} from './characters.js'
+import {basicBatch} from './basic.js'
+import {palette} from './basic-rig.js'
+import {baseSkin,colorsFor} from './colors.js'
 
 // One draw call for the entire group. The small transform hierarchy stays
 // on the CPU so each visitor can still walk, turn and fall independently.
-function models(scene) {
+function fallbackModels(scene) {
   const material=new T.ShaderMaterial({
     vertexShader:`varying vec3 n,tint;
       void main(){
@@ -45,6 +46,7 @@ function models(scene) {
 
 function avatar() {
   const root=new T.Group(),color=new T.Color(),dark=new T.Color(0x332638)
+  root.rotation.order='ZXY'
   function part(r,len,x,y,z,tint=color) {
     const m=new T.Object3D()
     m.tint=tint
@@ -68,7 +70,7 @@ function avatar() {
   document.body.append(tag)
   root.visible = false
   tag.hidden=true
-  return {root,tag,legs,color,samples:[],remove(){tag.remove()}}
+  return {root,tag,legs,color,skin:new T.Color(baseSkin),samples:[],modelId:'',remove(){tag.remove()}}
 }
 
 function restore(game,key) {
@@ -91,7 +93,48 @@ export function startVisit(lab) {
   badge.id = 'presence'
   document.body.append(badge)
   const point = new T.Vector3()
-  const avatars = new Map(),bodies=models(scene)
+  const avatars = new Map(),bodies=fallbackModels(scene),visitors=basicBatch(game)
+  let animationTimer
+  function applyColors(avatar) {
+    const colors=avatar.colors?.model===avatar.modelId ? avatar.colors : null
+    avatar.color.set(avatar.modelId ? avatar.defaultColor : colors?.cloth || avatar.defaultColor)
+    avatar.skin.set(colors?.skin || baseSkin)
+    avatar.character?.setClothing?.(colors?.cloth)
+  }
+  async function setCharacter(peer) {
+    const avatar=avatars.get(peer.id)
+    const id=lab.admin?.modelFor(peer.account) || ''
+    if (!avatar || avatar.modelId===id) return
+    avatar.modelId=id
+    const request=avatar.request=Symbol()
+    avatar.character?.dispose()
+    avatar.character=null
+    applyColors(avatar)
+    if (!id) {
+      game.viewer.resetView()
+      wake()
+      return
+    }
+    try {
+      const character=await characters.get(id).load()
+      if (avatars.get(peer.id)!==avatar || avatar.request!==request) return character.dispose()
+      avatar.basic?.skeleton.dispose()
+      avatar.basic=null
+      avatar.character=character
+      applyColors(avatar)
+      scene.add(character.body)
+      game.viewer.resetView()
+      wake()
+    } catch (error) {
+      if (avatar.request!==request) return
+      avatar.modelId=null
+      console.warn('No se pudo cargar el modelo. Se mantiene el avatar básico.',error)
+    }
+  }
+  lab.refreshCharacters=()=>{
+    lab.appearance?.refresh()
+    for (const peer of lab.mesh.peers.values()) setCharacter(peer)
+  }
   let lastLabels=0
   let seq = 0, previous = '', lastPose, lastSent = 0, dirty = false, wasMoving = false
   function status() {
@@ -102,9 +145,18 @@ export function startVisit(lab) {
       (lab.incomplete?' · Faltan cambios · Podés explorar a solas':
         !lab.loaded?' · Recuperando':!lab.mesh.sockets.size || lab.pending ? ' · Sincronización pendiente':' · Guardado')
     const keys = [...members.map(p=>p.id),identity.session].sort()
+    const defaultColor=palette[keys.indexOf(identity.session)%palette.length]
+    if (lab.defaultColor!==defaultColor) {
+      lab.defaultColor=defaultColor
+      lab.appearance?.updateDefault()
+    }
     for (const peer of members) {
       const model = avatars.get(peer.id)
-      model.color.set(palette[keys.indexOf(peer.id)%palette.length])
+      const automatic=palette[keys.indexOf(peer.id)%palette.length]
+      if (model.defaultColor!==automatic) {
+        model.defaultColor=automatic
+        applyColors(model)
+      }
       model.tag.querySelector('span').textContent = peer.name
     }
     lab.updateMembers?.()
@@ -136,6 +188,17 @@ export function startVisit(lab) {
     dirty = false
   }
   function receive(peer,m) {
+    if (m.type==='colors') {
+      if (m.model!=='' && !characters.has(m.model)) return
+      const avatar=avatars.get(peer.id)
+      const colors=colorsFor(m.model,m)
+      if (avatar.colors?.model===m.model && avatar.colors.cloth===colors.cloth && avatar.colors.skin===colors.skin) return
+      avatar.colors=colors
+      applyColors(avatar)
+      game.viewer.resetView()
+      wake()
+      return
+    }
     if (m.type !== 'pose') return lab.message?.(peer,m)
     if (![m.x,m.y,m.z,m.floor,m.yaw,m.seq].every(Number.isFinite) ||
         Math.abs(m.x)>30 || Math.abs(m.y)>60 || Math.abs(m.z)>15 || m.seq <= (peer.pose?.seq ?? 0)) return
@@ -157,14 +220,22 @@ export function startVisit(lab) {
   const handlers = {
     joined(peer) {
       avatars.set(peer.id,avatar())
+      setCharacter(peer)
       status()
     },
     ready(peer) {
       sendPose(true)
+      if (lab.appearance) lab.mesh.transmit(peer,lab.appearance.packet)
       lab.ready?.(peer)
       status()
     },
     left(peer) {
+      const character=avatars.get(peer.id)?.character
+      if (character) {
+        character.dispose()
+        game.viewer.resetView()
+      }
+      avatars.get(peer.id)?.basic?.skeleton.dispose()
       avatars.get(peer.id)?.remove()
       avatars.delete(peer.id)
       lab.left?.(peer)
@@ -194,15 +265,17 @@ export function startVisit(lab) {
   document.addEventListener('visibilitychange',resume)
   lab.frame = () => {
     const now=performance.now()
-    let moving = lab.shared?.progress(now)
+    let moving = lab.shared?.progress(now),animationDelay=0
     const labels=now-lastLabels>=32 || !walker.walking
     if (labels) lastLabels=now
     bodies.start()
     camera.updateMatrixWorld()
+    visitors.start()
     for (const peer of lab.mesh.peers.values()) {
       const p = peer.pose
       if (!p) continue
-      const {root,tag,legs,samples} = avatars.get(peer.id)
+      const model=avatars.get(peer.id)
+      const {root,tag,legs,samples,character} = model
       const {from,to,fraction}=sampleMotion(samples,now)
       const down=fallAt(now-peer.fallStart)
       const walking = Math.hypot(to.x-from.x,to.y-from.y)>.001
@@ -216,10 +289,18 @@ export function startVisit(lab) {
       if (down) {root.position.z=p.floor+.23*down;moving=true}
       const distance = camera.position.distanceTo(point.set(p.x,p.y,p.z))
       root.visible = distance > .45
-      const stride = walking ? .44*Math.sin(performance.now()*.012) : 0
-      legs[0].rotation.x = Math.PI/2+stride+.42*down
-      legs[1].rotation.x = Math.PI/2-stride-.28*down
-      bodies.add(root,distance)
+      if (character) {
+        if (character.update(root,distance,walking,down,yaw,now,game,lab.voice?.sources.get(peer.id))) moving=true
+        if (character.body.visible && state.active && distance<18)
+          animationDelay=distance<8 ? 34 : animationDelay || 100
+      } else if (visitors.ready()) {
+        if (visitors.add(model,distance,walking,down,yaw,now,lab.voice?.sources.get(peer.id))) moving=true
+      } else {
+        const stride=walking ? .44*Math.sin(now*.012) : 0
+        legs[0].rotation.x=Math.PI/2+stride+.42*down
+        legs[1].rotation.x=Math.PI/2-stride-.28*down
+        bodies.add(root,distance)
+      }
       if (!labels) continue
       point.copy(root.position)
       point.z += 1.91
@@ -242,6 +323,10 @@ export function startVisit(lab) {
       }
     }
     bodies.finish()
+    if (visitors.finish()) moving=true
+    if (visitors.delay) animationDelay=Math.min(animationDelay||Infinity,visitors.delay)
+    if (animationDelay && !animationTimer)
+      animationTimer=setTimeout(()=>{animationTimer=null;wake()},animationDelay)
     return moving||!!lab.fall
   }
   lab.disconnect = () => {
@@ -250,6 +335,16 @@ export function startVisit(lab) {
     clearInterval(saveTimer)
     document.removeEventListener('visibilitychange',resume)
     lab.mesh.close()
+    clearTimeout(animationTimer)
+    lab.refreshCharacters=null
+    for (const avatar of avatars.values()) {
+      avatar.character?.dispose()
+      avatar.basic?.skeleton.dispose()
+      avatar.remove()
+    }
+    avatars.clear()
+    game.viewer.mirrors?.releasePlayer()
+    visitors.dispose()
     bodies.dispose()
     badge.remove()
     lab.frame = lab.disconnect = null

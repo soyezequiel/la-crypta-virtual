@@ -142,7 +142,7 @@ export function listen(show,onReceipt,onZap=()=>{}){
  function redraw(){
   if(closed)return
   const tops=contacts.map(person=>standings(payments,since(),person.key).map(row=>({...row,...profiles.get(row.key)})))
-  show(tops,online>0)
+  show(tops,online>0?true:sockets.size?null:false)
   const authors=[...new Set(tops.flat().map(r=>r.key).filter(key=>!profiles.has(key)))]
   if(authors.length)for(const ws of sockets)send(ws,'REQ','profiles',{kinds:[0],authors})
  }
@@ -153,7 +153,8 @@ export function listen(show,onReceipt,onZap=()=>{}){
   const name=[data.display_name,data.name].find(s=>typeof s==='string'&&s.trim())
   const user={date:e.created_at,name:name?.slice(0,26)}
   profiles.set(e.pubkey,user)
-  if(typeof data.picture==='string'&&/^https:\/\//i.test(data.picture)){
+  // Local multiplayer keeps external profile images disabled. The board draws initials.
+  if(import.meta.env?.MODE!=='multiplayer-local'&&typeof data.picture==='string'&&/^https:\/\//i.test(data.picture)){
    const img=new Image()
    img.crossOrigin='anonymous';img.referrerPolicy='no-referrer'
    img.onload=()=>{user.image=img;redraw()}
@@ -213,7 +214,8 @@ export function listen(show,onReceipt,onZap=()=>{}){
   }))
   if(closed)return
   if(wallets.size<contacts.length)retry=setTimeout(start,30000)
-  if(wallets.size&&!previous)for(const url of relays)connect(url)
+  if(!wallets.size)redraw()
+  else if(!previous)for(const url of relays)connect(url)
   else if(wallets.size>previous)for(const ws of sockets)subscribe(ws)
  }
  start()

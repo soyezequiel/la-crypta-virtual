@@ -47,7 +47,35 @@ La música comparte pieza, instante de inicio y estado de reproducción. Quien l
 | Cualquier animal de La Crypta | Además puede reponer objetos rotos, restaurar la casa manualmente, elegir la duración de una expulsión y activar o quitar el montaje de eventos. |
 | Naranja | Tiene las facultades de los animales y es la única cuenta que decide quién es animal, qué animal es y cuándo deja de serlo. |
 
-Naranja firma el registro de animales desde su cuenta. El nombre y la foto son datos de presentación. Cada navegador verifica la clave pública y la última versión válida del registro antes de aceptar una acción privilegiada. La asignación queda disponible aunque Naranja esté desconectado. Al principio todos usan los modelos genéricos. Más adelante, el registro permitirá asociar a Naranja con el tigre y a cada animal con su modelo.
+Naranja firma el registro de animales desde su cuenta. El nombre y la foto son datos de presentación. Cada navegador verifica la clave pública y la última versión válida del registro antes de aceptar una acción privilegiada. La asignación queda disponible aunque Naranja esté desconectado.
+
+### Modelos 3D
+
+Desde **En la casa → Modelos 3D**, Naranja puede elegir su cuenta, una visita o una cuenta con modelo asignado. Para una cuenta desconectada también puede pegar un `npub`, un `nprofile` o la clave pública hexadecimal. El panel muestra el modelo actual. Al elegir otro avatar y firmar, los demás jugadores ven el cambio en vivo. **Avatar básico** quita el modelo personalizado. Los permisos de moderación se gestionan aparte.
+
+Naranja empieza con **Tigre** y los demás con el avatar básico. Varias cuentas pueden compartir un modelo. La cámara de cada persona sigue en primera persona. La asignación firmada se sincroniza por los relés de la casa y sobrevive a las restauraciones. Los participantes y los relés pueden leer la clave pública y el identificador de modelo de cada cambio.
+
+Desde **En la casa → Mi avatar** cada participante puede elegir los colores de su personaje. Arrastrá el modelo para girarlo, elegí una muestra o abrí el círculo multicolor y pulsá **Guardar colores** para compartirlos. **Restablecer** recupera en la vista previa los colores originales. Para confirmar el cambio, volvé a guardar.
+
+Al explorar en primera persona, los espejos del baño de cortesía, los dos baños de arriba y el anexo de servicio reflejan el ambiente, tu avatar y los demás visitantes. Si explorás a solas, usás el avatar básico. El reflejo sigue los movimientos de la cabeza y la boca. Solo utiliza el audio del micrófono si ya lo activaste para hablar.
+
+La cámara del espejo se activa al mirar el cristal de cerca. La resolución depende de la calidad gráfica. El reflejo se genera localmente y no requiere enviar video. Para comprobar los cuatro ambientes y la presencia de un visitante detrás de la cámara, ejecutá `node tools/mp-mirrors.mjs` después de `npm run build:multiplayer`.
+
+En el **avatar básico**, Ropa cambia el buzo y los detalles de las zapatillas. Piel cambia la cara y las manos. El color inicial de la ropa se asigna según la sala. En los animales solo se puede editar la ropa. En Tigre se tiñen la remera y las mangas.
+
+**Probar tela** aplica una ráfaga breve a la prenda de la vista previa. También podés arrastrar el personaje y ver cómo la tela acompaña el giro. La prueba es local y no guarda cambios.
+
+En la sala, el buzo y la remera reaccionan a los pasos, los cambios de velocidad, los giros y las caídas. Cada navegador simula el torso y las dos mangas de los avatares visibles a menos de 8 m. Más lejos, la ropa sigue el esqueleto. La simulación usa una superficie simplificada con resortes y límites de contacto. No calcula choques con otros visitantes o muebles. Los movimientos de la tela se calculan a partir de las poses que ya recibe el juego.
+
+Para comprobar costuras, movimiento y retorno al reposo, ejecutá `node tools/mp-cloth.mjs`. El módulo `src/multiplayer/cloth.js` define el ajuste de cada prenda en coordenadas del modelo en reposo. Si cambiás la malla, verificá la altura de los puños y la cintura en los dos visores.
+
+Los colores se guardan en el navegador por sala, cuenta de Nostr y modelo. La sesión los envía a los demás participantes al conectarse, cambiar de modelo o guardar. La asignación del modelo sigue dependiendo de Naranja. Para probar la personalización con dos cuentas temporales, compilá el multijugador y ejecutá `node tools/mp-colors.mjs`.
+
+Cerca de la cámara el avatar básico parpadea y mueve la mirada. Abre la boca según el volumen de la voz que recibe cada oyente. Todos los visitantes básicos comparten la malla y el material, con un esqueleto independiente por persona. Si falla la carga de `basic.glb`, se mantiene la figura simple.
+
+Para revisar el archivo y el movimiento ejecutá `node tools/mp-basic.mjs`. Con `node tools/tiger-bundle.mjs --basic` podés regenerar el visor local en `../Personajes/Generico/Visor-Generico.html`.
+
+Para incorporar un personaje, agregá una entrada a `src/multiplayer/characters.js` con un identificador estable, su nombre, una miniatura local y una función de carga. El cargador devuelve un objeto con `body`, `update` y `dispose`, como el de `tiger.js`. Cada instancia tiene su propia animación. Los eventos solo pueden seleccionar modelos del catálogo incluido en el juego.
 
 Al expulsar a un visitante, el animal elige entre **15 minutos, una hora, un día o una expulsión permanente**. La medida se aplica a la cuenta de Nostr y sigue vigente si la persona recarga la página o cambia de dispositivo. Las expulsiones temporales vencen a la misma hora para todos.
 

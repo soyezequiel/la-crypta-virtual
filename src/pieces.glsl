@@ -1,4 +1,8 @@
 uniform sampler2D art,atlas,grain;
+#ifdef MURAL
+ uniform sampler2D wideArt;
+ uniform mat3 toWide;
+#endif
 uniform vec3 day,evening;
 uniform vec2 probe;
 #ifdef BOTTLE
@@ -30,6 +34,10 @@ void main(){
  int k=int(tint.a+.5);
  #ifdef DECAL
    vec4 t=texture(art,st);
+   #ifdef MURAL
+     vec3 wide=toWide*vec3(st,1.);
+     t.rgb=mix(t.rgb,texture(wideArt,wide.xy/wide.z).rgb,smoothstep(.86,.97,st.x));
+   #endif
    if(t.a<.4)discard;
    if(k!=11)albedo*=t.rgb;
    if(k==21){

@@ -2,6 +2,8 @@ import assert from 'node:assert/strict'
 import {generateSecretKey,finalizeEvent,getPublicKey} from 'nostr-tools/pure'
 import {authority} from '../src/multiplayer/admin.js'
 import {kinds,template} from '../src/multiplayer/identity.js'
+import {npubEncode,nprofileEncode} from 'nostr-tools/nip19'
+import {accountKey} from '../src/multiplayer/characters.js'
 const topic='admin-test'
 const [owner,cat,user]=Array.from({length:3},()=>generateSecretKey())
 const key=getPublicKey(cat),visitor=getPublicKey(user)
@@ -40,3 +42,35 @@ for(const value of [900,3600,86400,-1]){
   }
 }
 console.log('Asignación, revocación, suplantación, montaje, restauración y cuatro expulsiones OK')
+const npub=npubEncode(visitor)
+for (const input of [visitor,visitor.toUpperCase(),npub,' nostr:'+npub+' ',nprofileEncode({pubkey:visitor,relays:[]})])
+  assert.equal(accountKey(input),visitor)
+for (const input of ['',npub.slice(0,-1),'nsec1test','Naranja','xyz','0'.repeat(63)])
+  assert.equal(accountKey(input),undefined)
+const set=sign(owner,'avatar',{target:visitor,value:'tigre'})
+const remove=sign(owner,'avatar',{target:visitor,value:''})
+const models=authority(lab)
+assert.equal(models.modelFor(lab.owner),'tigre')
+assert.equal(models.modelFor(visitor),'')
+assert(models.receive(add))
+assert(!models.receive(sign(cat,'avatar',{role,target:visitor,value:'tigre'})))
+assert(!models.receive(sign(user,'avatar',{target:visitor,value:'tigre'})))
+for (const value of ['no-existe','https://example.com/avatar.glb','constructor',{},null,true]) {
+  assert(!models.receive(sign(owner,'avatar',{target:visitor,value})))
+}
+assert(!models.receive(sign(owner,'avatar',{target:npub,value:'tigre'})))
+assert(!models.receive({...set,sig:'0'.repeat(128)}))
+assert(models.receive(set))
+assert(!models.animal(visitor))
+assert.equal(models.modelFor(visitor),'tigre')
+assert(models.receive(reset))
+assert.equal(models.modelFor(visitor),'tigre')
+assert(models.receive(remove))
+assert.equal(models.modelFor(visitor),'')
+assert(models.receive(sign(owner,'avatar',{target:lab.owner,value:''})))
+assert.equal(models.modelFor(lab.owner),'')
+assert(models.animal(lab.owner))
+const replay=authority(lab)
+for(const event of [remove,set,remove]) assert(replay.receive(event))
+assert.equal(replay.modelFor(visitor),'')
+console.log('Modelos 3D · claves, catálogo, permisos, firma, restauración y reordenamiento OK')

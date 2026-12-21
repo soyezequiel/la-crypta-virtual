@@ -5,6 +5,7 @@ import './visit.css'
 import {startVisit} from './people.js'
 import {share} from './shared.js'
 import {manage} from './admin.js'
+import {appearance} from './appearance.js'
 import {social} from './social.js'
 import {fixtures} from './fixtures.js'
 import {inventory} from './inventory.js'
@@ -43,6 +44,7 @@ export function mount(lab) {
     startVisit(lab)
     share(lab)
     manage(lab)
+    appearance(lab)
     social(lab)
     fixtures(lab)
     inventory(lab)
@@ -110,6 +112,7 @@ export function mount(lab) {
       lab.adminSigner=()=>mode!=='byPhone'?signer:phoneSigner(signal,uri=>{
         find('a').href=uri
         find('a').hidden=false
+        find('a').scrollIntoView({block:'nearest'})
       },()=>notice('Confirmá la decisión'),{name:'La Crypta',permission:kinds.admin,relays:lab.relays})
       lab.profile = {name:mode === 'simulate' && find('#alias').value.trim() || identity.account.slice(0,10)}
       await lab.connect?.()

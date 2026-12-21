@@ -1,11 +1,15 @@
-import {preview} from 'vite'
+import {build,preview} from 'vite'
+import {spawn} from 'node:child_process'
 import {WebSocketServer} from 'ws'
 import {verifyEvent} from 'nostr-tools/pure'
 import {matchFilters} from 'nostr-tools/filter'
 import {pathToFileURL} from 'node:url'
 
+const site = 'work/multiplayer/site'
+const localGame = 'work/multiplayer/local'
+
 // Each endpoint implements just the Nostr operations the isolated tests use.
-export async function startLab(port = 0,outDir='work/multiplayer/site') {
+export async function startLab(port = 0,outDir=site) {
   const server = await preview({
     build:{outDir},
     preview:{host:'127.0.0.1',port,strictPort:true}
@@ -64,7 +68,30 @@ export async function startLab(port = 0,outDir='work/multiplayer/site') {
     }
   }
 }
+async function labRunning(url) {
+  try {
+    const res = await fetch(url,{redirect:'error',signal:AbortSignal.timeout(2000)})
+    const html = await res.text()
+    if (res.ok && html.includes('La Crypta · Buenos Aires') && html.includes('ws://127.0.0.1:*')) return true
+  } catch (error) {
+    if (error.cause?.code === 'ECONNREFUSED') return false
+  }
+  throw Error('El puerto de La Crypta está ocupado por otro servicio. Revisá '+url)
+}
+
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const lab = await startLab(5211)
-  console.log('La Crypta · Ensayo local',lab.url+'?multijugador=local')
+  const port = 5211
+  const open = process.argv.includes('--open')
+  const url = 'http://127.0.0.1:'+port+'/?multijugador=local'
+  if (!open || !await labRunning(url)) {
+    await build({mode:'multiplayer-local',base:'./',build:{outDir:localGame},logLevel:'error'})
+    try {
+      await startLab(port,localGame)
+    } catch (error) {
+      // A second double-click can start another launcher during the build.
+      if (!open || !await labRunning(url)) throw error
+    }
+  }
+  console.log('La Crypta · Multijugador local',url)
+  if (open) spawn('explorer.exe',[url],{windowsHide:true,detached:true,stdio:'ignore'}).unref()
 }

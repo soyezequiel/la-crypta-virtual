@@ -2,7 +2,11 @@
 
 ## Ejecutar desde el repositorio
 
-Con Node.js 24, instalá las dependencias y compilá el recorrido:
+En Windows, abrí **Abrir La Crypta.cmd** para entrar al [multijugador local](http://127.0.0.1:5211/?multijugador=local). Requiere Node.js 24 y las dependencias instaladas con `npm ci`. El juego se compila al iniciar el servidor. Dejá la consola abierta y volvé a abrir el acceso para sumar otra pestaña a la misma sala. Para probarlo sin una cuenta propia, elegí **Entrar con Nostr**, escribí un nombre y pulsá **Usar cuenta de ensayo**.
+
+En la partida local, **Top de zaps** consulta los recibos públicos del postnet por Internet. El cartel muestra **Conectando…** mientras inicia la consulta y vuelve a intentar la conexión si se corta. La partida y el muro de firmas usan relés locales. Los perfiles externos se muestran con iniciales.
+
+Para compilar y servir el recorrido individual con el muro en la red local, usá los siguientes comandos.
 
 ```sh
 npm ci
@@ -14,7 +18,7 @@ npm start
 
 [Abrir el recorrido local](http://127.0.0.1:5188/) · [Comparar con el video](review/Comparacion.pdf) · [Captura inicial](review/desktop.jpg)
 
-En Windows, ejecutá **Abrir La Crypta.cmd**. Usa Node.js y los archivos de `dist`. No necesita conexión externa. Probado con Chrome, Node 24 y una GeForce RTX 3080 Ti. El visor requiere WebGL 2, texturas de al menos 6144 píxeles, renderizado HDR de coma flotante y aceleración gráfica. La descarga completa ronda los 140 MB con el video incluido. Conviene usar una computadora con GPU dedicada.
+En Windows, **Abrir recorrido individual.cmd** usa Node.js y los archivos de `dist`. No necesita conexión externa. Probado con Chrome, Node 24 y una GeForce RTX 3080 Ti. El visor requiere WebGL 2, texturas de al menos 6144 píxeles, renderizado HDR de coma flotante y aceleración gráfica. La descarga completa ronda los 140 MB con el video incluido. Conviene usar una computadora con GPU dedicada.
 
 ## Sillas
 
@@ -27,6 +31,8 @@ Hay 40 sillas con siete perfiles de tamaño, peso y rozamiento estimados. Las de
 ## Chimenea y baño del piso 1
 
 Ejecutá **Abrir Velas.cmd** o entrá a [Velas de la chimenea](http://127.0.0.1:5188/#velas) y elegí **Explorar**. Empezás apuntando a *Burn the Fiat*. Podés agarrar cada una de las cinco velas con **E**, girarla con el clic derecho, apoyarla con **E** y lanzarla manteniendo y soltando el clic izquierdo. En celular usá los botones de la pantalla.
+
+Las nueve figuras de Tamagostrich se mueven con los mismos controles. Apuntá al animal o a su base y presioná **E** para llevarlo. Volvé a presionar **E** sobre una superficie plana y libre para apoyarlo. **G** lo suelta y **R** lo devuelve a la repisa mientras lo tenés en la mano. Las figuras conservan la base y quedan enteras al caer.
 
 Las velas están tapadas. El vidrio puede romperse con un golpe fuerte y dejar la cera sólida, la tapa de madera y siete piezas de vidrio. Con la mano vacía, **R** o **Reponer vela** restaura una por vez. Si hay varias rotas, acercate al lugar del impacto o al lugar original en la repisa para elegir la más cercana.
 
@@ -183,6 +189,7 @@ El audio se sintetiza localmente con Web Audio. `src/acoustics.js` usa las cotas
 - Después de compilar, `npm run test:music` usa Chrome y los puertos 5194 y 5195. Exporta `review/Escenario.wav` sin atenuación espacial y comprueba los silencios, los motivos, la prioridad de la laptop, la quietud nocturna y los controles táctiles en la versión compilada.
 - `npm run test:bottles` abre Chrome en el puerto 5193 después de compilar. Verifica el acceso a los 27 recipientes, la caída, rotura y reposición del frasco, el lanzamiento y la recuperación de un termo, los dos niveles de agua y los controles táctiles. Guarda capturas en `work/bottles-qa`.
 - `npm run test:candles` comprueba la selección, el agarre, el apoyo en la repisa, la rotura y la reposición. Las capturas de Chrome en escritorio y celular emulado quedan en `work/candles-qa`.
+- `npm run test:figurines` prueba el agarre y la devolución de los nueve animales, el giro, el apoyo y el lanzamiento en escritorio y celular emulado. Guarda capturas en `work/figurines-qa`.
 - `npm run test:controls` prueba el teclado en Chrome, incluida la transición entre correr y agacharse, el salto, la pausa, la reanudación y el manejo del frasco y la taza. Guarda capturas en `work/controls-qa`.
 - `npm run test:cup` usa Chrome y el puerto 5192 después de compilar. Prueba el trayecto de la cafetera al dispenser con el controlador de movimiento, la oscilación, los sonidos de las superficies y la recarga con teclado y pantalla táctil emulada. Las capturas quedan en `work/cup-qa`.
 - `npm run test:benchmark` usa el puerto 5197 y la versión compilada. Guarda cuatro capturas en `work/bench-current` y mide 540 cuadros con movimiento, salto y audio. Para comparar una compilación anterior, usá `npm run test:benchmark -- ruta/a/dist-anterior`. Sus capturas se guardan en `work/bench-reference`.
