@@ -9,7 +9,7 @@ export function colorsFor(model,data) {
   return {model,cloth,skin:validColor(data?.skin)?data.skin:''}
 }
 
-// Preserve the folds and printed logo on the dark cotton of the tiger's shirt.
+// Preserve the folds and printed logo on the animals' dark cotton shirts.
 // The fabric mask comes from the shirt and sleeves, independent of the fur UVs.
 export const shirtShader=`
   uniform vec4 shirt;

@@ -2,12 +2,20 @@ import {chromium} from 'playwright'
 import assert from 'node:assert/strict'
 import {generateSecretKey,getPublicKey,finalizeEvent} from 'nostr-tools/pure'
 import {npubEncode,nprofileEncode} from 'nostr-tools/nip19'
+import {contacts} from '../src/contacts.js'
 import {startLab} from './mp-lab.mjs'
 
 // Ephemeral Nostr identities and two in-memory relays. No real account signs.
 const owner=generateSecretKey(),guest=generateSecretKey(),other=generateSecretKey()
 const key=getPublicKey(guest),npub=npubEncode(key)
 const server=await startLab()
+// The offline guest has different signed profile versions on the two relays.
+const now=Math.floor(Date.now()/1000)
+for (const [relay,age] of [['first',0],['second',10]]) {
+  const content=JSON.stringify({display_name:age?'Luna anterior':'Luna',name:'luna123'})
+  const profile=finalizeEvent({kind:0,created_at:now-age,tags:[],content},guest)
+  server.relays.get(relay).store.set(profile.id,profile)
+}
 const browser=await chromium.launch({channel:'chrome',args:['--enable-unsafe-swiftshader',
   '--disable-background-timer-throttling','--disable-renderer-backgrounding']})
 const errors=[]
@@ -44,8 +52,14 @@ try {
   await input.fill('nsec1prueba')
   assert.equal(await input.inputValue(),'')
   assert(await save.isDisabled())
+  await input.fill(contacts[0].profile)
+  await a.waitForFunction(()=>document.querySelector('#model-photo img')?.naturalWidth>0)
+  assert.equal(await a.locator('#model-name').textContent(),contacts[0].name)
   await input.fill(npub)
   await choose('tigre')
+  await a.waitForFunction(()=>document.querySelector('#model-name').textContent==='Luna')
+  assert.equal(await a.locator('#model-photo img').count(),0)
+  assert.equal(await a.locator('#model-photo').textContent(),'L')
   assert(await save.isEnabled())
   await a.locator('#visit').screenshot({path:'work/models-desktop.png'})
   await a.setViewportSize({width:390,height:844})
@@ -62,7 +76,14 @@ try {
   await save.click()
   await a.waitForFunction(k=>lab.admin.modelFor(k)==='tigre' && !lab.pending,key)
   assert(!await a.evaluate(k=>lab.admin.animal(k),key))
-  console.log('Modelo asignado a cuenta desconectada')
+  assert.match(await a.locator('#model-accounts option:checked').textContent(),/^Luna · npub/)
+  await a.waitForFunction(()=>document.querySelector('#model-panel [role=status]').textContent.includes('Tigre asignado a Luna'))
+  await input.fill('npub1incorrecto')
+  assert(await a.locator('#model-photo').isHidden())
+  assert(await a.locator('#model-name').isHidden())
+  await a.selectOption('#model-accounts',key)
+  assert.equal(await a.locator('#model-name').textContent(),'Luna')
+  console.log('Foto, nombre y modelo asignado a cuenta desconectada')
   await a.setViewportSize({width:1120,height:820})
   const b=await join(guest)
   assert.equal(await b.locator('#open-models').count(),0)
@@ -96,6 +117,51 @@ try {
   await save.click()
   await c.waitForFunction(()=>!!avatarFor(lab.owner)?.character)
   await a.waitForFunction(()=>!lab.pending)
+  // Switch both accounts to the same animal mesh, then release just one.
+  async function assign(account,id) {
+    await a.selectOption('#model-accounts',account)
+    await choose(id)
+    if ((id==='gorila' || id==='pantera') && account===key) {
+      assert(await save.isEnabled())
+      await a.waitForTimeout(300)
+      await a.locator('#visit').screenshot({path:'work/'+id+'-panel.png'})
+    }
+    await save.click()
+    await a.waitForFunction(()=>!lab.pending)
+    await c.waitForFunction(([k,id])=>{
+      const avatar=avatarFor(k)
+      return avatar?.modelId===id && (id ? avatar.character?.body.getObjectByName(id[0].toUpperCase()+id.slice(1)) : !avatar.character)
+    },[account,id])
+  }
+  for(const [id,name,bones] of [['gorila','Gorila',33],['pantera','Pantera',42]]) {
+    await assign(key,id)
+    await assign(getPublicKey(owner),id)
+    assert(await c.evaluate(([k,name,bones])=>{
+      const a=avatarFor(k).character.body.getObjectByName(name)
+      const b=avatarFor(lab.owner).character.body.getObjectByName(name)
+      const {clothUV,uv1}=a.geometry.attributes
+      const panels=new Set()
+      for(let i=0;i<clothUV.count;i++){
+        if(!clothUV.getX(i)) continue
+        if(!uv1.getX(i)) return false
+        panels.add(clothUV.getY(i)<6?0:clothUV.getY(i)<10?1:2)
+      }
+      if(name==='Pantera') {
+        const {fibers,finish}=a.material.uniforms
+        if(!fibers.value || !finish.value || !a.skeleton.getBoneByName('Tail8')) return false
+      }
+      return panels.size===3 && a.geometry===b.geometry && a.material===b.material &&
+        a.skeleton!==b.skeleton && a.skeleton.bones.length===bones &&
+        a.skeleton.getBoneByName('Jaw')!==b.skeleton.getBoneByName('Jaw')
+    },[key,name,bones]))
+    await assign(getPublicKey(owner),'')
+    assert(await c.evaluate(([k,name])=>!!avatarFor(k).character.body.getObjectByName(name),[key,name]))
+    await assign(key,'')
+  }
+  await assign(getPublicKey(owner),'tigre')
+  await assign(key,'pantera')
+  assert(!await a.evaluate(k=>lab.admin.animal(k),key))
+  console.log('Gorilas y panteras independientes, tela y cambios en vivo')
   await a.click('#model-back')
   assert(await a.locator('#members').isVisible())
   await a.evaluate(()=>lab.logout())
@@ -103,7 +169,7 @@ try {
   await c.close()
   await b.close()
   const fresh=await join(other)
-  await fresh.waitForFunction(k=>lab.admin.modelFor(k)==='tigre',key)
+  await fresh.waitForFunction(k=>lab.admin.modelFor(k)==='pantera' && lab.admin.modelFor(lab.owner)==='tigre',key)
   assert.deepEqual(errors,[])
   console.log('OK · selección, firma, sincronización, cambio en vivo y cierre')
 } finally {

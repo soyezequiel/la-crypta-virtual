@@ -2,22 +2,25 @@
 import assert from 'node:assert/strict'
 import {startLab} from './mp-lab.mjs'
 
-// Isolated, ephemeral accounts. Select the test owner only in the receiving tab.
+// Isolated, ephemeral accounts. The simulated owner signs its own change.
+const name=process.argv.includes('--pantera')?'Pantera':process.argv.includes('--gorila')?'Gorila':'Tigre'
+const id=name.toLowerCase()
+const prefix=id==='tigre'?'tiger':id
 const server=await startLab()
 const browser=await chromium.launch({channel:'chrome',args:['--enable-gpu','--enable-unsafe-swiftshader','--autoplay-policy=no-user-gesture-required','--disable-background-timer-throttling','--disable-renderer-backgrounding']})
 const errors=[]
 async function join(owner) {
   const page=await browser.newPage({viewport:{width:1120,height:820}})
   page.on('pageerror',e=>{errors.push(e.message);console.log(e.message)})
-  page.on('console',m=>{if(/Shader Error|GL_INVALID|Tigre\.|WebGLProgram/.test(m.text()))errors.push(m.text())})
+  page.on('console',m=>{if(/Shader Error|GL_INVALID|Tigre\.|Gorila\.|Pantera\.|WebGLProgram/.test(m.text()))errors.push(m.text())})
   page.setDefaultTimeout(45000)
   await page.goto(server.url+'?multijugador=pruebatigre')
   await page.waitForSelector('#enter',{timeout:100000})
-  await page.evaluate(owner=>{
+  await page.evaluate(([owner,name])=>{
     window.lab=crypta.multiplayer
     if(owner)lab.owner=owner
-    document.querySelector('#alias').value=owner?'Visita':'Tigre'
-  },owner)
+    document.querySelector('#alias').value=owner?'Visita':name
+  },[owner,name])
   await page.click('#join')
   await page.click('#simulate')
   await page.waitForFunction(()=>lab.identity&&lab.game.state.active)
@@ -31,19 +34,42 @@ async function join(owner) {
 }
 try{
   const a=await join()
+  if (id!=='tigre') {
+    await a.waitForFunction(()=>lab.loaded)
+    assert(await a.evaluate(id=>{
+      lab.owner=lab.identity.account
+      return lab.admin.act('avatar',lab.owner,id)
+    },id))
+    await a.waitForFunction(()=>!lab.pending)
+  }
   const b=await join(await a.evaluate(()=>lab.identity.account))
-  await b.waitForFunction(()=>[...lab.avatars.values()][0]?.character?.body.visible)
+  await b.waitForFunction(name=>[...lab.avatars.values()][0]?.character?.body.visible && lab.game.scene.getObjectByName(name+'Avatar'),name)
   await b.evaluate(()=>{
-    window.tiger=[...lab.avatars.values()][0].character.body
-    window.jaw=tiger.getObjectByName('Jaw')
+    window.remoteBody=[...lab.avatars.values()][0].character.body
+    window.jaw=remoteBody.getObjectByName('Jaw')
     window.rest=jaw.quaternion.clone()
-    window.eye=tiger.getObjectByName('EyeL')
+    window.eye=remoteBody.getObjectByName('EyeL')
     window.neutral=eye.quaternion.clone()
   })
-  console.log('visible',await b.evaluate(()=>[tiger.position.toArray(),lab.game.camera.position.toArray(),lab.game.camera.rotation.toArray()]))
+  console.log('visible',await b.evaluate(()=>[remoteBody.position.toArray(),lab.game.camera.position.toArray(),lab.game.camera.rotation.toArray()]))
   await b.waitForTimeout(600)
-  await b.screenshot({path:'work/tiger-visit.png'})
-  assert.equal(await a.evaluate(()=>!!lab.game.scene.getObjectByName('TigreAvatar')),false)
+  await b.screenshot({path:'work/'+prefix+'-visit.png'})
+  if (id!=='tigre') {
+    await b.evaluate(()=>{
+      lab.game.walker.place(['test',0,[7.33,5.43,4.94],[7.33,6.65,4.92]])
+      lab.game.wake()
+    })
+    await b.waitForTimeout(700)
+    await b.screenshot({path:'work/'+prefix+'-close.png'})
+  }
+  if(id==='pantera') {
+    await b.evaluate(()=>{
+      window.tip=remoteBody.getObjectByName('Tail8')
+      window.tailPose=tip.quaternion.clone()
+    })
+    await b.waitForFunction(()=>tip.quaternion.angleTo(tailPose)>.02)
+  }
+  assert.equal(await a.evaluate(name=>!!lab.game.scene.getObjectByName(name+'Avatar'),name),false)
   await a.evaluate(async()=>{
     const context=new AudioContext()
     await context.resume()
@@ -79,7 +105,7 @@ try{
   await b.waitForFunction(()=>jaw.quaternion.angleTo(rest)<.008)
   console.log('push to talk')
   await b.evaluate(()=>lab.logout())
-  assert.equal(await b.evaluate(()=>!!lab.game.scene.getObjectByName('TigreAvatar')),false)
+  assert.equal(await b.evaluate(name=>!!lab.game.scene.getObjectByName(name+'Avatar'),name),false)
   assert.deepEqual(errors,[])
   console.log('OK · GLB, WebRTC, gaze, silence, mic off, logout')
 }finally{await browser.close();await server.close()}

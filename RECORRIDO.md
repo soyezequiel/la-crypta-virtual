@@ -1,6 +1,6 @@
 # La Crypta Digital · Prueba de recorrido
 
-Para abrir la versión local, usá **Abrir recorrido individual.cmd**. Si ya tenías el servidor abierto, reinicialo para que encuentre los archivos nuevos de `dist`.
+Para abrir la versión local, usá [Abrir La Crypta.cmd](<Abrir La Crypta.cmd>). Si ya tenías el servidor abierto, reinicialo para que compile los cambios.
 
 ## El recorrido de los primeros segundos
 

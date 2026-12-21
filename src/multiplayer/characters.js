@@ -1,14 +1,21 @@
 import {decode} from 'nostr-tools/nip19'
 import {isKey} from './identity.js'
 
+function animal(name,asset,portrait,eyes,height) {
+  return {
+    name,asset,portrait,
+    load: async () => (await import('./animal.js')).loadAnimal(name,asset,eyes,height)
+  }
+}
+
 // IDs are part of the signed history. Only the local catalog can load assets.
 export const characters = new Map([
-  ['tigre', {
-    name: 'Tigre',
-    asset: new URL('./tigre.glb',import.meta.url).href,
-    portrait: new URL('./tigre.webp',import.meta.url).href,
-    load: async () => (await import('./tiger.js')).loadTiger()
-  }]
+  ['tigre',animal('Tigre',new URL('./tigre.glb',import.meta.url).href,
+    new URL('./tigre.webp',import.meta.url).href,1.58,1.78)],
+  ['gorila',animal('Gorila',new URL('./gorila.glb',import.meta.url).href,
+    new URL('./gorila.webp',import.meta.url).href,1.664,1.835)],
+  ['pantera',animal('Pantera',new URL('./pantera.glb',import.meta.url).href,
+    new URL('./pantera.webp',import.meta.url).href,1.624,1.764)]
 ])
 
 export function accountKey(input) {

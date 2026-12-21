@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
+import {surface,surfaceShader} from './animal-surface.js'
 import {basicShader,baseSkin,shirtShader} from './colors.js'
 import {baseCloth} from './basic-rig.js'
 import {bindCloth,breeze,clothShader,clothTexture,garment} from './cloth.js'
@@ -10,10 +11,10 @@ export async function preview(stage,animal,signal,test) {
   const {scene:model}=await new GLTFLoader().loadAsync(animal?.asset || basicAsset)
   let mesh
   model.traverse(o=>{if(o.isSkinnedMesh) mesh=o})
-  const map=mesh.material.map
+  const maps=surface(mesh.material)
   mesh.material.dispose()
   let renderer,observer,frame
-  const drape=clothTexture(),cloth=garment(!!animal)
+  const drape=clothTexture(),cloth=garment(mesh.name)
   function dispose() {
     cancelAnimationFrame(frame)
     drape.dispose()
@@ -21,8 +22,7 @@ export async function preview(stage,animal,signal,test) {
     mesh.skeleton.dispose()
     mesh.geometry.dispose()
     mesh.material.dispose()
-    map?.dispose()
-    map?.image?.close?.()
+    maps.dispose()
     renderer?.dispose()
     renderer?.forceContextLoss()
   }
@@ -31,14 +31,17 @@ export async function preview(stage,animal,signal,test) {
   bindCloth(mesh)
   const shirt=new T.Vector4(0,0,0,0),outfit=new T.Color(),skinTone=new T.Color()
   mesh.material=new T.ShaderMaterial({
-    vertexColors:true,side:T.DoubleSide,defines:animal?{USE_UV1:1}:{},
-    uniforms:{atlas:{value:map},shirt:{value:shirt},drape:{value:drape},outfit:{value:outfit},skinTone:{value:skinTone},
+    vertexColors:true,side:T.DoubleSide,defines:animal?{USE_UV1:1,...maps.defines}:{},
+    uniforms:{...maps.uniforms,shirt:{value:shirt},drape:{value:drape},outfit:{value:outfit},skinTone:{value:skinTone},
       cloth:{value:new T.Color(baseCloth)},complexion:{value:new T.Color(baseSkin)}},
     vertexShader:`
       varying vec3 n,pigment;
       varying vec2 st;
       varying float fabric;
       uniform vec3 outfit,skinTone;
+      #ifdef ANIMAL_DETAIL
+        varying vec3 eyePos;
+      #endif
       ${clothShader}
       ${animal?'':basicShader}
       void main() {
@@ -47,19 +50,25 @@ export async function preview(stage,animal,signal,test) {
         deformCloth(p,direction,0);
         n=normalMatrix*direction;
         ${animal?'fabric=uv1.x; pigment=color.rgb;':'fabric=0.; pigment=dress(color.rgb,uv,outfit,skinTone);'}
-        gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
+        vec4 pos=modelViewMatrix*vec4(p,1.);
+        #ifdef ANIMAL_DETAIL
+          eyePos=pos.xyz;
+        #endif
+        gl_Position=projectionMatrix*pos;
       }`,
     fragmentShader:`
       varying vec3 n,pigment;
       varying vec2 st;
       varying float fabric;
       uniform sampler2D atlas;
+      ${surfaceShader}
       ${animal?shirtShader:''}
       void main() {
         vec3 v=normalize(n)*(gl_FrontFacing?1.:-1.);
+        float roughness=surfaceDetail(v,st);
         vec3 base=pigment;
         ${animal?'base*=dress(texture2D(atlas,st).rgb,fabric);':''}
-        gl_FragColor=vec4(base*(.78+.27*v.y+.24*v.z-.10*v.x),1.);
+        gl_FragColor=vec4(base*(.78+.27*v.y+.24*v.z-.10*v.x)+edgeLight(v,roughness),1.);
         #include <colorspace_fragment>
       }`
   })
@@ -94,7 +103,7 @@ export async function preview(stage,animal,signal,test) {
   function resize() {
     const w=stage.clientWidth,h=stage.clientHeight
     if (!w || !h) return
-    const r=Math.max(.65,.5*h/w)
+    const r=Math.max(.65,(animal?.height??0)-1.17,.54*h/w)
     camera.top=r
     camera.bottom=-r
     camera.right=r*w/h

@@ -1,4 +1,5 @@
 import {defineConfig} from 'vite'
+import {publicRelays} from './src/local-relays.js'
 export default defineConfig(({mode})=>({
  plugins: [{
    name: 'local-multiplayer-network',
@@ -7,19 +8,20 @@ export default defineConfig(({mode})=>({
      if (mode === 'multiplayer-test') return {build:{rolldownOptions:{input:{drill:'tools/mp-drill.html'}}}}
    },
    transformIndexHtml(_, {path}) {
-     const zaps = mode === 'multiplayer-local' && path === '/index.html' ? [
+     const local = mode === 'multiplayer-local'
+     const main = local && path === '/index.html'
+     const zaps = main ? [
        'https://lawallet.io/.well-known/lnurlp/naranja',
        'https://livingroomofsatoshi.com/api/v1/lnurl/payreq/',
        'https://primal.net/.well-known/lnurlp/jollygecko9',
-       'https://primal.net/lnurlp/jollygecko9/callback',
-       'wss://relay.primal.net','wss://nos.lol'
+       'https://primal.net/lnurlp/jollygecko9/callback'
      ] : []
-     const connect = ["'self'",'blob:','data:','ws://127.0.0.1:*',...zaps]
+     const connect = ["'self'",'blob:','data:','ws://127.0.0.1:*',...(local ? publicRelays : []),...zaps]
      return [{
        tag: 'meta',
        attrs: {
          'http-equiv': 'Content-Security-Policy',
-         content: `connect-src ${connect.join(' ')}; img-src 'self' data: blob:`
+         content: `connect-src ${connect.join(' ')}; img-src 'self' data: blob:${main ? ' https:' : ''}`
        },
        injectTo: 'head-prepend'
      }]

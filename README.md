@@ -2,9 +2,9 @@
 
 ## Ejecutar desde el repositorio
 
-En Windows, abrí **Abrir La Crypta.cmd** para entrar al [multijugador local](http://127.0.0.1:5211/?multijugador=local). Requiere Node.js 24 y las dependencias instaladas con `npm ci`. El juego se compila al iniciar el servidor. Dejá la consola abierta y volvé a abrir el acceso para sumar otra pestaña a la misma sala. Para probarlo sin una cuenta propia, elegí **Entrar con Nostr**, escribí un nombre y pulsá **Usar cuenta de ensayo**.
+En Windows, abrí [Abrir La Crypta.cmd](<Abrir La Crypta.cmd>) para entrar al [multijugador local](http://127.0.0.1:5211/?multijugador=local). Requiere Node.js 24 y las dependencias instaladas con `npm ci`. El juego se compila al iniciar el servidor. Dejá la consola abierta y volvé a abrir el acceso para sumar otra pestaña a la misma sala. El menú de ambientes permite ir a las distintas vistas. Para probarlo sin una cuenta propia, elegí **Entrar con Nostr**, escribí un nombre y pulsá **Usar cuenta de ensayo**.
 
-En la partida local, **Top de zaps** consulta los recibos públicos del postnet por Internet. El cartel muestra **Conectando…** mientras inicia la consulta y vuelve a intentar la conexión si se corta. La partida y el muro de firmas usan relés locales. Los perfiles externos se muestran con iniciales.
+En la partida local, **Top de zaps** consulta los recibos públicos del postnet por Internet. El cartel muestra **Conectando…** mientras inicia la consulta y vuelve a intentar la conexión si se corta. El muro muestra las firmas publicadas en Primal y nos.lol. Las firmas nuevas de esta partida y los eventos multijugador se envían a los relés locales. Los perfiles externos se muestran con iniciales.
 
 Para compilar y servir el recorrido individual con el muro en la red local, usá los siguientes comandos.
 
@@ -16,13 +16,13 @@ npm start
 
 `npm run dev` abre el modo de desarrollo de Vite en `http://127.0.0.1:5187/`. El directorio `public/` incluye la escena y las texturas que usa la compilación.
 
-[Abrir el recorrido local](http://127.0.0.1:5188/) · [Comparar con el video](review/Comparacion.pdf) · [Captura inicial](review/desktop.jpg)
+[Abrir el recorrido individual](http://127.0.0.1:5188/) · [Comparar con el video](review/Comparacion.pdf) · [Captura inicial](review/desktop.jpg)
 
-En Windows, **Abrir recorrido individual.cmd** usa Node.js y los archivos de `dist`. No necesita conexión externa. Probado con Chrome, Node 24 y una GeForce RTX 3080 Ti. El visor requiere WebGL 2, texturas de al menos 6144 píxeles, renderizado HDR de coma flotante y aceleración gráfica. La descarga completa ronda los 140 MB con el video incluido. Conviene usar una computadora con GPU dedicada.
+En Windows, [Abrir recorrido individual.cmd](<tools/windows/Abrir recorrido individual.cmd>) usa Node.js y los archivos de `dist`. El recorrido funciona sin conexión externa. Se probó con Chrome, Node 24 y una GeForce RTX 3080 Ti. El visor requiere WebGL 2, texturas de al menos 6144 píxeles, renderizado HDR de coma flotante y aceleración gráfica. La descarga completa ronda los 140 MB con el video incluido. Conviene usar una computadora con GPU dedicada.
 
 ## Sillas
 
-Abrí **Abrir Sillas.cmd** o entrá al [comedor](http://127.0.0.1:5188/#sillas) y elegí **Explorar**. Apuntá a la silla del medio, pulsá **E** y caminá hacia atrás para sacarla de la mesa. Mirá hacia abajo para arrastrarla o hacia arriba para levantarla. Mantené el clic derecho y mové el mouse para girarla. La rueda ajusta la distancia.
+Entrá al [comedor](http://127.0.0.1:5211/?multijugador=local#sillas) y elegí **Explorar**. Apuntá a la silla del medio, pulsá **E** y caminá hacia atrás para sacarla de la mesa. Mirá hacia abajo para arrastrarla o hacia arriba para levantarla. Mantené el clic derecho y mové el mouse para girarla. La rueda ajusta la distancia.
 
 Pulsá **E** para soltarla. Para tirarla, mantené **F** o el clic izquierdo y soltá cuando tengas la fuerza deseada. Con la silla en la mano, **R** la devuelve a su lugar. En el celular usá los botones de la pantalla.
 
@@ -30,19 +30,19 @@ Hay 40 sillas con siete perfiles de tamaño, peso y rozamiento estimados. Las de
 
 ## Chimenea y baño del piso 1
 
-Ejecutá **Abrir Velas.cmd** o entrá a [Velas de la chimenea](http://127.0.0.1:5188/#velas) y elegí **Explorar**. Empezás apuntando a *Burn the Fiat*. Podés agarrar cada una de las cinco velas con **E**, girarla con el clic derecho, apoyarla con **E** y lanzarla manteniendo y soltando el clic izquierdo. En celular usá los botones de la pantalla.
+Entrá a [Velas de la chimenea](http://127.0.0.1:5211/?multijugador=local#velas) y elegí **Explorar**. Empezás apuntando a *Burn the Fiat*. Podés agarrar cada una de las cinco velas con **E**, girarla con el clic derecho, apoyarla con **E** y lanzarla manteniendo y soltando el clic izquierdo. En celular usá los botones de la pantalla.
 
 Las nueve figuras de Tamagostrich se mueven con los mismos controles. Apuntá al animal o a su base y presioná **E** para llevarlo. Volvé a presionar **E** sobre una superficie plana y libre para apoyarlo. **G** lo suelta y **R** lo devuelve a la repisa mientras lo tenés en la mano. Las figuras conservan la base y quedan enteras al caer.
 
 Las velas están tapadas. El vidrio puede romperse con un golpe fuerte y dejar la cera sólida, la tapa de madera y siete piezas de vidrio. Con la mano vacía, **R** o **Reponer vela** restaura una por vez. Si hay varias rotas, acercate al lugar del impacto o al lugar original en la repisa para elegir la más cercana.
 
-Ejecutá **Abrir Chimenea.cmd** o elegí **Chimenea** en el menú del recorrido. Con la flecha derecha pasás por la [Kodak Ektar H35N](review/piso1-ektar.jpg), la [vela Burn the Fiat](review/piso1-vela.jpg), el [guardachispas](review/piso1-guardachispas.jpg), el baño de cortesía y los [stickers del baño](review/piso1-stickers.jpg). Elegí **Explorar** para caminar desde el ambiente de la vista actual.
+Elegí **Chimenea** en el menú del recorrido. Con la flecha derecha pasás por la [Kodak Ektar H35N](review/piso1-ektar.jpg), la [vela Burn the Fiat](review/piso1-vela.jpg), el [guardachispas](review/piso1-guardachispas.jpg), el baño de cortesía y los [stickers del baño](review/piso1-stickers.jpg). Elegí **Explorar** para caminar desde el ambiente de la vista actual.
 
 Las proporciones se estimaron a partir de las cinco fotos y las medidas del modelo. Los cuatro rótulos de vela que solo se ven en la [toma general](review/piso1-chimenea.jpg) tienen menor resolución. Para regenerar las texturas usá `node tools/reference-maps.mjs halloween velas ektar fiat floron calcos`. Después de compilar, `node tools/mantel.mjs` revisa las vistas en Chrome y actualiza las capturas.
 
 ## Cocina
 
-Abrí **Abrir Cocina.cmd** para empezar en la cocina del primer piso desde esta computadora. Con el servidor local en marcha también podés [entrar por el navegador](http://127.0.0.1:5188/#cocina). Las flechas recorren **Cocina**, **Pileta de entrada**, **Cocina del fondo** y **Barra y hornos**. Elegí **Explorar** para caminar.
+Entrá a la [cocina del primer piso](http://127.0.0.1:5211/?multijugador=local#cocina). Las flechas recorren **Cocina**, **Pileta de entrada**, **Cocina del fondo** y **Barra y hornos**. Elegí **Explorar** para caminar.
 
 Desde la [pileta de entrada](review/cocina-ventana.jpg) y las [ventanas del fondo](review/cocina-ventanas-fondo.jpg) podés mirar al patio y al jardín. Para abrir o cerrar la [puerta de ocho vidrios](review/cocina-cerrada.jpg), mirala y pulsá **E** o tocá el aviso. Abre hacia el [pasillo](review/cocina-pasillo.jpg). Entre los dos sectores de la cocina queda [solo el marco](review/cocina-marco-interior.jpg), con paso libre en ambos sentidos.
 
@@ -50,7 +50,7 @@ La distribución se estimó a partir de las fotos y videos del 15 y el 20 de dic
 
 ## Balcón del contrafrente
 
-Con el recorrido local en marcha podés [ver el balcón desde el jardín](http://127.0.0.1:5188/?foto=balcon) o [salir al balcón](http://127.0.0.1:5188/#balcon). El frente de ladrillo queda alineado con la pared de la cocina. Las medidas se estimaron a partir del modelo y los videos del 19 de diciembre de 2026.
+Con el lanzador principal en marcha podés [ver el balcón desde el jardín](http://127.0.0.1:5211/?multijugador=local&foto=balcon) o [salir al balcón](http://127.0.0.1:5211/?multijugador=local#balcon). El frente de ladrillo queda alineado con la pared de la cocina. Las medidas se estimaron a partir del modelo y los videos del 19 de diciembre de 2026.
 
 `tools/pack.py` ajusta la losa, el piso y la baranda durante la exportación web. `tools/walk.py` ajusta la superficie transitable. Después de compilar, `node tools/balcon.mjs` comprueba las vistas y guarda las capturas en `review`.
 
@@ -70,7 +70,7 @@ Durante los giros y las caminatas, Rendimiento limita la resolución interna a u
 
 ## Probar en el celular
 
-Conectá la PC y el teléfono a la misma red Wi-Fi. Ejecutá **Probar Galaxy S21.cmd** y abrí en el teléfono la dirección que aparece junto a **Prueba en celular**. El parámetro `?fps=1` muestra los cuadros por segundo y el mayor intervalo entre cuadros durante el último segundo. Al detenerte, el visor termina de suavizar la imagen y puede dejar de dibujar para ahorrar batería.
+Conectá la PC y el teléfono a la misma red Wi-Fi. Ejecutá [Abrir recorrido individual.cmd](<tools/windows/Abrir recorrido individual.cmd>) y abrí en el teléfono la dirección que aparece junto a **Prueba en celular**. El parámetro `?fps=1` muestra los cuadros por segundo y el mayor intervalo entre cuadros durante el último segundo. Al detenerte, el visor termina de suavizar la imagen y puede dejar de dibujar para ahorrar batería.
 
 Para buscar tirones, girá dos veces en el salón de billar y después abrí y cerrá el portón. Observá el pico en milisegundos mientras te movés. Todos los perfiles preparan los materiales y el índice de colisiones antes de entrar. Esto puede alargar la carga inicial. En Rendimiento también se reutiliza el mapa de sombras de la arquitectura al mover las puertas.
 
@@ -89,7 +89,7 @@ Si cambiás `house.bin`, `house.json`, el recorte de plantas o los materiales re
 
 [Guía de presentación, QR y moderación](CC.md) · [Muro en vivo](review/cc-signed.jpg) · [Firma desde el celular](review/cc-phone.jpg) · [Estrella de 10.000 sats simulados](review/cc-meteor.jpg)
 
-La opción local comparte el recorrido en la red. Para la transmisión, el lanzador opcional **CC por Internet.cmd** genera un enlace público temporal. En el recorrido elegí **Muro de firmas** y **Cielo de zaps**. El QR de las capturas es de prueba. Usá el que aparece al abrir la web.
+El recorrido individual permite compartir la visita en la red. Para la transmisión, [CC por Internet.cmd](<tools/windows/CC por Internet.cmd>) genera un enlace público temporal. En el recorrido elegí **Muro de firmas** y **Cielo de zaps**. El QR de las capturas es de prueba. Usá el que aparece al abrir la web.
 
 ## Recorrido
 
@@ -147,7 +147,7 @@ Los 21 envases conservan su volumen al girar. Se calcula el nivel de líquido se
 
 ## Frasco de la barra
 
-Ejecutá **Abrir Frasco.cmd** para empezar frente al [frasco con tapa de cobre](work/bottles-qa/frasco-barra.jpg), detrás de las tres botellas. Con el servidor local en el puerto habitual, también podés [abrir la vista del frasco](http://127.0.0.1:5188/#frasco).
+Abrí la [vista del frasco](http://127.0.0.1:5211/?multijugador=local#frasco) para empezar frente al frasco con tapa de cobre, detrás de las tres botellas. [Ver captura](work/bottles-qa/frasco-barra.jpg).
 
 Usá **E** para agarrarlo, **G** para soltarlo y **F** para tirarlo. Probá soltarlo desde poca altura sobre la mesada, o apuntá al piso y lanzalo para ver cómo se rompe. Mientras lo sostenés, **R** lo devuelve a su lugar. Si se rompe, **R** lo repone y retira los restos. En el celular aparece **Reponer frasco** cerca del impacto o de la barra cuando tenés las manos libres.
 

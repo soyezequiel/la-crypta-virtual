@@ -8,6 +8,7 @@ nombre y pulsá Usar cuenta de ensayo.
 
 NOVEDADES DE LA COMMUNITY CALL
 
+En tools\windows están los accesos para compartir el recorrido.
 Para compartir por internet abrí "CC por Internet.cmd". Cualquiera con el enlace
 temporal podrá ver el recorrido y firmar. Cerrá la consola para cortar el acceso.
 Para compartir en la misma red usá "Abrir recorrido individual.cmd".
@@ -16,11 +17,12 @@ Cada dibujo se publica en Nostr. Las firmas del 15/12/2026 llevan una estrella.
 Elegí Cielo de zaps para ver las estrellas fugaces de noche desde el jardín.
 El archivo CC.md explica la conexión, el respaldo y la moderación del muro.
 
-Extraé todo el ZIP en una misma carpeta y abrí "Abrir recorrido individual.cmd".
+Para usar uno de los ZIP del recorrido web, extraé su contenido y abrí
+"Abrir La Crypta.cmd" dentro de la carpeta extraída.
 Usa Node.js para servir la escena desde esta computadora. Se probó con Node 24 y
 Chrome con aceleración gráfica. La visita funciona sin conexión. El postnet y el ranking requieren internet.
 Mientras recorrés la casa, dejá abierta la consola del servidor.
-Dirección local   http://127.0.0.1:5188/
+Dirección del recorrido individual   http://127.0.0.1:5188/
 
 Elegí Explorar para capturar el mouse. Caminá con WASD y mirá con el mouse.
 Saltá con Espacio o el botón Saltar en una pantalla táctil.

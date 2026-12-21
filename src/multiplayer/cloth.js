@@ -12,13 +12,9 @@ export function breeze(age) {
   return 13*Math.sin(age*10)*Math.sin(age*Math.PI/1.2)
 }
 
-function cut(tiger) {
-  const body={start:0,count:6,n:columns,side:0,top:tiger ? 1.208 : 1.11,bottom:tiger ? .779 : .645,
-    rx:tiger ? .211 : .254,rz:tiger ? .159 : .195}
-  const sleeves=[-1,1].map((side,i)=>({
-    start:6+4*i,count:4,n:8,side,top:tiger?1.22:1.093,bottom:tiger?1.028:.737,
-    rx:tiger ? .1 : .092,rz:tiger ? .117 : .102
-  }))
+function cut(tee,torso,sleeve) {
+  const body={start:0,count:6,n:columns,side:0,...torso}
+  const sleeves=[-1,1].map((side,i)=>({start:6+4*i,count:4,n:8,side,...sleeve}))
   const nodes=[],links=[]
   for (const panel of [body,...sleeves]) {
     const {start,count,n,side,top,bottom,rx,rz}=panel
@@ -27,13 +23,13 @@ function cut(tiger) {
       const a=tau*i/n,u=Math.sin(a),v=Math.cos(a),t=j/(count-1)
       const index=nodes.length,left=first+j*n+(i+n-1)%n,right=first+j*n+(i+1)%n
       const above=j?index-n:index,below=j<count-1?index+n:index
-      const cx=side*(tiger ? .258+.04*t : .266+.06*t)
+      const cx=side ? side*(panel.shoulder+panel.reach*t) : 0
       const x=cx+rx*u,y=top+(bottom-top)*t,z=rz*v
       // The gathered waistband and knitted cuffs sit closer to the body.
-      const freedom=(tiger?1:.82)*t**.78*(1+.12*Math.sin(3*a+.8*j))
-      const limit=freedom*(side ? .025 : .039)*(t===1 && !tiger ? .72 : 1)
+      const freedom=(tee?1:.82)*t**.78*(1+.12*Math.sin(3*a+.8*j))
+      const limit=freedom*(side ? .025 : .039)*(t===1 && !tee ? .72 : 1)
       // Clearance for the upper thighs as each leg passes under the hem.
-      const thigh=!tiger && !side && t===1 ? Math.sign(u*v)*Math.min(1,Math.abs(u*v)*2.6) : 0
+      const thigh=!tee && !side && t===1 ? Math.sign(u*v)*Math.min(1,Math.abs(u*v)*2.6) : 0
       nodes.push({i:index*3,x,y,z,u,v,side,freedom,limit,left,right,above,below,thigh,hem:!side && t===1,
         at:((start+j)*width+i)*4,wrap:i===0?n*4:0,
         across:1/(2*Math.sin(tau/n)*Math.hypot(rx*v,rz*u)),
@@ -50,28 +46,39 @@ function cut(tiger) {
     const x=b.x-a.x,y=b.y-a.y,z=b.z-a.z
     springs.push({a:3*links[k],b:3*links[k+1],x,y,z,len:Math.sqrt(x*x+y*y+z*z),k:links[k+2]})
   }
-  return {body,sleeves,nodes,springs}
+  return {body,sleeves,nodes,springs,tee}
 }
-const hoodie=cut(false),tee=cut(true)
+// Rest measurements in GLB axes. The gorilla has a higher hem and wider sleeves.
+const hoodie=cut(false,{top:1.11,bottom:.645,rx:.254,rz:.195},
+  {top:1.093,bottom:.737,rx:.092,rz:.102,shoulder:.266,reach:.06})
+const tiger=cut(true,{top:1.208,bottom:.779,rx:.211,rz:.159},
+  {top:1.22,bottom:1.028,rx:.1,rz:.117,shoulder:.258,reach:.04})
+const gorilla=cut(true,{top:1.26,bottom:.81,rx:.232,rz:.176},
+  {top:1.26,bottom:1.08,rx:.129,rz:.144,shoulder:.307,reach:.06})
+const panther=cut(true,{top:1.21,bottom:.82,rx:.2,rz:.153},
+  {top:1.23,bottom:1.05,rx:.094,rz:.111,shoulder:.237,reach:.04})
+const patterns=new Map([['Gorila',gorilla],['Tigre',tiger],['Pantera',panther]])
+function pattern(name) {
+  return patterns.get(name) ?? hoodie
+}
 
 // Bind once per shared geometry. The pocket, stitching and drawcords use the
 // same surface coordinates as the sweatshirt even though they have other dyes.
 export function bindCloth(mesh) {
-  const tiger=mesh.name==='Tigre'
-  const {body,sleeves}=tiger?tee:hoodie
+  const {body,sleeves,tee}=pattern(mesh.name)
   const {position,skinIndex,uv,uv1}=mesh.geometry.attributes
   const coords=new BufferAttribute(new Float32Array(position.count*2),2)
   for(let i=0;i<position.count;i++) {
     const x=position.getX(i),y=position.getY(i),z=position.getZ(i)
-    if (tiger && !uv1.getX(i)) continue
+    if (tee && !uv1.getX(i)) continue
     const bone=mesh.skeleton.bones[skinIndex.getX(i)].name
     const arm=/^(Shoulder|Arm|Elbow)/.test(bone)
-    if (!tiger && (!arm && bone!=='Chest' && bone!=='Hips' || !uv.getX(i) && y<.92)) continue
+    if (!tee && (!arm && bone!=='Chest' && bone!=='Hips' || !uv.getX(i) && y<.92)) continue
     const p=arm?sleeves[+(x>0)]:body
     if(y>=p.top || y<p.bottom-.055) continue
     const t=Math.min(1,(p.top-y)/(p.top-p.bottom))
-    const cx=p.side*(tiger ? .258+.04*t : .266+.06*t)
-    const cz=p.side && !tiger ? .035*t*t : 0
+    const cx=p.side ? p.side*(p.shoulder+p.reach*t) : 0
+    const cz=p.side && !tee ? .035*t*t : 0
     const angle=Math.atan2((x-cx)/p.rx,(z-cz)/p.rz)
     coords.setXY(i,.5+p.n*((angle/tau+1)%1),.5+p.start+t*(p.count-1))
   }
@@ -123,8 +130,8 @@ function pack(nodes,q,data) {
 
 // A local mass-spring surface over the skinned rest shape. Motion of the
 // pelvis, arms and player drives the cloth even between network updates.
-export function garment(tiger=false) {
-  const {nodes,springs}=tiger?tee:hoodie
+export function garment(name) {
+  const {nodes,springs}=pattern(name)
   const q=new Float32Array(nodes.length*3),velocity=new Float32Array(q.length)
   const data=new Uint8Array(bytes).fill(128)
   const motion={rise:0,swing:0}

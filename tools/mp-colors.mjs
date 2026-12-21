@@ -41,6 +41,9 @@ async function edit(page) {
   await page.click('#join')
   await page.click('#open-appearance')
   await page.waitForSelector('#appearance-preview canvas')
+  await testCloth(page)
+}
+async function testCloth(page) {
   const canvas=page.locator('#appearance-preview canvas')
   // Exclude the overlapping hover controls when comparing the fabric.
   const {x,y,width,height}=await canvas.boundingBox()
@@ -49,8 +52,13 @@ async function edit(page) {
   await page.click('#try-cloth')
   await page.waitForTimeout(410)
   assert(!still.equals(await shot()),'the garment should respond to wind')
-  await page.waitForTimeout(2700)
-  assert(still.equals(await shot()),'the garment should return to rest')
+  // Allow slower WebGL sessions to settle, but require an exact match.
+  const deadline=Date.now()+6000
+  await page.waitForTimeout(1800)
+  while (!still.equals(await shot())) {
+    assert(Date.now()<deadline,'the garment should return to rest')
+    await page.waitForTimeout(200)
+  }
 }
 const color=(page,channel,hex)=>page.locator('#appearance-'+channel+' button[value="'+hex+'"]').click()
 const save=page=>page.click('#appearance [type=submit]')
@@ -109,6 +117,22 @@ try {
   await save(b)
   await a.waitForFunction(k=>avatarFor(k)?.character && avatarFor(k).colors.cloth==='#dc5267',key)
   assert(!await a.evaluate(k=>Object.hasOwn(avatarFor(k).colors,'skin'),key))
+  for(const [id,name,tint] of [['gorila','Gorila','#819ad7'],['pantera','Pantera','#439b8c']]) {
+    await assign(id)
+    await b.waitForFunction(name=>document.querySelector('#appearance-model').textContent===name,name)
+    await b.waitForSelector('#appearance-preview canvas')
+    assert.equal(await b.locator('#appearance-skin').isVisible(),false)
+    assert.equal(await b.inputValue('#cloth-color'),'#252127')
+    await testCloth(b)
+    await color(b,'cloth',tint)
+    await b.waitForTimeout(300)
+    await b.locator('#visit').screenshot({path:'work/colors/'+id+'.png'})
+    await save(b)
+    await a.waitForFunction(([k,id,name,tint])=>avatarFor(k)?.character?.body.getObjectByName(name) &&
+      avatarFor(k).colors?.model===id && avatarFor(k).colors.cloth===tint,[key,id,name,tint])
+  }
+  await assign('tigre')
+  await b.waitForFunction(()=>document.querySelector('#cloth-color').value==='#dc5267')
   await assign('')
   await b.waitForSelector('#appearance-skin')
   await a.waitForFunction(k=>!avatarFor(k).character && avatarFor(k).skin.getHex()===0xa36447 && avatarFor(k).color.getHex()===0xb28ad4,key)

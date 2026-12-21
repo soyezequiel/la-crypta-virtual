@@ -1,10 +1,10 @@
 @echo off
 setlocal
-cd /d "%~dp0"
-title Publicar La Crypta optimizada para celulares
+cd /d "%~dp0..\.." || exit /b 1
+title Publicar La Crypta en el sitio original
 
 echo.
-echo Publicacion de La Crypta optimizada para celulares
+echo Publicacion de La Crypta Recorrido
 echo Sitio de destino: la-crypta-recorrido.nativegrackle128.chatgpt.site
 echo.
 
@@ -26,23 +26,25 @@ if not defined CODEX_APP_RUNTIME_CLI_PATH (
   goto finish
 )
 
-if not exist "work\publish-mobile.mjs" (
-  echo No encuentro el publicador de la version movil.
-  echo Este BAT debe estar en la carpeta CryptaWeb.
+if not exist "work\publish-cc.mjs" (
+  echo No encuentro el publicador de La Crypta.
+  echo Se esperaba work\publish-cc.mjs en CryptaWeb.
   set "PUBLISH_EXIT=1"
   goto finish
 )
 
-node "work\publish-mobile.mjs"
+node "work\publish-cc.mjs"
 set "PUBLISH_EXIT=%ERRORLEVEL%"
 
 :finish
 if "%PUBLISH_EXIT%"=="0" (
   echo.
-  echo Publicacion movil verificada en el sitio original.
+  echo Publicacion verificada en el sitio original.
 ) else (
   echo.
   echo No se publico el sitio.
+  echo Si Sites no esta conectado en esta cuenta, cambia a la cuenta correcta
+  echo en Codex y vuelve a ejecutar este BAT.
 )
 echo.
 pause

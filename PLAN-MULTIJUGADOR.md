@@ -34,7 +34,7 @@ La simulación de vuelos usa la geometría disponible en cada navegador. Una pue
 ### Separación entre compilaciones
 
 - `npm run build` genera el sitio individual en `dist`. No incluye el acceso multijugador.
-- `npm run lab` y **Abrir La Crypta.cmd** usan `work/multiplayer/local`. El postnet puede consultar los proveedores Lightning y los dos relés públicos de zaps. La partida y el muro usan los relés locales.
+- `npm run lab` y **Abrir La Crypta.cmd** usan `work/multiplayer/local`. El postnet consulta los proveedores Lightning y los relés públicos. El muro lee firmas públicas de Primal y nos.lol. Las firmas nuevas de esa partida y los eventos multijugador se envían a los relés locales.
 - `npm run build:multiplayer` genera las pruebas sin acceso a Internet en `work/multiplayer/site`. Las cuentas de ensayo y los relés locales usan un identificador de mundo separado. La política de red bloquea las imágenes de perfil externas.
 - `npm run build:candidate` genera archivos estáticos para pruebas privadas en `work/multiplayer/candidate`. Lee `VITE_CRYPTA_RELAYS` con las direcciones WSS separadas por comas y, opcionalmente, `VITE_CRYPTA_STUN` con direcciones STUN. Con menos de dos relés queda disponible solo la exploración individual. Las direcciones se incorporan al cliente. Nunca incluir secretos. El modo privado prescinde de las cuentas simuladas y de un servidor de juego. No se seleccionaron relés públicos ni se publicó el sitio.
 

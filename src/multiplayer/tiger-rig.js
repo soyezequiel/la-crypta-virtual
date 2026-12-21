@@ -21,7 +21,11 @@ const smooth=(a,b,dt,rate)=>a+(b-a)*(1-Math.exp(-dt*rate))
 const clamp=(a,limit)=>Math.max(-limit,Math.min(limit,a))
 
 // Drive anatomical bones in model axes, preserving the rest orientation from Blender.
-export function tigerRig(model) {
+export const tigerRig=model=>animalRig(model,.39,.73,.36,9)
+export const gorilaRig=model=>animalRig(model,.31,.99,.29,0)
+export const panteraRig=model=>animalRig(model,.34,1.02,.36,9)
+
+function animalRig(model,jawAngle,lidAngle,armSwing,tailBones) {
   const bones={},e=new Euler(),q=new Quaternion()
   model.updateMatrixWorld(true)
   model.traverse(node=>{
@@ -67,13 +71,13 @@ export function tigerRig(model) {
     turn('Spine',.035*walk,.095*swing)
     turn('Chest',.014*Math.sin(now*2.34),.058*swing)
     turn('Head',hy-.03*walk+.032*jaw,hx-.07*swing,.012*Math.sin(now*1.83))
-    turn('Jaw',jaw*.39)
+    turn('Jaw',jaw*jawAngle)
     for (const side of ['L','R']) {
       const sign=side==='L'?1:-1
       turn('Eye'+side,ey,ex-.013*sign)
-      turn('Lid'+side,lid*.73)
+      turn('Lid'+side,lid*lidAngle)
       turn('Ear'+side,0,sign*.045*Math.sin(now*2.3+sign))
-      turn('Arm'+side,sign*swing*.36,-sign*.05,sign*(.055*walk+.78*down))
+      turn('Arm'+side,sign*swing*armSwing,-sign*.05,sign*(.055*walk+.78*down))
       turn('Forearm'+side,-.19*walk+sign*.074*swing-.26*down)
       turn('Hand'+side,-.07*walk)
       const bend=Math.max(0,sign*Math.cos(phase))*.56*walk
@@ -82,7 +86,7 @@ export function tigerRig(model) {
       turn('Foot'+side,sign*swing*.32-bend*.38)
       turn('Toe'+side,-.19*bend)
     }
-    for(let i=0;i<9;i++)
+    for(let i=0;i<tailBones;i++)
       turn('Tail'+i,.038*Math.sin(now*2.1-i*.42)+.018*walk,.092*Math.sin(now*1.73-i*.37)+.026*swing)
     return jaw
   }

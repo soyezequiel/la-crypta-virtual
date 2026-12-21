@@ -56,6 +56,14 @@ try {
     assert.equal(await a.evaluate(()=>lab.game.scene.getObjectByName('Reflejo local').visible),false)
     await a.screenshot({path:'work/espejo-'+room+'.png'})
   }
+  for(const [id,name] of [['gorila','Gorila'],['pantera','Pantera']]) {
+    assert(await a.evaluate(id=>lab.admin.act('avatar',lab.owner,id),id))
+    await a.waitForFunction(name=>lab.game.scene.getObjectByName('Reflejo local')?.getObjectByName(name),name)
+    await a.waitForTimeout(500)
+    await a.screenshot({path:'work/espejo-'+id+'.png'})
+  }
+  assert(await a.evaluate(()=>lab.admin.act('avatar',lab.owner,'tigre')))
+  await a.waitForFunction(()=>localMesh())
   await a.evaluate(()=>{
     const mesh=localMesh(),before=mesh.onBeforeRender
     window.reflected=0

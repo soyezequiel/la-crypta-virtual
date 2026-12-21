@@ -97,7 +97,7 @@ new GLTFLoader().parseAsync(Uint8Array.from(atob($('glb').textContent),s=>s.char
   scene.add(model)
   const basic=model.getObjectByName('Visitante')
   const mesh=basic || model.getObjectByName('Tigre')
-  const cloth=garment(!basic),drape=clothTexture()
+  const cloth=garment(mesh.name),drape=clothTexture()
   bindCloth(mesh)
   mesh.material.onBeforeCompile=program=>{
     program.uniforms.drape={value:drape}
