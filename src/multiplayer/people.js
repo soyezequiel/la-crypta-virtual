@@ -1,6 +1,7 @@
 import * as T from 'three'
 import {mesh} from './mesh.js'
 import {fallAt} from './falls.js'
+import {motionInterval,recordMotion,sampleMotion} from './motion.js'
 
 const palette = [0xe98251,0x439b8c,0x819ad7,0xf4bc5e,0xbc8fb9,0x8bbc76,0xe57680,0x7dbac7,
   0x8a78b8,0xb2a661,0x47aea8,0xefab89,0xafcaeb,0xd84f67,0xc5b6ea]
@@ -67,7 +68,7 @@ function avatar() {
   document.body.append(tag)
   root.visible = false
   tag.hidden=true
-  return {root,tag,legs,color,remove(){tag.remove()}}
+  return {root,tag,legs,color,samples:[],remove(){tag.remove()}}
 }
 
 function restore(game,key) {
@@ -92,7 +93,7 @@ export function startVisit(lab) {
   const point = new T.Vector3()
   const avatars = new Map(),bodies=models(scene)
   let lastLabels=0
-  let seq = 0, previous = '', lastPose, lastSent = 0, dirty = false
+  let seq = 0, previous = '', lastPose, lastSent = 0, dirty = false, wasMoving = false
   function status() {
     const members = [...lab.mesh.peers.values()]
     const limited = members.some(p=>p.limited)
@@ -118,12 +119,14 @@ export function startVisit(lab) {
   function sendPose(force=false) {
     const current = pose()
     const json = JSON.stringify(current)
-    if (!force && previous === json && Date.now()-lastSent < 3500) return
     const moving = previous !== json
+    // Repeat the final position on the reliable channel after movement stops.
+    if (!force && !moving && !wasMoving && Date.now()-lastSent < 3500) return
+    wasMoving = moving
     previous = json
     lastPose = current
     lastSent = Date.now()
-    lab.mesh.broadcast({...current,seq:++seq},moving && !force)
+    lab.mesh.broadcast({...current,seq:++seq,stamp:performance.now()},moving && !force)
     if (moving && state.active && !walker.lift && !walker.vz) dirty = true
   }
   function save() {
@@ -141,7 +144,9 @@ export function startVisit(lab) {
       peer.pose.seq=m.seq
       return
     }
-    if (!peer.pose) model.root.position.set(m.x,m.y,m.z-1.56)
+    if (peer.pose && Math.hypot(m.x-peer.pose.x,m.y-peer.pose.y,m.z-peer.pose.z)>2)
+      model.samples.length=0
+    recordMotion(model.samples,m,m.stamp)
     game.viewer.resetView()
     const age=(lab.environment?.peerTime(peer.id)??Date.now())-m.fellAt
     if (peer.pose?.fellAt!==m.fellAt) peer.fallStart=Number.isSafeInteger(m.fellAt) && age>=-500 ?
@@ -175,7 +180,7 @@ export function startVisit(lab) {
   lab.mesh = mesh(lab,handlers)
   lab.avatars = avatars
   lab.status = status
-  const motion = setInterval(sendPose,100)
+  const motion = setInterval(sendPose,motionInterval)
   const saveTimer = setInterval(save,1500)
   status()
   function resume() {
@@ -187,10 +192,9 @@ export function startVisit(lab) {
     }
   }
   document.addEventListener('visibilitychange',resume)
-  lab.frame = dt => {
-    lab.shared?.progress()
-    let moving = false
+  lab.frame = () => {
     const now=performance.now()
+    let moving = lab.shared?.progress(now)
     const labels=now-lastLabels>=32 || !walker.walking
     if (labels) lastLabels=now
     bodies.start()
@@ -198,13 +202,16 @@ export function startVisit(lab) {
     for (const peer of lab.mesh.peers.values()) {
       const p = peer.pose
       if (!p) continue
-      const {root,tag,legs} = avatars.get(peer.id)
+      const {root,tag,legs,samples} = avatars.get(peer.id)
+      const {from,to,fraction}=sampleMotion(samples,now)
       const down=fallAt(now-peer.fallStart)
-      const target = point.set(p.x,p.y,down?p.floor:p.z-1.56)
-      const walking = root.position.distanceToSquared(target) > .00001
-      if (walking) moving = true
-      root.position.lerp(target,walking ? 1-Math.exp(-dt*22) : 1)
-      root.rotation.z=down && Number.isFinite(p.fallYaw)?-p.fallYaw:-p.yaw
+      const walking = Math.hypot(to.x-from.x,to.y-from.y)>.001
+      if (samples.length>1) moving=true
+      root.position.copy(from).lerp(to,fraction)
+      root.position.z-=1.56
+      const turn=to.yaw-from.yaw
+      const yaw=from.yaw+Math.atan2(Math.sin(turn),Math.cos(turn))*fraction
+      root.rotation.z=down && Number.isFinite(p.fallYaw)?-p.fallYaw:-yaw
       root.rotation.x=-down*1.5
       if (down) {root.position.z=p.floor+.23*down;moving=true}
       const distance = camera.position.distanceTo(point.set(p.x,p.y,p.z))

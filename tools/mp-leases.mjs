@@ -40,4 +40,22 @@ try {
   assert.equal(active.shared.leases.get(id).sequence,2)
   assert.equal(clients[0].chair.group.position.x,clients[1].chair.group.position.x)
   console.log('Reserva simultánea de silla OK')
+
+  const observer=clients.find(l=>l!==active)
+  const peer={id:owner,account:active.identity.account}
+  const first=observer.shared.leases.get(id).frame
+  const start=first.value.p[0]
+  const next={...first,sequence:3,stamp:first.stamp+66,
+    value:{...first.value,p:[start+1,0,0],q:[0,0,1,0]}}
+  observer.message(peer,next)
+  observer.message(peer,{...first,sequence:2})
+  const samples=observer.shared.leases.get(id).samples
+  const halfway=next.stamp+samples.at(-1).base+50-33
+  assert(observer.shared.progress(halfway))
+  assert(Math.abs(observer.chair.group.position.x-start-.5)<1e-6)
+  assert(Math.abs(observer.chair.group.quaternion.z-Math.SQRT1_2)<1e-6)
+  observer.shared.progress(halfway+100)
+  assert.equal(observer.chair.group.position.x,start+1)
+  assert(!observer.shared.progress(halfway+200))
+  console.log('Movimiento y giro interpolados con una muestra fuera de orden OK')
 } finally { clients.forEach(l=>l.disconnect()) }

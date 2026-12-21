@@ -50,7 +50,10 @@ export function social(lab) {
       el.srcObject=p.stream
       el.play().catch(()=>{})
       const source=ctx.createMediaStreamSource(p.stream)
-      const pan=spatial(p.pose,1.6),gain=ctx.createGain()
+      const pan=spatial(p.pose,2.2),gain=ctx.createGain()
+      // Preserve speech consonants when the listener turns away.
+      pan.panningModel='equalpower'
+      pan.rolloffFactor=1
       source.connect(pan).connect(gain)
       sources.set(p.id,{el,source,pan,gain})
     }
@@ -62,7 +65,9 @@ export function social(lab) {
       nodes.gain.connect(rooms.voice(r))
     }
     nodes.gain.gain.value=muted.has(p.account)||!audible(p.pose)?0:1
-    nodes.pan.setPosition(p.pose.x,p.pose.y,p.pose.z)
+    for (const axis of ['X','Y','Z']) {
+      nodes.pan['position'+axis].setTargetAtTime(p.pose[axis.toLowerCase()],ctx.currentTime,.035)
+    }
   }
   let track,pressed=false,request=0
   function update() {
@@ -93,7 +98,10 @@ export function social(lab) {
     if (mode.value==='off') return
     const current=request
     try {
-      const stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true}})
+      const stream=await navigator.mediaDevices.getUserMedia({audio:{
+        sampleRate:{ideal:48000},channelCount:{ideal:1},echoCancellation:true,
+        noiseSuppression:false,autoGainControl:true
+      }})
       const t=stream.getAudioTracks()[0]
       if (signal.aborted || current!==request) return t.stop()
       track=t

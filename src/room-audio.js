@@ -36,12 +36,12 @@ export function roomAudio(ctx,walker,ambient){
   // Sources sharing the same origin room share one wall filter. The laptop
   // bypasses the ambience slider just as it did before room acoustics.
   const paths=[]
-  function path(room,destination=ambient){
+  function path(room,destination=ambient,speech=false){
     const filter=ctx.createBiquadFilter(),level=ctx.createGain()
     filter.type='lowpass';filter.Q.value=-3
     filter.connect(level);level.connect(destination)
     if(destination===ctx.destination)reflect(level)
-    paths.push({room,filter,level})
+    paths.push({room,filter,level,speech})
     return filter
   }
   const street=path('street'),garden=path('garden'),dining=path('dining'),landing=path('landing')
@@ -68,16 +68,29 @@ export function roomAudio(ctx,walker,ambient){
       const transmission=Math.max(.04,amount)
       if(p.last===transmission)continue
       p.last=transmission
-      // Losing treble faster than overall energy keeps low sounds behind closed doors.
-      smooth(p.filter.frequency,Math.min(ctx.sampleRate*.47,390+18900*transmission**3),.083)
-      smooth(p.level.gain,transmission,.073)
+      // Keep consonants audible through open doorways while muffling closed rooms.
+      const cutoff=p.speech ? 1400+18000*transmission**2 : 390+18900*transmission**3
+      smooth(p.filter.frequency,Math.min(ctx.sampleRate*.47,cutoff),.083)
+      smooth(p.level.gain,p.speech ? transmission**.8 : transmission,.073)
     }
     previous=room;revision=walker.doors.revision
   }
   const voices=new Map()
+  let speechBus
   function voice(room){
+    if(!speechBus){
+      // Keep the room's reverb out of the call. Limit overlapping voices
+      // together so a nearby conversation stays clear over the ambience.
+      speechBus=ctx.createDynamicsCompressor()
+      speechBus.threshold.value=-12
+      speechBus.knee.value=8
+      speechBus.ratio.value=4
+      speechBus.attack.value=.005
+      speechBus.release.value=.15
+      speechBus.connect(ctx.destination)
+    }
     if(!voices.has(room)){
-      voices.set(room,path(room,ctx.destination))
+      voices.set(room,path(room,speechBus,true))
       previous=null
       update(ctx.currentTime)
     }

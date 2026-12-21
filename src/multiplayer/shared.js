@@ -1,4 +1,6 @@
 import {journal} from './ledger.js'
+import {Quaternion} from 'three'
+import {motionInterval,recordMotion,sampleMotion} from './motion.js'
 
 export function finite(list,n,limit=100) {
   return Array.isArray(list) && list.length===n && list.every(x=>Number.isFinite(x) && Math.abs(x)<limit)
@@ -30,7 +32,21 @@ export function share(lab) {
   // Only a completed simulation frame may renew a moving object's lease.
   // Network timers can keep firing while the entire renderer is suspended.
   let frameNumber=0
-  function progress(){if (!globalThis.document?.hidden) frameNumber++}
+  function progress(now=performance.now()) {
+    if (globalThis.document?.hidden) return false
+    frameNumber++
+    let moving=false
+    for (const [id,lease] of leases) {
+      if (!lease.samples || lease.samples.length<2) continue
+      const {from,to,fraction}=sampleMotion(lease.samples,now)
+      const p=from.p.map((x,i)=>x+(to.p[i]-x)*fraction)
+      const rotation=[]
+      Quaternion.slerpFlat(rotation,0,from.q,0,to.q,0,fraction)
+      adapters.get(id).write({...to,p,q:rotation},true,null,lease.owner)
+      moving=true
+    }
+    return moving
+  }
   const register = (id,adapter) => {
     adapters.set(id,adapter)
     original.set(id,lab.initial?.has(id)?lab.initial.get(id):adapter.read())
@@ -96,7 +112,8 @@ export function share(lab) {
     if (lease?.owner !== identity.session || (!reliable && lease.sentFrame===frameNumber)) return
     lease.sentFrame=frameNumber
     lease.sentAt=performance.now()
-    const frame = {type:'move',generation:lab.generation,id,previous:lease.previous,sequence:++lease.sequence,value}
+    const frame = {type:'move',generation:lab.generation,id,previous:lease.previous,sequence:++lease.sequence,
+      stamp:lease.sentAt,value}
     mesh.broadcast(frame,!reliable && lease.sequence>1)
     lease.frame = frame
   }
@@ -118,7 +135,17 @@ export function share(lab) {
     const held = leases.get(m.id)
     if (objects.get(m.id)?.mode==='broken') return
     if (held && (held.owner < peer.id || held.owner === peer.id && held.sequence>=m.sequence)) return
-    leases.set(m.id,{owner:peer.id,sequence:m.sequence,last:Date.now(),frame:m})
+    const lease={owner:peer.id,sequence:m.sequence,last:Date.now(),frame:m}
+    leases.set(m.id,lease)
+    // Scripted gestures, throws and signed releases have their own timelines.
+    if (m.value.mode==='held' && !m.value.action) {
+      lease.samples=held?.owner===peer.id && held.samples ? held.samples : []
+      recordMotion(lease.samples,m.value,m.stamp)
+      if (lease.samples.length>1) {
+        wake()
+        return
+      }
+    }
     adapter.write(m.value,true,null,peer.id)
     refresh()
   }
@@ -132,7 +159,7 @@ export function share(lab) {
       const next=[identity.session,...[...mesh.peers.values()].filter(p=>p.id!==peer.id &&
         p.channel?.readyState==='open').map(p=>p.id)].sort()[0]
       if (next!==identity.session) {
-        leases.set(id,{...lease,owner:next,last:Date.now(),sequence:0})
+        leases.set(id,{owner:next,last:Date.now(),sequence:0,frame:lease.frame})
         continue
       }
       const body = objects.get(id)
@@ -165,8 +192,13 @@ export function share(lab) {
     } else if (m.type === 'move') receiveMove(peer,m)
     else lab.other?.(peer,m)
   }
+  let nextInspection=0
   const timer = setInterval(()=>{
-    lab.inspectWorld?.()
+    const now=performance.now()
+    if (now>=nextInspection) {
+      lab.inspectWorld?.()
+      nextInspection=now+80
+    }
     for (const [id,lease] of leases) {
       if (lease.owner !== identity.session) {
         if (Date.now()-lease.last>5500) releasePeer({id:lease.owner})
@@ -175,8 +207,7 @@ export function share(lab) {
       const adapter = adapters.get(id)
       if (lab.incomplete) continue
       if (lease.sentFrame===frameNumber) {
-        lease.anchor=null
-        wake()
+        if (now-lease.sentAt>=80) wake()
         continue
       }
       // Contact jitter on uneven ground can continually clear the physics
@@ -197,11 +228,15 @@ export function share(lab) {
         }
       } else lease.anchor=null
       const value = adapter.read()
-      if (lease.frame?.value.action && lease.frame.value.mode===value.mode) continue
+      const last=lease.frame?.value
+      if (last?.action && last.mode===value.mode) continue
+      if (value.mode==='held' && last?.mode==='held' && now-lease.sentAt<500 &&
+          value.p.every((x,i)=>x===last.p[i]) && value.q.every((x,i)=>x===last.q[i]) &&
+          value.volume===last.volume && value.level===last.level && value.sips===last.sips) continue
       if (adapter.busy ? adapter.busy(value) : ['held','free'].includes(value.mode)) push(id,value)
       else finish(id,value)
     }
-  },80)
+  },motionInterval)
   function restore() {
     lab.flights?.clear()
     leases.clear()

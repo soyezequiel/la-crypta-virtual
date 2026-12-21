@@ -1,6 +1,26 @@
 import {verifyEvent} from 'nostr-tools/pure'
 import {kinds,now,validGrant,readProfile} from './identity.js'
 
+// Advertise full-band mono speech in the description sent to the other
+// browser. Keep its negotiated payload number, FEC and transport settings.
+function voiceDescription({type,sdp}) {
+  const opus = /^a=rtpmap:(\d+) opus\/48000/im.exec(sdp)
+  if (!opus) return {type,sdp}
+  const prefix = 'a=fmtp:'+opus[1]+' '
+  const lines = sdp.split('\r\n')
+  const index = lines.findIndex(line=>line.startsWith(prefix))
+  if (index>=0) {
+    const params = lines[index].slice(prefix.length).split(';')
+      .filter(option=>!/^\s*maxaveragebitrate=/i.test(option))
+    params.push('maxaveragebitrate=64000')
+    lines[index] = prefix+params.join(';')
+  } else {
+    const mapping = lines.findIndex(line=>line.startsWith(opus[0]))
+    lines.splice(mapping+1,0,prefix+'maxaveragebitrate=64000')
+  }
+  return {type,sdp:lines.join('\r\n')}
+}
+
 export function mesh(lab, handlers) {
   const {topic,identity,relays} = lab
   const self = identity.session
@@ -59,7 +79,7 @@ export function mesh(lab, handlers) {
       pc.addEventListener('icegatheringstatechange',change)
     })
     if (peer.pc === pc && peers.has(peer.id) && pc.localDescription) {
-      direct(peer.id,{description:pc.localDescription,round:peer.round,hello:lab.profile.name})
+      direct(peer.id,{description:voiceDescription(pc.localDescription),round:peer.round,hello:lab.profile.name})
     }
   }
   function dial(peer,round=crypto.randomUUID()) {
