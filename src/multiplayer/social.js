@@ -14,7 +14,7 @@ export function social(lab) {
     <option value="open">Micrófono abierto</option><option value="muted" hidden>Silenciado</option></select><div></div>`
   const mode=panel.querySelector('select')
   bar.id='talk'
-  bar.innerHTML=`<button type="button" hidden>V · Hablar</button>
+  bar.innerHTML=`<button type="button">Micrófono</button>
     <button type="button">T · Escribir</button>
     <input hidden maxlength="140" placeholder="Decí algo cerca…" aria-label="Mensaje cercano" autocomplete="off">
     <button hidden>Enviar</button>`
@@ -68,9 +68,8 @@ export function social(lab) {
   function update() {
     const live=!!track && !document.hidden && state.active && (mode.value==='open'||pressed)
     if (track) track.enabled=live
-    mic.hidden=!track
     mic.classList.toggle('live',live)
-    mic.textContent=mode.value==='push'?(live?'Hablando':'V · Hablar'):(live?'V · Silenciar':'V · Activar')
+    mic.textContent=!track?'Micrófono':mode.value==='push'?(live?'Hablando':'V · Hablar'):(live?'V · Silenciar':'V · Activar')
     for (const p of mesh.peers.values()) {
       const next=live && audible(p.pose) && !p.limited?track:null
       if (p.sender && p.sender.track!==next && !p.switching) {
@@ -106,13 +105,23 @@ export function social(lab) {
     }
   }
   function speak() {
-    if (!track) return
+    if (!track) {
+      document.querySelector('#pause').click()
+      document.querySelector('#join').click()
+      mode.focus()
+      return
+    }
     if (mode.value==='push') pressed=true
     else mode.value=mode.value==='open'?'muted':'open'
     update()
   }
   function release() {pressed=false;update()}
-  mic.onpointerdown=e=>{mic.setPointerCapture(e.pointerId);speak()}
+  mic.onclick=()=>{if (!track) speak()}
+  mic.onpointerdown=e=>{
+    if (!track) return
+    mic.setPointerCapture(e.pointerId)
+    speak()
+  }
   mic.onlostpointercapture=mic.onpointercancel=mic.onpointerup=release
   window.addEventListener('blur',release,{signal})
   document.addEventListener('visibilitychange',release,{signal})

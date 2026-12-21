@@ -11,7 +11,7 @@ En `CryptaWeb`, ejecutar `npm run lab`. Abrir `http://127.0.0.1:5211/?multijugad
 | Acción | Control |
 | --- | --- |
 | Escribir cerca | T o **Escribir**, luego Enter o **Enviar** |
-| Hablar | En pausa, abrir **En la casa**, elegir micrófono abierto o pulsar para hablar. V o el botón de voz sirven para hablar o silenciar según el modo. El micrófono empieza apagado. |
+| Hablar | Después de entrar con Nostr, abrir **Micrófono** en el recorrido o pulsar **V** para elegir un modo. También está en **En la casa** desde la pausa. El micrófono empieza apagado. |
 | Pasar un objeto | H para ofrecer a la persona cercana que indica el botón. H para aceptar y J para rechazar. En pantalla táctil, tocar las mismas acciones. |
 | Devolver o reponer | R devuelve lo sostenido. Con las manos libres, solo un animal puede reponer un objeto roto. |
 | Cambiar el cielo | Apuntar al disco de sol y luna junto al neón del patio y usar E o tocarlo. Dura 15 minutos. |
