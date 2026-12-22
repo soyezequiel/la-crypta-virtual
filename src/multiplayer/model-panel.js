@@ -4,9 +4,9 @@ import {publicRelays} from '../local-relays.js'
 import {readProfile} from './identity.js'
 import {npubEncode} from 'nostr-tools/nip19'
 import {accountKey,characters} from './characters.js'
+import {visitor} from './avatars/visitor.js'
 
-const basic={name:'Avatar básico',portrait:new URL('./basic.webp',import.meta.url).href}
-const label=id=>characters.get(id)?.name ?? basic.name
+const label=id=>characters.get(id)?.name ?? visitor.name
 function shortKey(key) {
   const npub=npubEncode(key)
   return npub.slice(0,11)+'…'+npub.slice(-6)
@@ -44,7 +44,9 @@ export function modelPanel(lab,auth) {
   const save=panel.querySelector('[type=submit]')
   const notice=panel.querySelector('[role=status]')
   const options=new Map()
-  for (const [id,model] of [...characters,['',basic]]) {
+  const grid=panel.querySelector('#model-options')
+  grid.style.setProperty('--model-count',characters.size+1)
+  for (const {id,name:label,portrait} of [...characters.values(),visitor]) {
     const tile=document.createElement('label')
     const radio=document.createElement('input')
     radio.type='radio'
@@ -52,11 +54,11 @@ export function modelPanel(lab,auth) {
     radio.value=id
     const image=new Image()
     image.alt=''
-    image.src=model.portrait
+    image.src=portrait
     const name=document.createElement('span')
-    name.textContent=model.name
+    name.textContent=label
     tile.append(radio,image,name)
-    panel.querySelector('#model-options').append(tile)
+    grid.append(tile)
     options.set(id,radio)
     radio.onchange=()=>{notice.textContent='';render()}
   }

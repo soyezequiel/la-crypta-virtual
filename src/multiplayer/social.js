@@ -1,5 +1,5 @@
 import {roomAt,portals} from '../acoustics.js'
-import {voiceMeter} from './tiger-rig.js'
+import {voiceMeter} from './voice-meter.js'
 
 export function social(lab) {
   const {game,mesh}=lab
@@ -37,6 +37,7 @@ export function social(lab) {
     const nodes=sources.get(p.id)
     if (!nodes) return
     nodes.el.srcObject=null
+    nodes.level?.dispose()
     nodes.source.disconnect()
     nodes.pan.disconnect()
     nodes.gain.disconnect()

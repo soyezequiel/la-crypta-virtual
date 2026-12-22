@@ -48,28 +48,20 @@ function cut(tee,torso,sleeve) {
   }
   return {body,sleeves,nodes,springs,tee}
 }
-// Rest measurements in GLB axes. The gorilla has a higher hem and wider sleeves.
-const hoodie=cut(false,{top:1.11,bottom:.645,rx:.254,rz:.195},
-  {top:1.093,bottom:.737,rx:.092,rz:.102,shoulder:.266,reach:.06})
-const tiger=cut(true,{top:1.208,bottom:.779,rx:.211,rz:.159},
-  {top:1.22,bottom:1.028,rx:.1,rz:.117,shoulder:.258,reach:.04})
-const gorilla=cut(true,{top:1.26,bottom:.81,rx:.232,rz:.176},
-  {top:1.26,bottom:1.08,rx:.129,rz:.144,shoulder:.307,reach:.06})
-const panther=cut(true,{top:1.21,bottom:.82,rx:.2,rz:.153},
-  {top:1.23,bottom:1.05,rx:.094,rz:.111,shoulder:.237,reach:.04})
-const ostrich=cut(true,{top:1.24,bottom:.855,rx:.161,rz:.134},
-  {top:1.25,bottom:1.085,rx:.076,rz:.097,shoulder:.191,reach:.032})
-const bear=cut(true,{top:1.24,bottom:.806,rx:.248,rz:.197},
-  {top:1.255,bottom:1.07,rx:.112,rz:.143,shoulder:.305,reach:.035})
-const patterns=new Map([['Gorila',gorilla],['Tigre',tiger],['Pantera',panther],['Avestruz',ostrich],['Oso',bear]])
-function pattern(name) {
-  return patterns.get(name) ?? hoodie
+
+// Cache only the immutable rest shape. Velocities and offsets belong to garment().
+const patterns=new WeakMap()
+function pattern(clothing) {
+  if(!patterns.has(clothing)) {
+    patterns.set(clothing,cut(clothing.type==='shirt',clothing.torso,clothing.sleeve))
+  }
+  return patterns.get(clothing)
 }
 
 // Bind once per shared geometry. The pocket, stitching and drawcords use the
 // same surface coordinates as the sweatshirt even though they have other dyes.
-export function bindCloth(mesh) {
-  const {body,sleeves,tee}=pattern(mesh.name)
+export function bindCloth(mesh,clothing) {
+  const {body,sleeves,tee}=pattern(clothing)
   const {position,skinIndex,uv,uv1}=mesh.geometry.attributes
   const coords=new BufferAttribute(new Float32Array(position.count*2),2)
   for(let i=0;i<position.count;i++) {
@@ -134,8 +126,8 @@ function pack(nodes,q,data) {
 
 // A local mass-spring surface over the skinned rest shape. Motion of the
 // pelvis, arms and player drives the cloth even between network updates.
-export function garment(name) {
-  const {nodes,springs}=pattern(name)
+export function garment(clothing) {
+  const {nodes,springs}=pattern(clothing)
   const q=new Float32Array(nodes.length*3),velocity=new Float32Array(q.length)
   const data=new Uint8Array(bytes).fill(128)
   const motion={rise:0,swing:0}

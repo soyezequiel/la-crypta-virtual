@@ -1,11 +1,13 @@
 ﻿import {rolldown} from 'rolldown'
 import {readFile,writeFile} from 'node:fs/promises'
+import {visitor} from '../src/multiplayer/avatars/visitor.js'
+import tiger from '../src/multiplayer/avatars/characters/tigre.js'
 const basic=process.argv.includes('--basic')
 const file=basic?'Generico':'Tigre'
-const name=basic?'Visitante':'Tigre'
+const {model:name,asset}=basic?visitor:tiger
 const bundle=await rolldown({input:'tools/tiger-viewer.js'})
-const {output}=await bundle.generate({format:'iife',minify:true})
-const glb=await readFile('src/multiplayer/'+(basic?'basic':'tigre')+'.glb')
+const {output}=await bundle.generate({format:'es',minify:true})
+const glb=await readFile(new URL(asset))
 const license=await readFile('node_modules/three/LICENSE','utf8')
 await writeFile('../Personajes/'+file+'/Visor-'+file+'.html',`<!doctype html>
 <html lang="es-AR"><meta charset="utf-8">
@@ -39,5 +41,5 @@ nav{max-width:98%;padding:4px;gap:1px}button{font-size:12px;padding:10px 9px}
 <footer><div id="hint" role="status">Arrastrá para girar · Mové el puntero para guiar la mirada</div>
 <nav><button id="home">Frente</button><button id="face" aria-pressed="false">Primer plano</button>${basic?'<button id="color">Color</button>':''}<button id="walk" aria-pressed="false">Caminar</button><button id="cloth">Probar tela</button><button id="demo" aria-pressed="false">Simular voz</button><button id="mic" aria-pressed="false">Usar micrófono</button></nav></footer>
 <script type="application/octet-stream" id="glb">${glb.toString('base64')}</script>
-<script>${output[0].code.replaceAll('</script','<\\/script')}</script></body></html>`)
+<script type="module">${output[0].code.replaceAll('</script','<\\/script')}</script></body></html>`)
 await bundle.close()

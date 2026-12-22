@@ -1,5 +1,7 @@
 ﻿import * as T from 'three'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
+import {visitor} from '../src/multiplayer/avatars/visitor.js'
+import tiger from '../src/multiplayer/avatars/characters/tigre.js'
 import {tigerRig,voiceMeter} from '../src/multiplayer/tiger-rig.js'
 import {basicRig,palette,baseCloth} from '../src/multiplayer/basic-rig.js'
 import {bindCloth,breeze,clothShader,clothTexture,garment} from '../src/multiplayer/cloth.js'
@@ -95,10 +97,11 @@ window.onresize=resize
 resize()
 new GLTFLoader().parseAsync(Uint8Array.from(atob($('glb').textContent),s=>s.charCodeAt(0)).buffer,'').then(({scene:model})=>{
   scene.add(model)
-  const basic=model.getObjectByName('Visitante')
-  const mesh=basic || model.getObjectByName('Tigre')
-  const cloth=garment(mesh.name),drape=clothTexture()
-  bindCloth(mesh)
+  const basic=model.getObjectByName(visitor.model)
+  const mesh=basic || model.getObjectByName(tiger.model)
+  const {clothing}=basic?visitor:tiger
+  const cloth=garment(clothing),drape=clothTexture()
+  bindCloth(mesh,clothing)
   mesh.material.onBeforeCompile=program=>{
     program.uniforms.drape={value:drape}
     program.vertexShader=clothShader+program.vertexShader

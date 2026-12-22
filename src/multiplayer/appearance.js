@@ -1,3 +1,4 @@
+import {visitor} from './avatars/visitor.js'
 import {characters} from './characters.js'
 import {baseSkin,colorsFor} from './colors.js'
 
@@ -99,7 +100,7 @@ export function appearance(lab) {
     const animal=characters.get(model)
     const skin=fields.skin.field
     skin.hidden=skin.disabled=!!model
-    find('#appearance-model').textContent=animal?.name || 'Avatar básico'
+    find('#appearance-model').textContent=(animal??visitor).name
     notice.textContent=''
     stage.textContent='Cargando avatar…'
     find('#try-cloth').disabled=true
@@ -112,7 +113,10 @@ export function appearance(lab) {
       draw=update
       render()
     } catch {
-      if (!signal.aborted) stage.textContent='Vista previa no disponible'
+      if (!signal.aborted) {
+        controller.abort()
+        stage.textContent='Vista previa no disponible'
+      }
     }
   }
   function close() {

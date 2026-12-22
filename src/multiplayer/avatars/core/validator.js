@@ -1,0 +1,76 @@
+/**
+ * @typedef {{top:number,bottom:number,rx:number,rz:number}} Panel
+ * @typedef {{type:'shirt',torso:Panel,sleeve:Panel & {shoulder:number,reach:number}}} Shirt
+ * @typedef {{type:'fixed'|'segmented'}|{type:'partial',pitch:number,yaw:number}} Neck
+ * @typedef {object} AvatarDefinition
+ * @property {string} id Stable signed value
+ * @property {string} name UI label
+ * @property {string} model Skinned mesh in the GLB
+ * @property {string} asset
+ * @property {string} portrait
+ * @property {{eyes:number,height:number}} dimensions Metres above the feet
+ * @property {{locomotion:{armSwing:number},facial:{jawAngle:number,lidAngle:number,lids:'pitch'|'lateral',ears:boolean},neck:Neck,tailBones:number}} capabilities
+ * @property {Shirt} clothing
+ */
+
+function localResource(value) {
+  try {
+    const url=new URL(value),base=new URL(import.meta.url)
+    return url.protocol===base.protocol && url.host===base.host || value.startsWith('data:')
+  } catch {
+    return false
+  }
+}
+
+const positive=x=>Number.isFinite(x) && x>0
+const angle=x=>positive(x) && x<=Math.PI
+const fraction=x=>Number.isFinite(x) && x>=0 && x<=1
+const label=x=>typeof x==='string' && !!x.trim()
+const panel=p=>positive(p?.rx) && positive(p.rz) && positive(p.bottom) && Number.isFinite(p.top) && p.top>p.bottom
+
+/** @param {AvatarDefinition} definition */
+export function validateDefinition(definition) {
+  const {id,name,model,asset,portrait,dimensions,capabilities,clothing}=definition
+  function check(valid,field) {
+    if(!valid) throw Error('Avatar '+id+' · '+field)
+  }
+  check(label(id) && /^[a-z][a-z0-9_-]*$/.test(id) && id!=='basic','id')
+  check(label(name) && label(model),'name/model')
+  check(localResource(asset) && localResource(portrait),'asset/portrait')
+  check(positive(dimensions?.eyes) && positive(dimensions.height) && dimensions.eyes<dimensions.height,'dimensions')
+  const {locomotion,facial,neck,tailBones}=capabilities??{}
+  check(capabilities && Object.keys(capabilities).every(key=>
+    ['locomotion','facial','neck','tailBones'].includes(key)),'capabilities')
+  check(angle(locomotion?.armSwing),'locomotion')
+  check(angle(facial?.jawAngle) && angle(facial.lidAngle) && ['pitch','lateral'].includes(facial.lids)
+    && typeof facial.ears==='boolean','facial')
+  check(neck?.type==='partial' ? fraction(neck.pitch) && fraction(neck.yaw) :
+    ['fixed','segmented'].includes(neck?.type) && neck.pitch===undefined && neck.yaw===undefined,'neck')
+  check(Number.isSafeInteger(tailBones) && tailBones>=0,'tailBones')
+  const {torso,sleeve}=clothing??{}
+  check(clothing?.type==='shirt' && panel(torso) && panel(sleeve) && positive(sleeve.shoulder) && Number.isFinite(sleeve.reach),'clothing')
+}
+
+export function validateMesh({id,model},mesh) {
+  if(!mesh?.isSkinnedMesh || mesh.name!==model) throw Error(id+' · mesh '+model)
+  for(const key of ['position','normal','skinIndex','skinWeight','color','uv','uv1']) {
+    if(!mesh.geometry.hasAttribute(key)) throw Error(id+' · '+key)
+  }
+}
+
+// The same mesh can drive different sets of capabilities.
+export function validateSkeleton({id,capabilities},skeleton) {
+  const {facial,neck,tailBones}=capabilities
+  const bones=new Set(skeleton.bones.map(b=>b.name))
+  function need(name) {
+    if(!bones.has(name)) throw Error(id+' · bone '+name)
+  }
+  for(const name of ['Pelvis','Spine','Chest','Head','Jaw']) need(name)
+  if(neck.type!=='fixed') need('Neck')
+  if(neck.type==='segmented') need('Nape')
+  for(const side of ['L','R']) {
+    for(const part of ['Eye','Lid','Arm','Forearm','Hand','Thigh','Shin','Foot','Toe']) need(part+side)
+    if(facial.ears) need('Ear'+side)
+  }
+  for(let i=0;i<tailBones;i++) need('Tail'+i)
+}

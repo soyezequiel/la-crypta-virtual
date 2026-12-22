@@ -4,31 +4,40 @@ import {surface,surfaceShader} from './animal-surface.js'
 import {basicShader,baseSkin,shirtShader} from './colors.js'
 import {baseCloth} from './basic-rig.js'
 import {bindCloth,breeze,clothShader,clothTexture,garment} from './cloth.js'
-import basicAsset from './basic.glb?url'
+import {acquireModel} from './avatars/core/resources.js'
+import {visitor} from './avatars/visitor.js'
+
+// The batch owns instanced attributes. The fitting room needs the plain mesh.
+async function basicPreview() {
+  const {scene:model}=await new GLTFLoader().loadAsync(visitor.asset)
+  const mesh=model.getObjectByName(visitor.model)
+  const maps=surface(mesh.material)
+  mesh.material.dispose()
+  bindCloth(mesh,visitor.clothing)
+  return {model,mesh,maps,release(){
+    mesh.skeleton.dispose()
+    mesh.geometry.dispose()
+    maps.dispose()
+  }}
+}
 
 // Only animate the preview while the user turns it or tests the fabric.
 export async function preview(stage,animal,signal,test) {
-  const {scene:model}=await new GLTFLoader().loadAsync(animal?.asset || basicAsset)
-  let mesh
-  model.traverse(o=>{if(o.isSkinnedMesh) mesh=o})
-  const maps=surface(mesh.material)
-  mesh.material.dispose()
+  const instance=await (animal ? acquireModel(animal) : basicPreview())
+  if(signal.aborted) return instance.release()
+  const {model,mesh,maps,release}=instance
+  const {clothing}=animal??visitor
   let renderer,observer,frame
-  const drape=clothTexture(),cloth=garment(mesh.name)
+  const drape=clothTexture(),cloth=garment(clothing)
   function dispose() {
     cancelAnimationFrame(frame)
     drape.dispose()
     observer?.disconnect()
-    mesh.skeleton.dispose()
-    mesh.geometry.dispose()
     mesh.material.dispose()
-    maps.dispose()
+    release()
     renderer?.dispose()
     renderer?.forceContextLoss()
   }
-  if (signal.aborted) return dispose()
-  signal.addEventListener('abort',dispose,{once:true})
-  bindCloth(mesh)
   const shirt=new T.Vector4(0,0,0,0),outfit=new T.Color(),skinTone=new T.Color()
   mesh.material=new T.ShaderMaterial({
     vertexColors:true,side:T.DoubleSide,defines:animal?{USE_UV1:1,...maps.defines}:{},
@@ -72,6 +81,7 @@ export async function preview(stage,animal,signal,test) {
         #include <colorspace_fragment>
       }`
   })
+  signal.addEventListener('abort',dispose,{once:true})
   renderer=new T.WebGLRenderer({alpha:true,antialias:true})
   const canvas=renderer.domElement
   canvas.setAttribute('aria-label','Vista previa de tu avatar. Arrastrá o usá las flechas para girar.')
@@ -103,7 +113,7 @@ export async function preview(stage,animal,signal,test) {
   function resize() {
     const w=stage.clientWidth,h=stage.clientHeight
     if (!w || !h) return
-    const r=Math.max(.65,(animal?.height??0)-1.17,.54*h/w)
+    const r=Math.max(.65,.54*h/w)
     camera.top=r
     camera.bottom=-r
     camera.right=r*w/h

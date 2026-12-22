@@ -7,6 +7,8 @@
     "build:candidate": "vite build --mode multiplayer-private --base=./ --outDir work/multiplayer/candidate",
     "test:rules": "node tools/mp-history.mjs && node tools/mp-leases.mjs && node tools/mp-pool.mjs && node tools/mp-flights.mjs && node tools/mp-admin.mjs && node tools/mp-falls.mjs && node tools/mp-time.mjs",
     "test:actions": "node tools/mp-actions.mjs",
+    "test:avatars": "node tools/mp-avatars.mjs && node tools/mp-basic.mjs && node tools/mp-cloth.mjs && node tools/mp-admin.mjs",
+    "bench:avatars": "node tools/avatar-bench.mjs",
     "test:cross": "node tools/mp-cross.mjs && node tools/mp-cross-browser.mjs",
     "bench:rewind": "node tools/mp-rewind-bench.mjs",
     "test:scale": "node tools/mp-scale.mjs",

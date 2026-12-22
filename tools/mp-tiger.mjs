@@ -1,13 +1,15 @@
 ﻿import {chromium} from 'playwright'
 import assert from 'node:assert/strict'
 import {startLab} from './mp-lab.mjs'
+import {characters} from '../src/multiplayer/characters.js'
 
 // Isolated, ephemeral accounts. The simulated owner signs its own change.
-const name=['Oso','Avestruz','Pantera','Gorila'].find(n=>process.argv.includes('--'+n.toLowerCase())) || 'Tigre'
-const id=name.toLowerCase()
+const id=[...characters.keys()].find(id=>process.argv.includes('--'+id)) || 'tigre'
+const {model:name}=characters.get(id)
 const prefix=id==='tigre'?'tiger':id
 const server=await startLab()
-const browser=await chromium.launch({channel:'chrome',args:['--enable-gpu','--enable-unsafe-swiftshader','--autoplay-policy=no-user-gesture-required','--disable-background-timer-throttling','--disable-renderer-backgrounding']})
+const loopback=process.argv.includes('--loopback') ? ['--allow-loopback-in-peer-connection','--disable-features=WebRtcHideLocalIpsWithMdns'] : []
+const browser=await chromium.launch({channel:'chrome',args:[...loopback,'--enable-gpu','--enable-unsafe-swiftshader','--autoplay-policy=no-user-gesture-required','--disable-background-timer-throttling','--disable-renderer-backgrounding']})
 const errors=[]
 async function join(owner) {
   const page=await browser.newPage({viewport:{width:1120,height:820}})

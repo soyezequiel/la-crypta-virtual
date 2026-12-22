@@ -1,0 +1,318 @@
+import {preview} from '../src/multiplayer/appearance-preview.js'
+import {mirrorPlayer} from '../src/multiplayer/mirror-player.js'
+import assert from 'node:assert/strict'
+import {readFile} from 'node:fs/promises'
+import {createHash} from 'node:crypto'
+import {Group,PerspectiveCamera} from 'three'
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
+import {validateDefinition,validateMesh} from '../src/multiplayer/avatars/core/validator.js'
+import {acquireModel} from '../src/multiplayer/avatars/core/resources.js'
+import {voiceMeter} from '../src/multiplayer/voice-meter.js'
+import {createCatalog} from '../src/multiplayer/avatars/core/registry.js'
+import fixture from './avatar-fixture.js'
+import {characters} from '../src/multiplayer/characters.js'
+import {authority} from '../src/multiplayer/admin.js'
+import {generateSecretKey,getPublicKey,finalizeEvent} from 'nostr-tools/pure'
+import {kinds,template} from '../src/multiplayer/identity.js'
+
+// The geometry, joints and embedded image bytes are real. Only bitmap decoding
+// is stubbed in Node. avatar-bench exercises the browser decoder and shaders.
+globalThis.self=globalThis
+globalThis.createImageBitmap=async blob=>{
+  assert(blob.size>0)
+  return {closed:false,close(){assert(!this.closed);this.closed=true}}
+}
+let reads=0,fail=false
+GLTFLoader.prototype.loadAsync=async function(url) {
+  reads++
+  if(fail) throw Error('offline')
+  const bytes=await readFile(new URL(url))
+  return this.parseAsync(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.length),'')
+}
+
+// Captured from b57e658 at 17 ms steps. Round transforms to 1e-9 before hashing.
+const fingerprints={
+  "tigre": [
+    "d5017aa91dcf42019b309b9a411ec1fc130aa698f8f80920921ba6bc12806a18",
+    "266dedc1c0949e6366bb745097d4a5e7348f20fb012115cf226854c1870e1e31"
+  ],
+  "gorila": [
+    "c9dd61259d362d20ae7400ef46655d5b8f9b0021bf22b5abba88508a0d3fcfb2",
+    "91b65fa5dfea5cbee143ca159404b89a39b32f216733385f017f0765aa12f7a4"
+  ],
+  "pantera": [
+    "0dea54e2d423f3352fe6739f67b782160655e7ce412e3882fa2932e35026bb57",
+    "91c52eb9161b65c7563feb57d5c443c226a3cf539c594610c1bf489b10c625b9"
+  ],
+  "avestruz": [
+    "5067c10b209275660343369308bbfdb65f6d9e72774959f1de68528afc4bb5d9",
+    "7a6494f260e88ee924c39d8e03b6647a9ea2b31e19ac4ec14610587f310afdcd"
+  ],
+  "oso": [
+    "48d024124e5f8ebfcede27f1ac71fa0bea57fb4451593d399a4fa378f93dbd18",
+    "69d47a69f72d9c4c9deaed309a2789fb36da3caeb14534f02b0b375f4bfd64cd"
+  ]
+}
+const original={
+  tigre:['Tigre',42,1.58,1.78],
+  gorila:['Gorila',33,1.664,1.835],
+  pantera:['Pantera',42,1.624,1.764],
+  avestruz:['Avestruz',33,1.674,1.802],
+  oso:['Oso',34,1.651,1.817]
+}
+assert.deepEqual([...characters.keys()].filter(id=>Object.hasOwn(original,id)),Object.keys(original))
+assert(!characters.has('') && !characters.has('basic'))
+const owner=generateSecretKey(),guest=generateSecretKey(),target=getPublicKey(guest)
+const lab={topic:'history',owner:getPublicKey(owner),reconcile(){}}
+// Fixed wire fixture signed with a discarded test key. Independent of template().
+const archived={
+  "kind": 8745,
+  "created_at": 1700000000,
+  "tags": [
+    [
+      "t",
+      "history"
+    ]
+  ],
+  "content": "{\"order\":1,\"op\":\"avatar\",\"target\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"value\":\"avestruz\",\"generation\":\"initial\"}",
+  "pubkey": "fa35d5697260d17a77d6a285dd1a397c9252cbdb9519b32eeb742307cb3022bd",
+  "id": "d13f22dae2fd21195a26f291b7e79fa6c914038d45111090e8e19badf037e882",
+  "sig": "fc6d4a705946eb44668504ff2b415f89e7211bc2ec086ada51ec622ad21b3c3eec2766f0ee164640565410a41a3756ce84b42d3216451d75b8b64cbaad0767b6"
+}
+const restored=authority({...lab,owner:archived.pubkey})
+assert(restored.receive(archived))
+assert.equal(restored.modelFor('a'.repeat(64)),'avestruz')
+assert(!restored.animal('a'.repeat(64)))
+
+const history=authority(lab)
+assert.equal(history.modelFor(target),'')
+const event=(key,value,order)=>finalizeEvent(template(lab.topic,kinds.admin,
+  {order,op:'avatar',target,value,generation:'initial'}),key)
+let order=0
+for(const id of characters.keys()) {
+  const set=event(owner,id,++order)
+  assert(!history.receive(event(guest,id,++order)))
+  assert(history.receive(JSON.parse(JSON.stringify(set))))
+  assert.equal(history.modelFor(target),id)
+  assert(!history.animal(target))
+  const replay=authority(lab)
+  const remove=event(owner,'',++order)
+  for(const change of [remove,set,remove]) assert(replay.receive(change))
+  assert.equal(replay.modelFor(target),'')
+}
+
+let amplitude=0,connected
+const analyser={getFloatTimeDomainData(samples){samples.fill(amplitude)}}
+const meter=voiceMeter({
+  context:{createAnalyser:()=>analyser},
+  connect(node){connected=node},
+  disconnect(node){assert.equal(node,connected);connected=null}
+})
+assert.equal(connected,analyser)
+assert.equal(meter(),0)
+amplitude=.005
+assert.equal(meter(),0)
+amplitude=.08
+assert(Math.abs(meter()-Math.sqrt((amplitude-.007)*8))<1e-6)
+amplitude=1
+assert.equal(meter(),1)
+meter.dispose()
+assert.equal(connected,null)
+
+const camera=new PerspectiveCamera(55,1,.01,60)
+camera.up.set(0,0,1)
+camera.position.set(.7,4,1.47)
+camera.lookAt(0,0,1)
+camera.updateMatrixWorld()
+const game={camera,state:{active:true},viewer:{}}
+const root=new Group()
+const audio={level:()=>.83,gain:{gain:{value:1}}}
+const tint=mesh=>{
+  mesh.onBeforeRender()
+  return mesh.material.uniforms.shirt.value.toArray()
+}
+function disposals(resource) {
+  let n=0
+  resource.addEventListener('dispose',()=>n++)
+  return ()=>n
+}
+
+async function check(id,entry) {
+  const expected=Object.hasOwn(original,id) && original[id]
+  validateDefinition(entry)
+  const model=entry.model
+  if(expected) {
+    assert.equal(entry.name,expected[0])
+    assert.equal(model,expected[0])
+    assert.deepEqual(entry.dimensions,{eyes:expected[2],height:expected[3]})
+    assert(entry.portrait.endsWith('/'+id+'.webp') && entry.asset.endsWith('/'+id+'.glb'))
+  }
+  const portrait=await readFile(new URL(entry.portrait))
+  assert.equal(portrait.toString('ascii',8,12),'WEBP')
+  const before=reads
+  const [a,b]=await Promise.all([entry.load(),entry.load()])
+  assert.equal(reads,before+1)
+  const first=a.body.getObjectByName(model),second=b.body.getObjectByName(model)
+  assert(first.isSkinnedMesh && second.isSkinnedMesh)
+  validateMesh(entry,first)
+  if(expected) assert.equal(first.skeleton.bones.length,expected[1])
+  assert.equal(first.geometry,second.geometry)
+  assert.equal(first.material,second.material)
+  assert.notEqual(first.skeleton,second.skeleton)
+  const jaw=second.skeleton.getBoneByName('Jaw')
+  assert.notEqual(jaw,first.skeleton.getBoneByName('Jaw'))
+  const rest=jaw.quaternion.clone()
+  a.setClothing('#ff0000')
+  b.setClothing('#00ff00')
+  assert.deepEqual(tint(first),[1,0,0,1])
+  const drape=first.material.uniforms.drape.value
+  assert.deepEqual(tint(second),[0,1,0,1])
+  const other=second.material.uniforms.drape.value
+  assert.notEqual(other,drape)
+  root.position.set(0,0,0)
+  let seed=123
+  const random=Math.random
+  Math.random=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296)
+  const pose=createHash('sha256'),fabric=createHash('sha256')
+  fabric.update(first.geometry.attributes.clothUV.array)
+  let blink=false
+  const lid=first.skeleton.getBoneByName('LidL'),open=lid.quaternion.clone()
+  for(let i=0;i<420;i++) {
+    const down=i>=60 && i<95 ? .75 : 0
+    root.rotation.x=-down*1.5
+    root.position.x=.12*Math.sin(i/25)
+    audio.gain.gain.value=i<44?1:0
+    const changed=a.update(root,i>=115 && i<144?12:4,i<50,down,.35,1000+i*17,game,audio)
+    if(i===20) assert(first.skeleton.getBoneByName('Jaw').quaternion.angleTo(rest)>.1)
+    if(i===41) assert(drape.image.data.some(v=>v!==128))
+    if(lid.quaternion.angleTo(open)>.2) blink=true
+    pose.update(String(changed))
+    if(!changed) continue
+    for(const bone of first.skeleton.bones) {
+      const values=[...bone.position,...bone.quaternion]
+      assert(values.every(Number.isFinite))
+      pose.update(values.map(v=>Math.round(v*1e9)).join(',')+'|')
+    }
+    fabric.update(drape.image.data)
+  }
+  Math.random=random
+  assert(blink)
+  if(id===fixture.id) {
+    const rotationChanged=name=>!first.skeleton.getBoneByName(name).quaternion.equals(second.skeleton.getBoneByName(name).quaternion)
+    assert(rotationChanged('Neck') && rotationChanged('Tail2'))
+    assert(!rotationChanged('Tail3') && !rotationChanged('EarL'))
+  }
+  assert(other.image.data.every(v=>v===128) && jaw.quaternion.equals(rest))
+  const samples=[pose.digest('hex'),fabric.digest('hex')]
+  if(expected) assert.deepEqual(samples,fingerprints[id],id+' pose or cloth changed')
+  root.position.set(0,7,0)
+  a.update(root,3,false,0,0,9000,game)
+  assert(!a.body.visible)
+  game.viewer.mirrors={intersects:()=>true}
+  assert(a.update(root,3,false,0,0,9100,game))
+  assert(a.body.visible)
+  assert(!a.update(root,3,false,0,0,9110,game))
+  a.update(root,33,true,0,0,9200,game)
+  assert(!a.body.visible)
+  delete game.viewer.mirrors
+  const atlas=first.material.uniforms.atlas.value
+  const shared=[first.geometry,first.material,atlas].map(disposals)
+  first.skeleton.computeBoneTexture()
+  const local=[first.skeleton.boneTexture,drape].map(disposals)
+  a.dispose()
+  a.dispose()
+  assert(local.every(n=>n()===1) && shared.every(n=>!n()))
+  assert(!atlas.image.closed)
+  assert.deepEqual(tint(second),[0,1,0,1])
+  b.dispose()
+  assert(shared.every(n=>n()===1) && atlas.image.closed)
+}
+
+const tiger=characters.get('tigre')
+fail=true
+await assert.rejects(Promise.all([tiger.load(),tiger.load()]),/offline/)
+assert.equal(reads,1)
+fail=false
+assert(!characters.has(fixture.id))
+const extended=createCatalog([...characters.values(),fixture])
+for(const [id,entry] of extended) await check(id,entry)
+assert(!characters.has(fixture.id))
+assert.throws(()=>createCatalog([fixture,fixture]),/Duplicate/)
+const variant=overrides=>({...fixture,capabilities:{...fixture.capabilities,...overrides}})
+for(const invalid of [
+  {...fixture,id:''},{...fixture,id:'basic'},{...fixture,id:'../oso'},
+  {...fixture,asset:'https://example.invalid/remote.glb'},variant({unknown:true}),
+  {...fixture,portrait:''},{...fixture,asset:null},{...fixture,model:''},
+  {...fixture,dimensions:{height:1,eyes:2}},{...fixture,clothing:{}},
+  {...fixture,clothing:{...fixture.clothing,type:'hoodie'}},
+  variant({tailBones:-1}),variant({tailBones:1.5}),variant({locomotion:{armSwing:NaN}}),
+  variant({neck:{type:'partial',pitch:1.1,yaw:.1}}),variant({neck:{type:'fixed',pitch:.5}}),
+  variant({facial:{...fixture.capabilities.facial,lids:'unknown'}})
+]) assert.throws(()=>createCatalog([invalid]),/Avatar/)
+const missing=new URL('./missing.glb',import.meta.url).href
+await assert.rejects(check(fixture.id,{...fixture,portrait:missing}),/ENOENT/)
+const loadVariant=d=>createCatalog([d]).get(d.id).load()
+await assert.rejects(loadVariant({...fixture,asset:missing}),/ENOENT/)
+await assert.rejects(loadVariant({...fixture,model:'Missing'}),/mesh Missing/)
+await assert.rejects(loadVariant(variant({tailBones:10})),/Tail9/)
+await assert.rejects(loadVariant(variant({neck:{type:'segmented'}})),/Nape/)
+// A bad capability must not poison the compatible template another caller awaits.
+const [invalid,valid]=await Promise.allSettled([loadVariant(variant({tailBones:10})),tiger.load()])
+assert.match(invalid.reason.message,/Tail9/)
+assert.equal(valid.status,'fulfilled')
+valid.value.dispose()
+const [base,extra]=await Promise.all([tiger.load(),extended.get(fixture.id).load()])
+assert.equal(base.body.getObjectByName('Tigre').geometry,extra.body.getObjectByName('Tigre').geometry)
+base.dispose()
+extra.dispose()
+// Reacquire while the only current user exits in the same JS turn.
+const first=await acquireModel(tiger)
+const freed=disposals(first.mesh.geometry)
+const pending=acquireModel(tiger)
+first.release()
+assert.equal(freed(),0)
+const next=await pending
+assert.equal(first.mesh.geometry,next.mesh.geometry)
+next.release()
+assert.equal(freed(),1)
+
+// Aborting a fitting while the room waits must leave the room's resources live.
+const count=reads,controller=new AbortController()
+const fitting=preview(null,tiger,controller.signal,null)
+const room=tiger.load()
+controller.abort()
+assert.equal(await fitting,undefined)
+const live=await room
+assert.equal(reads,count+1)
+const atlas=live.body.getObjectByName(tiger.model).material.uniforms.atlas.value
+assert(!atlas.image.closed)
+live.dispose()
+assert(atlas.image.closed)
+
+// Delay the real GLB to reverse completion order in the mirror.
+const scene=new Group(),walker={velocity:root.position.set(0,0,0),yaw:0,pitch:0}
+const player=mirrorPlayer({...game,scene,walker,wake(){},viewer:{resetView(){}}},camera,scene)
+const show=model=>player.update({appearance:{packet:{model}}},1000,{intersectsSphere:()=>true})
+const start=Promise.withResolvers(),resume=Promise.withResolvers(),released=Promise.withResolvers()
+const load=GLTFLoader.prototype.loadAsync
+GLTFLoader.prototype.loadAsync=async function(url) {
+  if(url!==tiger.asset) return load.call(this,url)
+  start.resolve()
+  await resume.promise
+  const gltf=await load.call(this,url)
+  gltf.scene.getObjectByName('Tigre').geometry.addEventListener('dispose',released.resolve)
+  return gltf
+}
+show('tigre')
+await start.promise
+show('gorila')
+const added=Promise.withResolvers()
+player.group.addEventListener('childadded',added.resolve)
+await added.promise
+assert(player.group.getObjectByName('Gorila'))
+resume.resolve()
+await released.promise
+assert(!player.group.getObjectByName('Tigre') && player.group.getObjectByName('Gorila'))
+player.dispose()
+assert.equal(scene.children.length,0)
+console.log('OK · catálogo, historial, poses, tela, colores, visibilidad y liberación')

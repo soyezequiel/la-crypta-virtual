@@ -4,7 +4,7 @@ import {clone} from 'three/addons/utils/SkeletonUtils.js'
 import {basicRig,baseCloth} from './basic-rig.js'
 import {baseSkin,basicShader} from './colors.js'
 import {bindCloth,clothShader,clothTexture,garment} from './cloth.js'
-import asset from './basic.glb?url'
+import {visitor} from './avatars/visitor.js'
 
 const capacity=32
 const upright=new T.Matrix4().makeRotationFromEuler(new T.Euler(Math.PI/2,0,Math.PI,'ZXY'))
@@ -50,7 +50,7 @@ function material(poses,drape) {
 
 function instance(template) {
   const model=clone(template)
-  const skeleton=model.getObjectByName('Visitante').skeleton
+  const skeleton=model.getObjectByName(visitor.model).skeleton
   return {model,skeleton,animate:basicRig(model,Math.random()*Math.PI*2),last:-Infinity,stopAt:0,open:0}
 }
 
@@ -74,7 +74,7 @@ function pose(rig,root,distance,walking,down,yaw,now,game,audio) {
       y=Math.atan2(root.position.z+1.48-camera.position.z,Math.hypot(dx,dy))*interest
     }
   }
-  if (near) rig.cloth ??= garment()
+  if (near) rig.cloth ??= garment(visitor.clothing)
   else if (rig.near) rig.cloth.reset()
   rig.near=near
   rig.last=now
@@ -92,8 +92,8 @@ export function basicBatch(game,name='Visitantes') {
   async function load() {
     loading=true
     try {
-      const gltf=await new GLTFLoader().loadAsync(asset)
-      const source=gltf.scene.getObjectByName('Visitante')
+      const gltf=await new GLTFLoader().loadAsync(visitor.asset)
+      const source=gltf.scene.getObjectByName(visitor.model)
       source.material.dispose()
       if (closed) {
         source.geometry.dispose()
@@ -103,7 +103,7 @@ export function basicBatch(game,name='Visitantes') {
       template=gltf.scene
       const width=source.skeleton.bones.length*4
       poses=new T.DataTexture(new Float32Array(width*capacity*4),width,capacity,T.RGBAFormat,T.FloatType)
-      bindCloth(source)
+      bindCloth(source,visitor.clothing)
       drape=clothTexture(capacity)
       mesh=new T.InstancedMesh(source.geometry,material(poses,drape),capacity)
       skinTones=new T.InstancedBufferAttribute(new Float32Array(capacity*3),3).setUsage(T.DynamicDrawUsage)
@@ -175,7 +175,7 @@ export function basicBatch(game,name='Visitantes') {
       mesh.dispose()
       poses.dispose()
       drape.dispose()
-      template.getObjectByName('Visitante').skeleton.dispose()
+      template.getObjectByName(visitor.model).skeleton.dispose()
     }
   }
 }

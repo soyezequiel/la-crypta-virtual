@@ -4,6 +4,7 @@ import {generateSecretKey,getPublicKey,finalizeEvent} from 'nostr-tools/pure'
 import {npubEncode,nprofileEncode} from 'nostr-tools/nip19'
 import {contacts} from '../src/contacts.js'
 import {startLab} from './mp-lab.mjs'
+import {characters} from '../src/multiplayer/characters.js'
 
 // Ephemeral Nostr identities and two in-memory relays. No real account signs.
 const owner=generateSecretKey(),guest=generateSecretKey(),other=generateSecretKey()
@@ -131,10 +132,10 @@ try {
     }
     await save.click()
     await a.waitForFunction(()=>!lab.pending)
-    await c.waitForFunction(([k,id])=>{
+    await c.waitForFunction(([k,id,model])=>{
       const avatar=avatarFor(k)
-      return avatar?.modelId===id && (id ? avatar.character?.body.getObjectByName(id[0].toUpperCase()+id.slice(1)) : !avatar.character)
-    },[account,id])
+      return avatar?.modelId===id && (id ? avatar.character?.body.getObjectByName(model) : !avatar.character)
+    },[account,id,characters.get(id)?.model])
   }
   for(const [id,name,bones] of [['gorila','Gorila',33],['pantera','Pantera',42],['avestruz','Avestruz',33],['oso','Oso',34]]) {
     await assign(key,id)
