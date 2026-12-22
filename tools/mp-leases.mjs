@@ -1,3 +1,4 @@
+import {beginSession} from '../src/multiplayer/session.js'
 import {generateSecretKey,finalizeEvent} from 'nostr-tools/pure'
 import {authorize} from '../src/multiplayer/identity.js'
 import {share} from '../src/multiplayer/shared.js'
@@ -11,7 +12,8 @@ const create=async()=>{
   const chair={mode:'home',group:new Group(),velocity:new Vector3(),spin:new Vector3(),chair:true}
   const game={doors:{list:[]},bottles:{chairs:[chair]},viewer:{resetView(){}},wake(){}}
   const lab={topic,identity,game,chair,generation:'initial',mesh:{broadcast(){},publish(){}},
-    ids:new Map([[chair,id]]),objects:new Map([[id,chair]]),disconnect(){},status(){},trace(){}}
+    ids:new Map([[chair,id]]),objects:new Map([[id,chair]]),status(){},trace(){}}
+  beginSession(lab)
   share(lab)
   lab.synced('first')
   return lab

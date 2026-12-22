@@ -3,9 +3,12 @@ export function holdVisit(key,session) {
   const locks = navigator.locks
   if (!locks) return Promise.resolve(null)
   return new Promise(resolve=>{
-    locks.request(`${key}:${session}`,{ifAvailable:true},lock=>{
+    const done=locks.request(`${key}:${session}`,{ifAvailable:true},lock=>{
       if (!lock) return resolve(null)
-      return new Promise(release=>resolve(release))
+      return new Promise(release=>resolve(()=>{
+        release()
+        return done
+      }))
     }).catch(()=>resolve(null))
   })
 }

@@ -79,6 +79,14 @@ export function manage(lab) {
   const {layout,bottles}=lab.game
   const {log,restore,refresh}=lab.shared
   const auth=authority(lab)
+  const life=lab.lifecycle
+  life.add(()=>layout.apply(false))
+  life.add(()=>{
+    lab.updateMembers=lab.admin=lab.adminEvent=lab.sendAdmin=lab.blocked=lab.reconcile=null
+    delete bottles.repair
+    delete bottles.canRepair
+    delete layout.intent
+  })
   lab.admin=auth
   lab.blocked=auth.blocked
   lab.adminEvent=auth.receive
@@ -87,7 +95,9 @@ export function manage(lab) {
   }
   const key=lab.identity.account
   const models=key===lab.owner ? modelPanel(lab,auth) : null
+  if (models) life.add(models.dispose)
   const panel=document.createElement('section')
+  life.add(()=>panel.remove())
   panel.innerHTML=`<strong></strong><select aria-label="Visitante"></select>
     <input placeholder="Clave pública en hexadecimal" aria-label="Clave de la cuenta">
     <div><label>Rol de moderación
@@ -99,7 +109,7 @@ export function manage(lab) {
     <button>Montaje</button><button>Restaurar la casa</button>`
   lab.dialog.querySelector('#members').append(panel)
   const [title,users,target,roles,duration,ban,party,reset]=panel.children
-  const notice=s=>lab.dialog.querySelector('p').textContent=s
+  const notice=s=>{if (!life.closed) lab.dialog.querySelector('p').textContent=s}
   const roster=()=>{
     models?.refresh()
     panel.hidden=!auth.animal(key)
@@ -127,7 +137,7 @@ export function manage(lab) {
     if (auth.blocked(key)) queueMicrotask(()=>{
       if (lab.admin===auth && auth.blocked(key)) {
         lab.logout()
-        notice('Esta cuenta tiene una expulsión vigente.')
+        lab.dialog.querySelector('p').textContent='Esta cuenta tiene una expulsión vigente.'
         if (!lab.dialog.open) lab.dialog.showModal()
       }
     })
@@ -156,14 +166,4 @@ export function manage(lab) {
   }
   layout.apply(false)
   roster()
-  const disconnect=lab.disconnect
-  lab.disconnect=()=>{
-    models?.dispose()
-    lab.updateMembers=lab.admin=lab.adminEvent=lab.sendAdmin=lab.blocked=null
-    delete bottles.repair
-    delete bottles.canRepair
-    delete layout.intent
-    layout.apply(false)
-    disconnect()
-  }
 }

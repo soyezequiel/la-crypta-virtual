@@ -9,6 +9,15 @@ export function environment(lab) {
   const {video}=pc
   const checkbox=document.querySelector('#night')
   const original=checkbox.checked
+  const {lifecycle:life}=lab
+  // Restoring the sky calls sync(), which can install score.request again.
+  life.after(()=>{if (sound.score) delete sound.score.request})
+  life.after(()=>{
+    checkbox.disabled=false
+    checkbox.checked=original
+    home.night.value=Number(original)
+  })
+  life.add(()=>{lab.environment=lab.clockMessage=lab.peerConnected=null})
   checkbox.disabled=true
   const ticker=()=>Date.now()
   let sky=null,media=null,offset=0,prevParty=layout.active
@@ -89,7 +98,14 @@ export function environment(lab) {
     const v={night:!home.night.value,until:ticker()+900000}
     if (log.commit('sky',v)) {sky=v;sync()}
   })
+  const skyControl=play.sky
+  life.add(()=>skyControl.remove())
+  life.add(()=>{delete play.sky})
   const stage=sound.toggleStage
+  life.add(()=>{
+    delete pc.intent
+    sound.toggleStage=stage
+  })
   sound.toggleStage=()=>{sound.enable();request('stage')}
   pc.intent=()=>request('video')
   function flightClock(){
@@ -99,23 +115,10 @@ export function environment(lab) {
   }
   lab.environment={sync,request,elapsed,flightClock,peerTime:id=>ticker()+(offsets.get(id)||0),
     get sky(){return sky},get media(){return media}}
-  const timer=setInterval(sync,350),clocks=setInterval(probe,8000)
-  document.addEventListener('visibilitychange',sync)
+  const timer=setInterval(sync,350)
+  life.add(()=>clearInterval(timer))
+  const clocks=setInterval(probe,8000)
+  life.add(()=>clearInterval(clocks))
+  document.addEventListener('visibilitychange',sync,{signal:life.signal})
   sync()
-  const disconnect=lab.disconnect
-  lab.disconnect=()=>{
-    clearInterval(timer)
-    clearInterval(clocks)
-    document.removeEventListener('visibilitychange',sync)
-    play.sky.remove()
-    delete play.sky
-    delete pc.intent
-    sound.toggleStage=stage
-    lab.environment=lab.clockMessage=lab.peerConnected=null
-    disconnect()
-    if (sound.score) delete sound.score.request
-    checkbox.disabled=false
-    checkbox.checked=original
-    home.night.value=Number(original)
-  }
 }

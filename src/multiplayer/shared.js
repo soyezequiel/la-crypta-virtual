@@ -86,6 +86,20 @@ export function share(lab) {
     })
   }
   for (const body of bottles.chairs) addBody(body)
+  const life=lab.lifecycle
+  life.add(()=>{
+    lab.disconnecting=true
+    delete doors.onIntent
+    delete bottles.reserve
+    lab.ready=lab.resync=lab.message=null
+  })
+  // mesh.close still calls left. Suppress handoffs until all peers are gone.
+  life.after(()=>{
+    lab.left=null
+    lab.disconnecting=false
+    if (lab.shared) restore()
+  })
+  life.after(()=>{lab.shared=null})
   const log = journal(lab,(id,value,author,event)=>{
     const adapter=adapters.get(id)
     if (!adapter?.valid(value,author,event) || lab.blocked?.(author,event.created_at)) return false
@@ -237,6 +251,7 @@ export function share(lab) {
       else finish(id,value)
     }
   },motionInterval)
+  life.add(()=>clearInterval(timer))
   function restore() {
     lab.flights?.clear()
     leases.clear()
@@ -245,20 +260,12 @@ export function share(lab) {
       b.tier=slot.tier
       b.unstacking=false
     }
-    for (const [id,value] of original) adapters.get(id).write(value,false)
+    for (const [id,value] of original) {
+      const adapter=adapters.get(id)
+      if (life.closed) life.run(()=>adapter.write(value,false))
+      else adapter.write(value,false)
+    }
     refresh()
   }
   lab.shared = {register,adapters,begin,push,finish,leases,log,restore,refresh,addBody,progress}
-  const disconnect = lab.disconnect
-  lab.disconnect = () => {
-    clearInterval(timer)
-    log.close()
-    delete doors.onIntent
-    delete bottles.reserve
-    lab.disconnecting=true
-    disconnect()
-    lab.disconnecting=false
-    restore()
-    lab.shared = null
-  }
 }

@@ -35,7 +35,6 @@ export function modelPanel(lab,auth) {
     <small>Todos ven el cambio. La cuenta conserva sus permisos.</small>
     <button type="submit" class="primary" disabled>Guardar modelo</button>
     <div role="status"></div>`
-  dialog.querySelector('#members').before(open,panel)
   const accounts=panel.querySelector('select')
   const field=panel.querySelector('#model-key')
   const photo=panel.querySelector('#model-photo')
@@ -71,7 +70,11 @@ export function modelPanel(lab,auth) {
   function stopLookup() {
     const previous=lookup
     lookup=null
-    previous?.sub?.close()
+    if (previous?.sub) {
+      const stop=()=>previous.sub.close()
+      if (lab.lifecycle) lab.lifecycle.run(stop)
+      else stop().catch(console.error)
+    }
   }
   function lookupProfile(key) {
     stopLookup()
@@ -193,8 +196,8 @@ export function modelPanel(lab,auth) {
     } catch { notice.textContent='No se pudo firmar el cambio.' }
     finally {
       busy=false
-      refresh()
       if (lab.admin===auth) {
+        refresh()
         const link=dialog.querySelector('a')
         link.hidden=true
         link.removeAttribute('href')
@@ -216,11 +219,12 @@ export function modelPanel(lab,auth) {
     accounts.focus({preventScroll:true})
   }
   panel.querySelector('#model-back').onclick=()=>{close();open.focus()}
+  dialog.querySelector('#members').before(open,panel)
   dialog.addEventListener('close',close)
   return {refresh,dispose(){
-    close()
     dialog.removeEventListener('close',close)
     open.remove()
     panel.remove()
+    close()
   }}
 }

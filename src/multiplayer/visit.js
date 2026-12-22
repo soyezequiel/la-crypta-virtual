@@ -4,6 +4,7 @@ import {phoneSigner} from '../wall-network.js'
 import {authorize,isKey,kinds,now,owner,restoreIdentity} from './identity.js'
 import {changeVisit,holdVisit,readVisit} from './visit-state.js'
 import './visit.css'
+import {beginSession} from './session.js'
 import {startVisit} from './people.js'
 import {share} from './shared.js'
 import {manage} from './admin.js'
@@ -39,23 +40,42 @@ export function mount(lab) {
   if (!lab.test) find('#alias').hidden=find('#simulate').hidden=true
   const notice = text => find('p').textContent = text
   const storageKey = `${lab.topic}:visit`
-  let attempt, approval, timer, activeVisit, pageLeft = false
+  let attempt, restoring, approval, activeVisit, previousLock, pageLeft = false
   lab.owner = owner
   lab.dialog = dialog
   lab.connect = () => {
-    lab.generation='initial'
-    startVisit(lab)
-    share(lab)
-    manage(lab)
-    appearance(lab)
-    social(lab)
-    fixtures(lab)
-    inventory(lab)
-    falls(lab)
-    flights(lab)
-    pool(lab)
-    environment(lab)
-    lab.shared.restore()
+    if (!lab.identity || activeVisit?.started) return
+    if (activeVisit) activeVisit.started=true
+    const life=beginSession(lab)
+    const {identity}=lab
+    const visit=activeVisit
+    life.initialize(()=>{
+      try {
+        lab.generation='initial'
+        for (const start of [startVisit,share,manage,appearance,social,fixtures,inventory,falls,flights,pool,environment]) {
+          if (life.closed) return
+          start(lab)
+        }
+        lab.shared.restore()
+        const timer=setInterval(()=>{if (now()>=identity.until) logout()},1000)
+        life.add(()=>clearInterval(timer))
+        life.add(cancelApproval)
+        update()
+      } finally {
+        // Leave is signed during mesh.close. Keep the lock until restoration.
+        life.after(identity.close)
+        if (visit?.release) life.after(()=>{
+          previousLock=visit.release()
+          return previousLock
+        })
+        life.after(()=>{
+          lab.identity=lab.signer=lab.adminSigner=lab.profile=null
+          activeVisit=null
+          find('#members').replaceChildren()
+          update()
+        })
+      }
+    })
   }
   function update() {
     button.textContent = lab.identity ? 'En la casa' : 'Entrar con Nostr'
@@ -63,26 +83,25 @@ export function mount(lab) {
     find('#access').hidden = !!lab.identity
     find('#logout').hidden = find('#members').hidden = !lab.identity
   }
-  function disconnect() {
-    if (!lab.identity) return
-    clearInterval(timer)
+  function cancelApproval() {
     approval?.abort()
-    approval = null
-    try { lab.disconnect?.() }
-    finally {
-      lab.identity.close()
-      lab.identity = lab.signer = lab.adminSigner = null
-      activeVisit.release?.()
-      activeVisit = null
-      find('#members').replaceChildren()
-      update()
-    }
+    approval=null
+  }
+  function cancelAttempt() {
+    attempt?.abort()
+    attempt=null
+    find('#access').hidden=!!lab.identity
+  }
+  function disconnect() {
+    restoring=null
+    cancelAttempt()
+    lab.disconnect?.()
   }
   function forget(record) {
     return changeVisit(storageKey,current=>current===record ? null : undefined)
   }
   function logout() {
-    if (!activeVisit) return
+    if (!activeVisit) return disconnect()
     const removal = forget(activeVisit.record)
     disconnect()
     notice('Sesión cerrada')
@@ -94,9 +113,9 @@ export function mount(lab) {
     dialog.showModal()
   }
   dialog.onclose = () => {
-    attempt?.abort()
-    approval?.abort()
-    approval = null
+    if (dialog.open) return
+    cancelAttempt()
+    cancelApproval()
     find('a').hidden = true
     find('a').removeAttribute('href')
   }
@@ -132,20 +151,19 @@ export function mount(lab) {
     }
     lab.profile = {name:typeof saved.name === 'string' && saved.name.slice(0,32) || identity.account.slice(0,10)}
     lab.connect()
-    timer = setInterval(()=>{ if (now() >= identity.until) logout() },1000)
-    update()
   }
   async function login(mode) {
-    if (attempt || lab.identity) return
-    attempt = new AbortController()
-    const {signal} = attempt
-    let identity, release
+    if (pageLeft || attempt || lab.identity) return
+    restoring=null
+    const current=attempt=new AbortController()
+    const {signal}=current
+    let identity, release, handedOff=false
     find('#access').hidden = true
     notice('Esperando la firma…')
     try {
       const guestKey = mode === 'simulate' ? generateSecretKey() : null
       const signer = guestKey ? simulated(guestKey) : mode === 'byPhone' ? phone(signal) : extension()
-      identity = await authorize(lab.topic,signer)
+      identity = await authorize(lab.topic,signer,signal)
       if (signal.aborted) return
       const saved = {mode,identity:identity.remember(),
         name:guestKey ? find('#alias').value.trim() : '',
@@ -153,30 +171,34 @@ export function mount(lab) {
       const record = JSON.stringify(saved)
       release = await holdVisit(storageKey,identity.session)
       if (signal.aborted) return
+      handedOff=true
       connect(identity,saved,record,release,signer)
-      if (release) await changeVisit(storageKey,()=>signal.aborted ? undefined : record)
-      if (signal.aborted) {
+      if (release) await changeVisit(storageKey,()=>signal.aborted || lab.identity!==identity ? undefined : record)
+      if (signal.aborted || lab.identity!==identity) {
         if (lab.identity === identity) await logout()
         return
       }
       dialog.close()
       enter.click()
     } catch (e) {
+      if (!signal.aborted) notice(e.message || 'Se canceló la firma')
       if (identity && lab.identity === identity) disconnect()
-      notice(e.message || 'Se canceló la firma')
     } finally {
-      if (identity && lab.identity !== identity) {
-        identity.close()
+      if (!handedOff) {
+        identity?.close()
         release?.()
       }
-      attempt = null
-      find('#access').hidden = !!lab.identity
+      if (attempt===current) {
+        attempt=null
+        find('#access').hidden=!!lab.identity
+      }
     }
   }
   async function resume() {
     const record = readVisit(storageKey)
-    if (!record) return
-    let identity, release
+    if (!record || attempt || restoring || lab.identity) return
+    const current=restoring=Symbol()
+    let identity, release, handedOff=false
     try {
       const saved = JSON.parse(record)
       identity = restoreIdentity(lab.topic,saved.identity)
@@ -186,16 +208,20 @@ export function mount(lab) {
         signer = simulated(hexToBytes(saved.guestKey))
         if (signer.getPublicKey() !== identity.account) throw Error('La cuenta cambió')
       } else if (!['extension','byPhone'].includes(saved.mode)) throw Error('Sesión inválida')
+      // A persisted page can return before the lock callback has settled.
+      if (previousLock) await previousLock
+      if (restoring!==current) return
       release = await holdVisit(storageKey,identity.session)
-      if (!release || pageLeft || attempt || lab.identity || readVisit(storageKey) !== record) return
+      if (!release || restoring!==current || pageLeft || lab.identity || readVisit(storageKey)!==record) return
       if (now() >= identity.until) throw Error('Sesión vencida')
+      handedOff=true
       connect(identity,saved,record,release,signer)
     } catch {
-      await forget(record)
-      if (identity && lab.identity === identity) disconnect()
+      if (restoring===current) await forget(record)
     } finally {
-      if (identity && lab.identity !== identity) {
-        identity.close()
+      if (restoring===current) restoring=null
+      if (!handedOff) {
+        identity?.close()
         release?.()
       }
     }
@@ -205,7 +231,6 @@ export function mount(lab) {
   update()
   window.addEventListener('pagehide',()=>{
     pageLeft = true
-    attempt?.abort()
     disconnect()
   })
   window.addEventListener('pageshow',event=>{

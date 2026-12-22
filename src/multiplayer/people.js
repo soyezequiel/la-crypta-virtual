@@ -85,16 +85,38 @@ function restore(game,key) {
 }
 
 export function startVisit(lab) {
+  const life=lab.lifecycle
   const {game,identity} = lab
   const {camera,walker,doors,wake,state,scene} = game
   const key = lab.topic + ':position:' + identity.account
+  life.add(wake)
+  life.add(()=>game.viewer.resetView())
+  life.add(()=>{
+    lab.mesh=lab.avatars=lab.status=lab.frame=lab.refreshCharacters=null
+  })
   restore(game,key)
   const badge = document.createElement('div')
   badge.id = 'presence'
+  life.add(()=>badge.remove())
   document.body.append(badge)
   const point = new T.Vector3()
-  const avatars = new Map(),bodies=fallbackModels(scene),visitors=basicBatch(game)
+  const avatars = new Map(),bodies=fallbackModels(scene)
+  life.add(()=>bodies.dispose())
+  const visitors=basicBatch(game)
+  life.add(()=>visitors.dispose())
+  life.add(()=>game.viewer.mirrors?.releasePlayer())
+  function removeAvatar(id) {
+    const model=avatars.get(id)
+    if (!model) return
+    avatars.delete(id)
+    life.run(()=>model.character?.dispose())
+    life.run(()=>model.basic?.skeleton.dispose())
+    life.run(()=>model.remove())
+    if (model.character) life.run(()=>game.viewer.resetView())
+  }
+  life.add(()=>{for (const id of avatars.keys()) removeAvatar(id)})
   let animationTimer
+  life.add(()=>clearTimeout(animationTimer))
   function applyColors(avatar) {
     const colors=avatar.colors?.model===avatar.modelId ? avatar.colors : null
     avatar.color.set(avatar.modelId ? avatar.defaultColor : colors?.cloth || avatar.defaultColor)
@@ -126,7 +148,7 @@ export function startVisit(lab) {
       game.viewer.resetView()
       wake()
     } catch (error) {
-      if (avatar.request!==request) return
+      if (avatars.get(peer.id)!==avatar || avatar.request!==request) return
       avatar.modelId=null
       console.warn('No se pudo cargar el modelo. Se mantiene el avatar básico.',error)
     }
@@ -230,14 +252,7 @@ export function startVisit(lab) {
       status()
     },
     left(peer) {
-      const character=avatars.get(peer.id)?.character
-      if (character) {
-        character.dispose()
-        game.viewer.resetView()
-      }
-      avatars.get(peer.id)?.basic?.skeleton.dispose()
-      avatars.get(peer.id)?.remove()
-      avatars.delete(peer.id)
+      removeAvatar(peer.id)
       lab.left?.(peer)
       status()
     },
@@ -248,11 +263,14 @@ export function startVisit(lab) {
     ack:(...args)=>lab.ack?.(...args),
     blocked:account=>lab.blocked?.(account)
   }
-  lab.mesh = mesh(lab,handlers)
+  lab.mesh=mesh(lab,handlers)
   lab.avatars = avatars
   lab.status = status
   const motion = setInterval(sendPose,motionInterval)
+  life.add(()=>clearInterval(motion))
   const saveTimer = setInterval(save,1500)
+  life.add(()=>clearInterval(saveTimer))
+  life.add(save)
   status()
   function resume() {
     if (document.hidden) save()
@@ -262,7 +280,7 @@ export function startVisit(lab) {
       lab.resync?.()
     }
   }
-  document.addEventListener('visibilitychange',resume)
+  document.addEventListener('visibilitychange',resume,{signal:life.signal})
   lab.frame = () => {
     const now=performance.now()
     let moving = lab.shared?.progress(now),animationDelay=0
@@ -328,27 +346,5 @@ export function startVisit(lab) {
     if (animationDelay && !animationTimer)
       animationTimer=setTimeout(()=>{animationTimer=null;wake()},animationDelay)
     return moving||!!lab.fall
-  }
-  lab.disconnect = () => {
-    save()
-    clearInterval(motion)
-    clearInterval(saveTimer)
-    document.removeEventListener('visibilitychange',resume)
-    lab.mesh.close()
-    clearTimeout(animationTimer)
-    lab.refreshCharacters=null
-    for (const avatar of avatars.values()) {
-      avatar.character?.dispose()
-      avatar.basic?.skeleton.dispose()
-      avatar.remove()
-    }
-    avatars.clear()
-    game.viewer.mirrors?.releasePlayer()
-    visitors.dispose()
-    bodies.dispose()
-    badge.remove()
-    lab.frame = lab.disconnect = null
-    game.viewer.resetView()
-    wake()
   }
 }

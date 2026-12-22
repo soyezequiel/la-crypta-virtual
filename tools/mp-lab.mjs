@@ -5,6 +5,10 @@ import {verifyEvent} from 'nostr-tools/pure'
 import {matchFilters} from 'nostr-tools/filter'
 import {pathToFileURL} from 'node:url'
 
+// Opt in only for isolated Chrome tests on hosts without mDNS resolution.
+export const loopback=process.argv.includes('--loopback')
+  ? ['--allow-loopback-in-peer-connection','--disable-features=WebRtcHideLocalIpsWithMdns'] : []
+
 const site = 'work/multiplayer/site'
 const localGame = 'work/multiplayer/local'
 

@@ -60,6 +60,16 @@ export function history(lab, accept, apply) {
 
 export function journal(lab,accept,apply) {
   const log = history(lab,accept,apply)
+  let retry,checkpoint,closed=false
+  function close() {
+    if (closed) return
+    closed=true
+    clearInterval(retry)
+    clearInterval(checkpoint)
+    lab.event=lab.ack=lab.synced=null
+    lab.loaded=lab.pending=lab.incomplete=false
+  }
+  lab.lifecycle?.add(close)
   const pending = new Map()
   const reads = new Map()
   const prefix = lab.topic + ':outbox:'
@@ -92,6 +102,7 @@ export function journal(lab,accept,apply) {
     lab.trace(phase,{id:e.id,author:grant.pubkey,object,previous})
   }
   function receive(event,url) {
+    if (closed) return
     const admin = event.kind === kinds.admin
     if (admin && !lab.adminEvent?.(event)) return
     if (event.kind === kinds.snapshot) {
@@ -129,7 +140,7 @@ export function journal(lab,accept,apply) {
     }
   }
   function commit(object,value,previous=log.head(object)) {
-    if (previous !== log.head(object) || !lab.loaded || lab.incomplete) return false
+    if (closed || previous !== log.head(object) || !lab.loaded || lab.incomplete) return false
     const event = lab.identity.sign(kinds.change,{
       grant:lab.identity.grant,generation:lab.generation,object,previous,value
     })
@@ -165,6 +176,7 @@ export function journal(lab,accept,apply) {
     ws.send(JSON.stringify(['CLOSE',sub]))
   }
   lab.synced = url => {
+    if (closed) return
     if (!lab.loaded) replay()
     lab.loaded = true
     lab.game?.wake?.()
@@ -173,7 +185,7 @@ export function journal(lab,accept,apply) {
     nextRetry = 0
     lab.status()
   }
-  const retry = setInterval(()=>{
+  retry = setInterval(()=>{
     if (!lab.loaded || !pending.size || Date.now()<nextRetry) return
     const sockets=[...lab.mesh.sockets.values()]
     if (!sockets.some(ws=>ws.caughtUp) || sockets.some(ws=>!ws.caughtUp)) return
@@ -186,7 +198,7 @@ export function journal(lab,accept,apply) {
     nextRetry = Date.now()+delay
     delay = Math.min(30000,delay*2)
   },500)
-  const checkpoint = setInterval(()=>{
+  checkpoint = setInterval(()=>{
     if (!changed || pending.size || !log.events.size || now()>=lab.identity.until) return
     if ([...lab.mesh.peers.keys()].some(id=>id<lab.identity.session)) return
     // Incremental checkpoints retain the original signatures, never trajectories.
@@ -211,9 +223,5 @@ export function journal(lab,accept,apply) {
     changed = false
     log.reset(generation)
   }
-  return {...log,commit,sync,receive,reset,pending,track,retryDeferred,close(){
-    clearInterval(retry)
-    clearInterval(checkpoint)
-    lab.loaded = lab.pending = false
-  }}
+  return {...log,commit,sync,receive,reset,pending,track,retryDeferred,close}
 }

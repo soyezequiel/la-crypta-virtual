@@ -6,7 +6,16 @@ export function inventory(lab) {
   const {bottles,cafe,camera,home,state}=game
   const {addBody,register,leases,begin,adapters,log,finish}=shared
   const cup=cafe.body,cupId=ids.get(cup)
-  const inspect=lab.inspectWorld
+  const inspect=lab.inspectWorld,reserve=bottles.reserve
+  const life=lab.lifecycle
+  life.add(()=>{
+    bottles.reserve=reserve
+    lab.inspectWorld=inspect
+    delete cup.reserve
+    delete cup.schedule
+    delete cup.receipt
+    lab.orphan=lab.onReset=lab.interact=null
+  })
   const broken=new Set()
   let tank=null
   // Only a locally verified receipt can enqueue coffee. Peers may suppress
@@ -16,6 +25,7 @@ export function inventory(lab) {
   cup.receipt=async(sats,payment)=>{
     const data=new TextEncoder().encode(lab.topic+'|'+payment)
     const digest=await crypto.subtle.digest('SHA-256',data)
+    if (life.closed) return
     const token=Array.from(new Uint8Array(digest),n=>n.toString(16).padStart(2,'0')).join('')
     if (prepared.has(token) || orders.has(token)) return
     const rank=[identity.session,...mesh.peers.keys()].sort().indexOf(identity.session)
@@ -113,7 +123,6 @@ export function inventory(lab) {
     tank=source||null
     return true
   }
-  const reserve=bottles.reserve
   bottles.reserve=b=>{
     const frame=leases.get(cupId)?.frame?.value
     if (tank===b || cafe.state==='fill' && tankFor(cup.read())===b ||
@@ -133,6 +142,7 @@ export function inventory(lab) {
   give.type=decline.type='button'
   decline.textContent='J · Rechazar'
   give.hidden=decline.hidden=true
+  life.add(()=>{give.remove();decline.remove()})
   bar.append(give,decline)
   let outgoing,incoming,waiting,near
   const close=p=>p?.channel?.readyState==='open' && p.pose && camera.position.distanceTo(p.pose)<2.5 &&
@@ -162,7 +172,7 @@ export function inventory(lab) {
     if (e.code==='KeyH') action()
     if (e.code==='KeyJ') respond(false)
   }
-  window.addEventListener('keydown',key)
+  window.addEventListener('keydown',key,{signal:life.signal})
   lab.interact=(peer,m)=>{
     if (!['answer','offer','take'].includes(m.type)) return lab.hitMessage?.(peer,m)
     if (!close(peer) || typeof m.nonce!=='string' || m.nonce.length>50) return
@@ -221,13 +231,4 @@ export function inventory(lab) {
     give.textContent=incoming?'H · Recibir de '+incoming.peer.name:outgoing?'Esperando…':'H · Dar a '+(near?.name||'')
   }
   lab.onReset=()=>{incoming=outgoing=waiting=tank=brewing=recovered=null;broken.clear()}
-  const disconnect=lab.disconnect
-  lab.disconnect=()=>{
-    window.removeEventListener('keydown',key)
-    delete cup.reserve
-    delete cup.schedule
-    delete cup.receipt
-    lab.orphan=lab.onReset=lab.interact=null
-    disconnect()
-  }
 }

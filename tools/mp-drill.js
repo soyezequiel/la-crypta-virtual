@@ -1,3 +1,4 @@
+import {beginSession} from '../src/multiplayer/session.js'
 import {mesh} from '../src/multiplayer/mesh.js'
 import {share} from '../src/multiplayer/shared.js'
 import {pool} from '../src/multiplayer/pool.js'
@@ -24,6 +25,7 @@ async function join() {
   const game={table,bottles:{chairs:[chair]},doors:{list:[]},viewer:{resetView(){}},wake(){}}
   const lab = {identity,topic,relays,profile:{name:'Ensayo'},received:0,game,chair,generation:'initial',
     objects:new Map([['chair',chair],['pool',table]]),ids:new Map([[chair,'chair']]),trace(){},status(){}}
+  const life=beginSession(lab)
   lab.mesh = mesh(lab,{
     blocked:account=>!!listener && account!==listener,
     data(peer,message) {
@@ -47,7 +49,8 @@ async function join() {
     lab.flights.update()
     table.update()
   },10)
-  lab.disconnect=()=>{clearInterval(timer);lab.mesh.close()}
+  life.add(()=>clearInterval(timer))
+  life.after(identity.close)
   share(lab)
   floor(lab)
   if (new URLSearchParams(location.search).has('pair')) lab.pair()

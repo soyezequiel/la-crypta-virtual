@@ -1,8 +1,16 @@
 import {indexWorld, mapVersion, protocolVersion} from './world.js'
 import {poseOf} from './shared.js'
 import {localRelays} from '../local-relays.js'
+import {createLifecycle} from './core/lifecycle.js'
 
-const test=import.meta.env.MODE==='multiplayer-test'||import.meta.env.MODE==='multiplayer-local'
+export function beginSession(lab) {
+  if (lab.lifecycle && !lab.lifecycle.closed) throw Error('Visit already active')
+  const life=lab.lifecycle=createLifecycle()
+  lab.disconnect=life.dispose
+  return life
+}
+
+const test=import.meta.env?.MODE==='multiplayer-test'||import.meta.env?.MODE==='multiplayer-local'
 export function createWorld(scene) {
   const world = test ? new URLSearchParams(location.search).get('multijugador') || 'local' : 'casa'
   if (!/^[a-z0-9-]{1,48}$/.test(world)) return

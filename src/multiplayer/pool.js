@@ -53,9 +53,5 @@ export function pool(lab) {
     }
   })
   table.onShot=shot=>!lab.disconnecting && log.commit('pool',{v:1,at:Date.now(),...shot})
-  const disconnect=lab.disconnect
-  lab.disconnect=()=>{
-    delete table.onShot
-    disconnect()
-  }
+  lab.lifecycle.add(()=>{delete table.onShot})
 }

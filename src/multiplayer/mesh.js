@@ -22,7 +22,8 @@ function voiceDescription({type,sdp}) {
 }
 
 export function mesh(lab, handlers) {
-  const {topic,identity,relays} = lab
+  const {topic,identity,relays,lifecycle} = lab
+  const {run}=lifecycle
   const self = identity.session
   const peers = new Map(), sockets = new Map(), seen = new Set()
   const timers = new Set()
@@ -34,17 +35,32 @@ export function mesh(lab, handlers) {
     for (const ws of sockets.values()) send(ws,'EVENT',event)
   }
   function announce(leave=false) {
-    if (now() >= identity.until) return
+    if (stopped && !leave || now() >= identity.until) return
     publish(identity.sign(kinds.presence,{grant:identity.grant,name:lab.profile.name,leave,stamp:Date.now()}))
   }
   function direct(id,message) {
     if (stopped || now() >= identity.until) return
     publish(identity.sign(kinds.direct,{to:id,body:identity.seal(id,message),grant:identity.grant}))
   }
+  function closeRound(peer) {
+    const {pc,channel,motion,stream}=peer
+    if (!pc) return
+    peer.pc=peer.channel=peer.motion=peer.sender=peer.stream=null
+    peer.switching=false
+    peer.finishIce?.()
+    pc.ontrack=pc.onconnectionstatechange=null
+    for (const data of [channel,motion]) if (data) {
+      data.onopen=data.onclose=data.onmessage=null
+      run(()=>data.close())
+    }
+    run(()=>pc.close())
+    if (stream) for (const track of stream.getTracks()) run(()=>track.stop())
+  }
   function drop(peer,reason='leave') {
-    if (!peers.delete(peer.id)) return
+    if (peers.get(peer.id)!==peer) return
+    peers.delete(peer.id)
     lab.lastDisconnect={reason,age:Date.now()-peer.last,state:peer.pc?.connectionState}
-    peer.pc?.close()
+    closeRound(peer)
     handlers.left?.(peer)
   }
   function deliver(peer,message) {
@@ -67,14 +83,19 @@ export function mesh(lab, handlers) {
   }
   async function describe(peer,offer) {
     const pc = peer.pc
-    await pc.setLocalDescription(offer ? await pc.createOffer() : await pc.createAnswer())
+    const description=offer ? await pc.createOffer() : await pc.createAnswer()
+    if (peer.pc!==pc) return
+    await pc.setLocalDescription(description)
+    if (peer.pc!==pc) return
     if (pc.iceGatheringState !== 'complete') await new Promise(resolve=>{
       const finish = () => {
+        peer.finishIce=null
         clearTimeout(timeout)
         pc.removeEventListener('icegatheringstatechange',change)
         resolve()
       }
       const change = () => { if (pc.iceGatheringState === 'complete') finish() }
+      peer.finishIce=finish
       const timeout = setTimeout(finish,3500)
       pc.addEventListener('icegatheringstatechange',change)
     })
@@ -83,7 +104,8 @@ export function mesh(lab, handlers) {
     }
   }
   function dial(peer,round=crypto.randomUUID()) {
-    peer.pc?.close()
+    if (peer.stream) handlers.track?.(peer)
+    closeRound(peer)
     peer.round = round
     peer.started = Date.now()
     const pc = new RTCPeerConnection({iceServers:lab.iceServers ?? []})
@@ -124,6 +146,10 @@ export function mesh(lab, handlers) {
     }
     return pc
   }
+  function offer(peer) {
+    const pc=dial(peer)
+    describe(peer,true).catch(()=>{if (peer.pc===pc) peer.limited=true})
+  }
   function discover(event,data) {
     const id = event.pubkey
     const grant = validGrant(data.grant,topic)
@@ -138,10 +164,7 @@ export function mesh(lab, handlers) {
       for (const ws of sockets.values()) queryProfile(ws,peer.account)
       // The higher ID answers presence so a late subscriber can make its offer.
       if (self > id && event.kind === kinds.presence) direct(id,{hello:lab.profile.name})
-      if (self < id) {
-        dial(peer)
-        describe(peer,true).catch(()=>{peer.limited=true})
-      }
+      if (self < id) offer(peer)
     }
     if (peer.account !== data.grant.pubkey) return
     peer.last = Date.now()
@@ -200,6 +223,7 @@ export function mesh(lab, handlers) {
     const ws = new WebSocket(url)
     sockets.set(url,ws)
     ws.onopen = () => {
+      if (stopped) return
       retry = 1000
       send(ws,'REQ','house',{'#t':[topic],kinds:[kinds.admin,kinds.change,kinds.snapshot]})
       send(ws,'REQ','live',{'#t':[topic],kinds:[kinds.presence,kinds.direct],limit:0})
@@ -230,10 +254,28 @@ export function mesh(lab, handlers) {
       timers.add(timer)
     }
   }
+  let ticks=0,heartbeat
+  function close() {
+    if (stopped) return
+    stopped=true
+    run(()=>broadcast({type:'leave'}))
+    run(()=>announce(true))
+    clearInterval(heartbeat)
+    for (const timer of timers) clearTimeout(timer)
+    timers.clear()
+    for (const peer of peers.values()) run(()=>drop(peer))
+    for (const ws of sockets.values()) {
+      ws.onopen=ws.onmessage=ws.onclose=null
+      run(()=>ws.close())
+    }
+    sockets.clear()
+    seen.clear()
+  }
+  const network={peers,sockets,broadcast,transmit,publish,drop,announce,close}
+  lifecycle.add(()=>network.close())
   lab.profile.account = identity.account
   for (const url of relays) connect(url)
-  let ticks = 0
-  const heartbeat = setInterval(()=>{
+  heartbeat = setInterval(()=>{
     if (++ticks%4 === 0) announce()
     for (const peer of peers.values()) {
       const expired = now() >= peer.until || handlers.blocked?.(peer.account)
@@ -247,21 +289,11 @@ export function mesh(lab, handlers) {
       } else if (Date.now()-peer.started > 6000) {
         peer.limited = true
         if (self < peer.id && Date.now()-peer.started > 14000) {
-          dial(peer)
-          describe(peer,true).catch(()=>{peer.limited=true})
+          offer(peer)
         }
       }
     }
     handlers.status?.()
   },3000)
-  return {peers,sockets,broadcast,transmit,publish,drop,announce,
-    close() {
-      broadcast({type:'leave'})
-      announce(true)
-      stopped = true
-      clearInterval(heartbeat)
-      for (const timer of timers) clearTimeout(timer)
-      for (const peer of peers.values()) drop(peer)
-      for (const ws of sockets.values()) ws.close()
-    }}
+  return network
 }

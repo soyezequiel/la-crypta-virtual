@@ -47,12 +47,10 @@ export function falls(lab) {
     }
     lab.fall=down
   }
-  const disconnect=lab.disconnect
-  lab.disconnect=()=>{
+  lab.lifecycle.add(()=>{
     walker.tick=tick
     camera.position.z+=lab.fall*1.08||0
-    walker.aim()
     lab.fall=lab.fellAt=lab.impact=null
-    disconnect()
-  }
+    walker.aim()
+  })
 }

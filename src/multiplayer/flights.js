@@ -25,6 +25,12 @@ export function flights(lab,clock=()=>performance.now()) {
       Math.hypot(...f.velocity)<=35 && Math.hypot(...f.spin)<=35 &&
       typeof f.thrown==='boolean'
   }
+  lab.lifecycle.add(()=>{
+    active.clear()
+    delete bottles.released
+    delete bottles.flights
+    delete lab.flights
+  })
   bottles.released=(b,thrown)=>{
     const id=ids.get(b), lease=leases.get(id)
     if (lease?.owner!==identity.session) return false
@@ -179,12 +185,4 @@ export function flights(lab,clock=()=>performance.now()) {
   }
   lab.flights=bottles.flights={valid,start,has,active:b=>has(ids.get(b)),update,
     cancel,clear:()=>active.clear()}
-  const disconnect=lab.disconnect
-  lab.disconnect=()=>{
-    active.clear()
-    delete bottles.released
-    delete bottles.flights
-    delete lab.flights
-    disconnect()
-  }
 }

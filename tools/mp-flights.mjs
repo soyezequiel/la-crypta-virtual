@@ -1,3 +1,4 @@
+import {beginSession} from '../src/multiplayer/session.js'
 import assert from 'node:assert/strict'
 import {Group,Vector3} from 'three'
 import {generateSecretKey,finalizeEvent} from 'nostr-tools/pure'
@@ -11,8 +12,9 @@ async function run(hz,chain=false){
   const game={doors:{list:[]},bottles:{chairs:[chair]},viewer:{resetView(){}},wake(){}}
   const events=[]
   const lab={identity,topic,game,chair,objects:new Map([['chair',chair]]),ids:new Map([[chair,'chair']]),
-    generation:'initial',mesh:{peers:new Map(),publish:e=>events.push(e),broadcast(){}},disconnect(){},trace(){},status(){}}
+    generation:'initial',mesh:{peers:new Map(),publish:e=>events.push(e),broadcast(){}},trace(){},status(){}}
   let now=0
+  beginSession(lab)
   share(lab)
   lab.synced('first')
   floor(lab,()=>now)

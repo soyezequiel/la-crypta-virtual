@@ -1,3 +1,4 @@
+import {beginSession} from '../src/multiplayer/session.js'
 import assert from 'node:assert/strict'
 import {generateSecretKey,finalizeEvent} from 'nostr-tools/pure'
 import {authorize} from '../src/multiplayer/identity.js'
@@ -15,7 +16,8 @@ async function client(){
   const messages=[]
   const lab={topic,identity,game,generation:'initial',messages,table,
     mesh:{broadcast:m=>messages.push(m),publish(){}},
-    ids:new Map(),objects:new Map([['pool',table]]),disconnect(){},status(){},trace(){}}
+    ids:new Map(),objects:new Map([['pool',table]]),status(){},trace(){}}
+  beginSession(lab)
   share(lab)
   pool(lab)
   lab.synced('first')

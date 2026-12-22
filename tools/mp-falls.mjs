@@ -1,3 +1,4 @@
+import {beginSession} from '../src/multiplayer/session.js'
 import assert from 'node:assert/strict'
 import {PerspectiveCamera,Group} from 'three'
 import {falls,fallAt} from '../src/multiplayer/falls.js'
@@ -7,8 +8,9 @@ camera.position.z=1.56
 const chair={chair:true,group:new Group()}
 const walker={stop(){},aim(){camera.rotation.set(0,0,0)},tick(){camera.position.z=1.56;this.aim()}}
 const bottles={held:chair,release(){drops++}}
-const lab={objects:new Map([['chair',chair]]),game:{camera,walker,bottles,cafe:{},wake(){}},disconnect(){}}
+const lab={objects:new Map([['chair',chair]]),game:{camera,walker,bottles,cafe:{},wake(){}}}
 globalThis.performance={now:()=>t}
+beginSession(lab)
 falls(lab)
 const peer={pose:{x:2,y:0,z:1.56}}
 const hit={id:'chair',from:[1,0,1],value:{p:[-.2,0,1]},speed:1,throwId:'one'}

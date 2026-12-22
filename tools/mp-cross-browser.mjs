@@ -1,9 +1,9 @@
 import {chromium} from 'playwright'
 import assert from 'node:assert/strict'
-import {startLab} from './mp-lab.mjs'
+import {startLab,loopback} from './mp-lab.mjs'
 
 const server=await startLab()
-const options={channel:'chrome',args:['--disable-background-timer-throttling','--disable-renderer-backgrounding']}
+const options={channel:'chrome',args:[...loopback,'--disable-background-timer-throttling','--disable-renderer-backgrounding']}
 const browsers=[]
 const errors=[]
 const read=()=>drill.clients[0].game.bottles.containers.map(b=>[b.mode,...b.group.position.toArray(),...b.group.quaternion.toArray()])

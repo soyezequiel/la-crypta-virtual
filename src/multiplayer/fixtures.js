@@ -23,12 +23,10 @@ export function fixtures(lab) {
       if (b.mode==='free' && !leases.has(id)) begin(id)
     }
   }
-  const disconnect=lab.disconnect
-  lab.disconnect=()=>{
+  lab.lifecycle.add(()=>{
     delete play.onLight
     delete play.onFire
     monument.toggle=toggle
     lab.inspectWorld=null
-    disconnect()
-  }
+  })
 }

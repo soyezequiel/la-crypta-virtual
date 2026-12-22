@@ -1,9 +1,9 @@
 import {chromium} from 'playwright'
 import assert from 'node:assert/strict'
-import {startLab} from './mp-lab.mjs'
+import {startLab,loopback} from './mp-lab.mjs'
 
 const server=await startLab()
-const browser=await chromium.launch({channel:'chrome'})
+const browser=await chromium.launch({channel:'chrome',args:loopback})
 const page=await browser.newPage()
 const errors=[]
 page.on('pageerror',e=>errors.push(e.message))

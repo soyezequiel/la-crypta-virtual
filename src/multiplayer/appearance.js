@@ -32,6 +32,9 @@ export function appearance(lab) {
     <div id="appearance-options"></div>
     <button type="submit" class="primary">Guardar colores</button>
     <div role="status"></div>`
+  const life=lab.lifecycle
+  life.add(()=>open.remove())
+  life.add(()=>form.remove())
   dialog.querySelector('#open-models,#members').before(open,form)
   const find=s=>form.querySelector(s)
   const save=find('[type=submit]'),stage=find('#appearance-preview'),notice=find('[role=status]')
@@ -151,7 +154,9 @@ export function appearance(lab) {
     lab.mesh.broadcast(lab.appearance.packet)
     render()
   }
-  dialog.addEventListener('close',close)
+  life.add(()=>{lab.appearance=null})
+  life.add(close)
+  dialog.addEventListener('close',close,{signal:life.signal})
   load()
   lab.appearance={
     get packet(){return {type:'colors',...saved}},
@@ -162,14 +167,5 @@ export function appearance(lab) {
       if (!form.hidden) show()
     },
     updateDefault(){if (!form.hidden && !model && !draft.cloth) render()}
-  }
-  const disconnect=lab.disconnect
-  lab.disconnect=()=>{
-    close()
-    dialog.removeEventListener('close',close)
-    open.remove()
-    form.remove()
-    lab.appearance=null
-    disconnect()
   }
 }

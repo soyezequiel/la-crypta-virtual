@@ -14,6 +14,8 @@
     "test:scale": "node tools/mp-scale.mjs",
     "test:continuity": "node tools/mp-scale.mjs --continuity",
     "test:stage": "node tools/mp-check.mjs",
+    "test:lifecycle": "node --expose-gc --test tools/mp-lifecycle-unit.mjs && node tools/mp-lifecycle.mjs && node tools/mp-lifecycle.mjs --quick && node tools/mp-lifecycle.mjs --partial && node tools/mp-lifecycle.mjs --faults",
+    "test:lifecycle:stress": "node tools/mp-lifecycle.mjs --stress",
     "build:multiplayer": "vite build --mode multiplayer-test --base=./ --outDir work/multiplayer/site",
     "test:multiplayer": "node tools/multiplayer-test.mjs",
     "test": "node tools/routes.mjs && node tools/crossings.mjs && node tools/motion.mjs && node tools/occlusion.mjs && node tools/acoustics.mjs && node tools/fluids.mjs && node tools/interaction-geometry.mjs && node tools/bottle-physics.mjs && node tools/billiards.mjs",

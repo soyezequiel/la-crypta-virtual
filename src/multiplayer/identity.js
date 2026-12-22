@@ -26,15 +26,22 @@ export function validGrant(event,topic,at=now()) {
       at < data.until && isKey(data.session) && verifyEvent(event) && data
   } catch { return false }
 }
-export async function authorize(topic,signer) {
+export async function authorize(topic,signer,signal) {
   const secret = generateSecretKey()
-  const session = getPublicKey(secret)
-  const account = await signer.getPublicKey?.()
-  const request = template(topic,kinds.grant,{})
-  const until = request.created_at + duration
-  request.content = JSON.stringify({session,until})
-  const grant = await signAsAccount(signer,request,account)
-  return playIdentity(topic,secret,grant,{session,until})
+  try {
+    const session = getPublicKey(secret)
+    const account = await signer.getPublicKey?.()
+    signal?.throwIfAborted()
+    const request = template(topic,kinds.grant,{})
+    const until = request.created_at + duration
+    request.content = JSON.stringify({session,until})
+    const grant = await signAsAccount(signer,request,account)
+    signal?.throwIfAborted()
+    return playIdentity(topic,secret,grant,{session,until})
+  } catch (error) {
+    secret.fill(0)
+    throw error
+  }
 }
 
 export function restoreIdentity(topic,saved) {

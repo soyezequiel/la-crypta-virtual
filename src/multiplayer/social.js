@@ -4,10 +4,12 @@ import {voiceMeter} from './voice-meter.js'
 export function social(lab) {
   const {game,mesh}=lab
   const {camera,walker,doors,state,sound}=game
-  const controller=new AbortController()
-  const {signal}=controller
+  const life=lab.lifecycle
+  const {signal}=life
   const levels=portals(doors)
   const panel=document.createElement('section'), bar=document.createElement('form')
+  life.add(()=>panel.remove())
+  life.add(()=>bar.remove())
   lab.dialog.querySelector('#members').prepend(panel)
   panel.innerHTML=`<strong>Voz por proximidad</strong>
     <select id="voice" aria-label="Micrófono">
@@ -36,28 +38,33 @@ export function social(lab) {
   function detach(p) {
     const nodes=sources.get(p.id)
     if (!nodes) return
-    nodes.el.srcObject=null
-    nodes.level?.dispose()
-    nodes.source.disconnect()
-    nodes.pan.disconnect()
-    nodes.gain.disconnect()
     sources.delete(p.id)
+    life.run(()=>{nodes.el.srcObject=null})
+    life.run(()=>nodes.level?.dispose())
+    for (const node of [nodes.source,nodes.pan,nodes.gain]) life.run(()=>node?.disconnect())
   }
   function listen(p) {
     if (!p.pose || !p.stream || !sound.audio) return
     const {ctx,rooms,spatial}=sound.audio
     if (!sources.has(p.id)) {
       const el=new Audio()
-      el.muted=true
-      el.srcObject=p.stream
-      el.play().catch(()=>{})
-      const source=ctx.createMediaStreamSource(p.stream)
-      const pan=spatial(p.pose,2.2),gain=ctx.createGain()
-      // Preserve speech consonants when the listener turns away.
-      pan.panningModel='equalpower'
-      pan.rolloffFactor=1
-      source.connect(pan).connect(gain)
-      sources.set(p.id,{el,source,pan,gain})
+      const nodes={el}
+      sources.set(p.id,nodes)
+      try {
+        el.muted=true
+        el.srcObject=p.stream
+        el.play().catch(()=>{})
+        nodes.source=ctx.createMediaStreamSource(p.stream)
+        nodes.pan=spatial(p.pose,2.2)
+        nodes.gain=ctx.createGain()
+        // Preserve speech consonants when the listener turns away.
+        nodes.pan.panningModel='equalpower'
+        nodes.pan.rolloffFactor=1
+        nodes.source.connect(nodes.pan).connect(nodes.gain)
+      } catch (error) {
+        detach(p)
+        throw error
+      }
     }
     const nodes=sources.get(p.id)
     const avatar=lab.avatars.get(p.id)
@@ -87,8 +94,9 @@ export function social(lab) {
     for (const p of mesh.peers.values()) {
       const next=live && audible(p.pose) && !p.limited?track:null
       if (p.sender && p.sender.track!==next && !p.switching) {
+        const sender=p.sender
         p.switching=true
-        p.sender.replaceTrack(next).catch(()=>{}).finally(()=>{p.switching=false})
+        sender.replaceTrack(next).catch(()=>{}).finally(()=>{if (p.sender===sender) p.switching=false})
       }
       listen(p)
       const bubble=lab.avatars.get(p.id)?.tag.querySelector('b')
@@ -97,28 +105,34 @@ export function social(lab) {
   }
   function off() {
     request++
-    localMeter?.dispose()
+    life.run(()=>localMeter?.dispose())
     localMeter=null
     pressed=false
-    track?.stop()
-    track=null
-    update()
+    if (track) {
+      track.onended=null
+      life.run(()=>track.stop())
+      track=null
+    }
+    if (!signal.aborted) update()
   }
   mode.onchange=async()=>{
     off()
-    if (mode.value==='off') return
+    if (signal.aborted || mode.value==='off') return
     const current=request
     try {
       const stream=await navigator.mediaDevices.getUserMedia({audio:{
         sampleRate:{ideal:48000},channelCount:{ideal:1},echoCancellation:true,
         noiseSuppression:false,autoGainControl:true
       }})
-      const t=stream.getAudioTracks()[0]
-      if (signal.aborted || current!==request) return t.stop()
-      track=t
+      if (signal.aborted || current!==request) {
+        for (const t of stream.getTracks()) life.run(()=>t.stop())
+        return
+      }
+      track=stream.getAudioTracks()[0]
       track.onended=()=>{mode.value='off';off()}
       update()
     } catch {
+      if (signal.aborted || current!==request) return
       mode.value='off'
       lab.dialog.querySelector('p').textContent='Sin micrófono. Podés escuchar y escribir.'
     }
@@ -208,15 +222,12 @@ export function social(lab) {
       return localMeter()
     }
   }}
-  const timer=setInterval(update,100)
-  const disconnect=lab.disconnect
-  lab.disconnect=()=>{
-    controller.abort()
-    clearInterval(timer)
-    off()
-    for (const p of mesh.peers.values()) detach(p)
-    bar.remove()
+  life.add(()=>{
+    lab.updateMembers=roster
     lab.voice=lab.track=lab.other=lab.peerLeft=null
-    disconnect()
-  }
+  })
+  life.add(()=>{for (const id of sources.keys()) detach({id})})
+  life.add(off)
+  const timer=setInterval(update,100)
+  life.add(()=>clearInterval(timer))
 }
