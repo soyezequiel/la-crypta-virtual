@@ -2,9 +2,9 @@
 
 **Plan de trabajo · 20 de diciembre de 2026**
 
-Alcance definido en [La Crypta compartida](MULTIJUGADOR.md). Las etapas 0 a 8 tienen una implementación de ensayo. Las pruebas físicas se reservan para la revisión previa a la publicación. La compilación habitual conserva la visita individual.
+Alcance definido en [La Crypta compartida](MULTIJUGADOR.md). Las etapas 0 a 8 tienen una implementación de ensayo. La compilación habitual ofrece la visita individual y la sala compartida.
 
-## Cómo probar la versión privada
+## Cómo probar el laboratorio local
 
 En `CryptaWeb`, ejecutar `npm run lab`. Abrir `http://127.0.0.1:5211/?multijugador=local` en dos perfiles. Elegir **Entrar con Nostr**, escribir un alias y seleccionar **Usar cuenta de ensayo**. Cada cuenta de ensayo dura una sesión. Para probar el regreso con la misma identidad, usar una extensión con una cuenta de prueba. Los relés del lanzador guardan las asignaciones firmadas de modelos 3D y sus retiros en `work/multiplayer/avatar-assignments/`. El resto de los eventos del laboratorio se guarda en memoria durante la ejecución. `node tools/mp-model-storage.mjs` prueba la recuperación de asignaciones al reiniciar.
 
@@ -31,12 +31,12 @@ Volver a compilar con `npm run build:multiplayer` antes de los ensayos de navega
 
 La simulación de vuelos usa la geometría disponible en cada navegador. Una puerta en movimiento o dos acciones simultáneas pueden producir diferencias. La confirmación firmada fija el resultado. Los fragmentos de vidrio son visuales y quedan fuera del historial. Antes de publicar, repetir en equipos físicos con pestañas minimizadas, pantalla bloqueada y redes distintas.
 
-### Separación entre compilaciones
+### Sala compartida y laboratorio
 
-- `npm run build` genera el sitio individual en `dist`. No incluye el acceso multijugador.
-- `npm run lab` y **Abrir La Crypta.cmd** usan `work/multiplayer/local`. El postnet consulta los proveedores Lightning y los relés públicos. El muro lee firmas públicas de Primal y nos.lol. Las firmas nuevas de esa partida y los eventos multijugador se envían a los relés locales.
+- `npm run build` genera el sitio en `dist`. **Abrir La Crypta.cmd**, `npm run dev` y los despliegues web usan el identificador de sala que ya utiliza Vercel y comparten Primal y nos.lol. La URL del sitio puede cambiar sin cambiar la sala.
+- `npm run lab` usa `work/multiplayer/local`. El postnet consulta los proveedores Lightning y los relés públicos. El muro lee firmas públicas de Primal y nos.lol. Las firmas nuevas de esa partida y los eventos multijugador se envían a los relés locales.
 - `npm run build:multiplayer` genera las pruebas sin acceso a Internet en `work/multiplayer/site`. Las cuentas de ensayo y los relés locales usan un identificador de mundo separado. La política de red bloquea las imágenes de perfil externas.
-- `npm run build:candidate` genera archivos estáticos para pruebas privadas en `work/multiplayer/candidate`. Lee `VITE_CRYPTA_RELAYS` con las direcciones WSS separadas por comas y, opcionalmente, `VITE_CRYPTA_STUN` con direcciones STUN. Con menos de dos relés queda disponible solo la exploración individual. Las direcciones se incorporan al cliente. Nunca incluir secretos. El modo privado prescinde de las cuentas simuladas y de un servidor de juego. No se seleccionaron relés públicos ni se publicó el sitio.
+- `npm run build:candidate` genera archivos estáticos en `work/multiplayer/candidate` y se conecta a la misma sala que `npm run build`.
 
 ### Pruebas reproducibles
 

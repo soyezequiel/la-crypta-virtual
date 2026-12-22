@@ -2,11 +2,13 @@
 
 ## Ejecutar desde el repositorio
 
-En Windows, abrí [Abrir La Crypta.cmd](<Abrir La Crypta.cmd>) para entrar al [multijugador local](http://127.0.0.1:5211/?multijugador=local). Requiere Node.js 24 y las dependencias instaladas con `npm ci`. El juego se compila al iniciar el servidor. Dejá la consola abierta y volvé a abrir el acceso para sumar otra pestaña a la misma sala. El menú de ambientes permite ir a las distintas vistas. Para probarlo sin una cuenta propia, elegí **Entrar con Nostr**, escribí un nombre y pulsá **Usar cuenta de ensayo**.
+En Windows, abrí [Abrir La Crypta.cmd](<Abrir La Crypta.cmd>) para iniciar [La Crypta en tu computadora](http://127.0.0.1:5188/). Requiere Node.js 24 y las dependencias instaladas con `npm ci`. Dejá la consola abierta. **Entrar con Nostr** usa la misma sala y las mismas asignaciones de avatares que la web desplegada. **Explorar a solas** abre el recorrido individual.
 
-En la partida local, **Top de zaps** consulta los recibos públicos del postnet por Internet. El cartel muestra **Conectando…** mientras inicia la consulta y vuelve a intentar la conexión si se corta. Los perfiles del ranking muestran la foto pública de Nostr cuando el navegador puede cargarla y una inicial en los demás casos. El muro muestra las firmas publicadas en Primal y nos.lol. Las firmas nuevas de esta partida y los eventos multijugador se envían a los relés locales.
+Para probar el multijugador con cuentas de ensayo, ejecutá `npm run lab` y abrí el [laboratorio local](http://127.0.0.1:5211/?multijugador=local). Elegí **Entrar con Nostr**, escribí un nombre y pulsá **Usar cuenta de ensayo**.
 
-Para compilar y servir el recorrido individual con el muro en la red local, usá los siguientes comandos.
+En el laboratorio, **Top de zaps** consulta los recibos públicos del postnet por Internet. El cartel muestra **Conectando…** mientras inicia la consulta y vuelve a intentar la conexión si se corta. Los perfiles del ranking muestran la foto pública de Nostr cuando el navegador puede cargarla y una inicial en los demás casos. El muro muestra las firmas publicadas en Primal y nos.lol. Las firmas nuevas del laboratorio y sus eventos multijugador se envían a los relés locales.
+
+Para compilar y servir La Crypta con el muro en la red local, usá los siguientes comandos.
 
 ```sh
 npm ci
@@ -22,7 +24,7 @@ En Windows, [Abrir recorrido individual.cmd](<tools/windows/Abrir recorrido indi
 
 ## Sillas
 
-Entrá al [comedor](http://127.0.0.1:5211/?multijugador=local#sillas) y elegí **Explorar**. Apuntá a la silla del medio, pulsá **E** y caminá hacia atrás para sacarla de la mesa. Mirá hacia abajo para arrastrarla o hacia arriba para levantarla. Mantené el clic derecho y mové el mouse para girarla. La rueda ajusta la distancia.
+Entrá al [comedor](http://127.0.0.1:5188/#sillas) y elegí **Explorar**. Apuntá a la silla del medio, pulsá **E** y caminá hacia atrás para sacarla de la mesa. Mirá hacia abajo para arrastrarla o hacia arriba para levantarla. Mantené el clic derecho y mové el mouse para girarla. La rueda ajusta la distancia.
 
 Pulsá **E** para soltarla. Para tirarla, mantené **F** o el clic izquierdo y soltá cuando tengas la fuerza deseada. Con la silla en la mano, **R** la devuelve a su lugar. En el celular usá los botones de la pantalla.
 
@@ -30,7 +32,7 @@ Hay 40 sillas con siete perfiles de tamaño, peso y rozamiento estimados. Las de
 
 ## Chimenea y baño del piso 1
 
-Entrá a [Velas de la chimenea](http://127.0.0.1:5211/?multijugador=local#velas) y elegí **Explorar**. Empezás apuntando a *Burn the Fiat*. Podés agarrar cada una de las cinco velas con **E**, girarla con el clic derecho, apoyarla con **E** y lanzarla manteniendo y soltando el clic izquierdo. En celular usá los botones de la pantalla.
+Entrá a [Velas de la chimenea](http://127.0.0.1:5188/#velas) y elegí **Explorar**. Empezás apuntando a *Burn the Fiat*. Podés agarrar cada una de las cinco velas con **E**, girarla con el clic derecho, apoyarla con **E** y lanzarla manteniendo y soltando el clic izquierdo. En celular usá los botones de la pantalla.
 
 Las nueve figuras de Tamagostrich se mueven con los mismos controles. Apuntá al animal o a su base y presioná **E** para llevarlo. Volvé a presionar **E** sobre una superficie plana y libre para apoyarlo. **G** lo suelta y **R** lo devuelve a la repisa mientras lo tenés en la mano. Las figuras conservan la base y quedan enteras al caer.
 
@@ -42,7 +44,7 @@ Las proporciones se estimaron a partir de las cinco fotos y las medidas del mode
 
 ## Cocina
 
-Entrá a la [cocina del primer piso](http://127.0.0.1:5211/?multijugador=local#cocina). Las flechas recorren **Cocina**, **Pileta de entrada**, **Cocina del fondo** y **Barra y hornos**. Elegí **Explorar** para caminar.
+Entrá a la [cocina del primer piso](http://127.0.0.1:5188/#cocina). Las flechas recorren **Cocina**, **Pileta de entrada**, **Cocina del fondo** y **Barra y hornos**. Elegí **Explorar** para caminar.
 
 Desde la [pileta de entrada](review/cocina-ventana.jpg) y las [ventanas del fondo](review/cocina-ventanas-fondo.jpg) podés mirar al patio y al jardín. Para abrir o cerrar la [puerta de ocho vidrios](review/cocina-cerrada.jpg), mirala y pulsá **E** o tocá el aviso. Abre hacia el [pasillo](review/cocina-pasillo.jpg). Entre los dos sectores de la cocina queda [solo el marco](review/cocina-marco-interior.jpg), con paso libre en ambos sentidos.
 
@@ -50,7 +52,7 @@ La distribución se estimó a partir de las fotos y videos del 15 y el 20 de dic
 
 ## Balcón del contrafrente
 
-Con el lanzador principal en marcha podés [ver el balcón desde el jardín](http://127.0.0.1:5211/?multijugador=local&foto=balcon) o [salir al balcón](http://127.0.0.1:5211/?multijugador=local#balcon). El frente de ladrillo queda alineado con la pared de la cocina. Las medidas se estimaron a partir del modelo y los videos del 19 de diciembre de 2026.
+Con el lanzador principal en marcha podés [ver el balcón desde el jardín](http://127.0.0.1:5188/?foto=balcon) o [salir al balcón](http://127.0.0.1:5188/#balcon). El frente de ladrillo queda alineado con la pared de la cocina. Las medidas se estimaron a partir del modelo y los videos del 19 de diciembre de 2026.
 
 `tools/pack.py` ajusta la losa, el piso y la baranda durante la exportación web. `tools/walk.py` ajusta la superficie transitable. Después de compilar, `node tools/balcon.mjs` comprueba las vistas y guarda las capturas en `review`.
 
@@ -148,7 +150,7 @@ Los 21 envases conservan su volumen al girar. Se calcula el nivel de líquido se
 
 ## Frasco de la barra
 
-Abrí la [vista del frasco](http://127.0.0.1:5211/?multijugador=local#frasco) para empezar frente al frasco con tapa de cobre, detrás de las tres botellas. [Ver captura](work/bottles-qa/frasco-barra.jpg).
+Abrí la [vista del frasco](http://127.0.0.1:5188/#frasco) para empezar frente al frasco con tapa de cobre, detrás de las tres botellas. [Ver captura](work/bottles-qa/frasco-barra.jpg).
 
 Usá **E** para agarrarlo, **G** para soltarlo y **F** para tirarlo. Probá soltarlo desde poca altura sobre la mesada, o apuntá al piso y lanzalo para ver cómo se rompe. Mientras lo sostenés, **R** lo devuelve a su lugar. Si se rompe, **R** lo repone y retira los restos. En el celular aparece **Reponer frasco** cerca del impacto o de la barra cuando tenés las manos libres.
 

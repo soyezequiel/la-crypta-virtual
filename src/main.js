@@ -263,9 +263,8 @@ async function start(){
   document.addEventListener('visibilitychange',()=>{if(!document.hidden){viewer.resetView();wake()}})
   for(const type of ['play','playing','pause','ended','seeked','error'])pc.video.addEventListener(type,wake)
   window.crypta={table,play,bottles,mural,skyShow,cafe,pay,monument,doors,walker,go,views,viewer,camera,renderer,state,pc,layout,frames:0}
-  if (((import.meta.env.MODE === 'multiplayer-test' || import.meta.env.MODE === 'multiplayer-local') &&
-       new URLSearchParams(location.search).has('multijugador')) ||
-      import.meta.env.MODE === 'multiplayer-private') {
+  const multiplayerTest=import.meta.env.MODE==='multiplayer-test' || import.meta.env.MODE==='multiplayer-local'
+  if (!multiplayerTest || new URLSearchParams(location.search).has('multijugador')) {
     const {createWorld} = await import('./multiplayer/session.js')
     const world = createWorld({...window.crypta, home, smoke, sound, scene, wake})
     if (world) {

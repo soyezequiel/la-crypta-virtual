@@ -1,6 +1,6 @@
 import {indexWorld, mapVersion, protocolVersion} from './world.js'
 import {poseOf} from './shared.js'
-import {localRelays} from '../local-relays.js'
+import {localRelays,publicRelays} from '../local-relays.js'
 import {createLifecycle} from './core/lifecycle.js'
 
 export function beginSession(lab) {
@@ -15,15 +15,15 @@ export function createWorld(scene) {
   const world = test ? new URLSearchParams(location.search).get('multijugador') || 'local' : 'casa'
   if (!/^[a-z0-9-]{1,48}$/.test(world)) return
   const {objects, ids} = indexWorld(scene)
+  // Keep the published topic so deployments on any origin recover the same signed events.
   const prefix = ['crypta', test?'test':'private', world, protocolVersion, mapVersion].join(':')
   const generation = 'initial'
   const storageKey = prefix + ':' + generation
-  const relays = test ? localRelays()
-    : [...new Set((import.meta.env.VITE_CRYPTA_RELAYS||'').split(',').map(s=>s.trim()).filter(s=>{
-      try {return new URL(s).protocol==='wss:'} catch {return false}
-    }))]
-  if (relays.length<2) return
-  const iceServers=test?[]:(import.meta.env.VITE_CRYPTA_STUN||'').split(',').filter(url=>url.startsWith('stun:')).map(urls=>({urls}))
+  const relays = test ? localRelays() : publicRelays
+  const iceServers = test ? [] : [
+    {urls:'stun:stun.cloudflare.com:3478'},
+    {urls:'stun:stun.l.google.com:19302'}
+  ]
   const actions = new Map()
   // Capture the authored scene before any solo interaction. A visitor may
   // sign in after moving furniture, changing lighting or playing pool.

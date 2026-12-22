@@ -1,10 +1,11 @@
 LA CRYPTA   /   RECORRIDO WEB
 
-MULTIJUGADOR LOCAL
+SALA COMPARTIDA
 
-En el proyecto, abrí "Abrir La Crypta.cmd" para iniciar el multijugador local.
-Dejá abierta la consola. Para sumarte, elegí Entrar con Nostr, escribí un
-nombre y pulsá Usar cuenta de ensayo.
+En el proyecto, abrí "Abrir La Crypta.cmd" y dejá la consola abierta.
+Elegí Entrar con Nostr para entrar a la misma sala que en la web.
+Para probar con cuentas de ensayo, ejecutá npm run lab y abrí
+http://127.0.0.1:5211/?multijugador=local.
 
 NOVEDADES DE LA COMMUNITY CALL
 
