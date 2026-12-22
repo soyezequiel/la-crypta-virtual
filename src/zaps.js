@@ -3,6 +3,7 @@ import {sha256} from '@noble/hashes/sha2.js'
 import {bech32} from '@scure/base'
 
 import {contacts} from './contacts.js'
+import {zapProfileRelay} from './local-relays.js'
 export {contacts}
 const relays=['wss://relay.primal.net','wss://nos.lol']
 const client='la-crypta-recorrido/postnet-v1'
@@ -137,14 +138,18 @@ export function listen(show,onReceipt,onZap=()=>{}){
  const started=now(),seen=new Set()
  const wallets=new Map(),payments=new Map(),profiles=new Map(),sockets=new Set()
  const since=()=>now()-30*86400
- let closed=false,online=0,retry,refresh
+ let closed=false,online=0,retry,refresh,profileSocket
  const send=(ws,...data)=>{if(ws.readyState===1)ws.send(JSON.stringify(data))}
  function redraw(){
   if(closed)return
   const tops=contacts.map(person=>standings(payments,since(),person.key).map(row=>({...row,...profiles.get(row.key)})))
   show(tops,online>0?true:sockets.size?null:false)
   const authors=[...new Set(tops.flat().map(r=>r.key).filter(key=>!profiles.has(key)))]
-  if(authors.length)for(const ws of sockets)send(ws,'REQ','profiles',{kinds:[0],authors})
+  if(authors.length){
+   const filter={kinds:[0],authors}
+   for(const ws of sockets)send(ws,'REQ','profiles',filter)
+   if(profileSocket)send(profileSocket,'REQ','profiles',filter)
+  }
  }
  function profile(e){
   if(e.kind!==0||e.created_at<=(profiles.get(e.pubkey)?.date||0)||
@@ -165,16 +170,19 @@ export function listen(show,onReceipt,onZap=()=>{}){
   send(ws,'REQ','live-tips',{kinds:[9735],'#p':[...wallets.keys()],authors:[...wallets.values()],since:Math.max(started,now()-180)})
   send(ws,'REQ','tips',{kinds:[9735],'#p':[...wallets.keys()],authors:[...wallets.values()],since:since()})
  }
- function connect(url){
+ function connect(url,profilesOnly=false){
   if(closed)return
   const ws=new WebSocket(url)
-  sockets.add(ws)
+  if(profilesOnly)profileSocket=ws
+  else sockets.add(ws)
   let ready=false
   const timeout=setTimeout(()=>ws.close(),13000)
   ws.onopen=()=>{
    clearTimeout(timeout)
-   ready=true;online++
-   subscribe(ws)
+   if(!profilesOnly){
+    ready=true;online++
+    subscribe(ws)
+   }
    redraw()
   }
   ws.onmessage=async ({data})=>{
@@ -183,6 +191,7 @@ export function listen(show,onReceipt,onZap=()=>{}){
     const [type,sub,e]=JSON.parse(data)
     if(type!=='EVENT'||e.created_at>now()+300)return
     if(sub==='profiles')return profile(e)
+    if(profilesOnly)return
     const person=contacts.find(c=>c.key===tag(e,'p'))
     if(!person||!wallets.has(person.key)||e.created_at<since())return
     if(sub!=='tips'&&sub!=='live-tips')return
@@ -200,9 +209,10 @@ export function listen(show,onReceipt,onZap=()=>{}){
   }
   ws.onclose=()=>{
    clearTimeout(timeout)
-   sockets.delete(ws)
+   if(profilesOnly)profileSocket=null
+   else sockets.delete(ws)
    if(ready)online--
-   if(!closed){redraw();setTimeout(()=>connect(url),30000)}
+   if(!closed){redraw();setTimeout(()=>connect(url,profilesOnly),30000)}
   }
  }
  async function start(){
@@ -214,10 +224,19 @@ export function listen(show,onReceipt,onZap=()=>{}){
   if(closed)return
   if(wallets.size<contacts.length)retry=setTimeout(start,30000)
   if(!wallets.size)redraw()
-  else if(!previous)for(const url of relays)connect(url)
+  else if(!previous){
+   for(const url of relays)connect(url)
+   connect(zapProfileRelay,true)
+  }
   else if(wallets.size>previous)for(const ws of sockets)subscribe(ws)
  }
  start()
  refresh=setInterval(redraw,60000)
- return ()=>{closed=true;clearTimeout(retry);clearInterval(refresh);for(const ws of sockets)ws.close()}
+ return ()=>{
+  closed=true
+  clearTimeout(retry)
+  clearInterval(refresh)
+  for(const ws of sockets)ws.close()
+  profileSocket?.close()
+ }
 }

@@ -3,6 +3,7 @@ import {chromium} from 'playwright'
 import assert from 'node:assert/strict'
 import {finalizeEvent,generateSecretKey,getPublicKey,verifyEvent} from 'nostr-tools/pure'
 import {contacts} from '../src/contacts.js'
+import {zapProfileRelay} from '../src/local-relays.js'
 import {bech32} from '@scure/base'
 import {createHash} from 'node:crypto'
 const keys=[generateSecretKey(),generateSecretKey()]
@@ -20,7 +21,7 @@ try{
  const mobile=process.argv.includes('--mobile')
  const p=await b.newPage({viewport:mobile?{width:390,height:844}:{width:1120,height:720},isMobile:mobile,hasTouch:mobile,permissions:['clipboard-read','clipboard-write']})
  p.setDefaultTimeout(12000)
- const events=[],errors=[],listeners=[],profileListeners=[]
+ const events=[],errors=[],listeners=[],profileListeners=[],profileRelayRequests=[]
  p.on('pageerror',e=>errors.push(e.message))
  await p.exposeFunction('signTest',e=>finalizeEvent(e,keys[0]))
  await p.addInitScript(()=>{
@@ -70,13 +71,17 @@ try{
  })
  const sender=getPublicKey(keys[0])
  await p.routeWebSocket('wss://**/*',ws=>ws.onMessage(msg=>{
-  const [,id]=JSON.parse(msg)
+  const [type,id,filter]=JSON.parse(msg)
   const emit=e=>ws.send(JSON.stringify(['EVENT',id,e]))
-  if(id==='tips')listeners.push(emit)
-  if(id==='profiles'){
-   profileListeners.push(emit)
-   emit(sign(0,[],keys[0],JSON.stringify({display_name:'Perfil local',picture:'https://local.test/avatar'})))
+  if(new URL(ws.url()).origin===zapProfileRelay&&type==='REQ'){
+   profileRelayRequests.push(filter)
+   if(id==='profiles'){
+    profileListeners.push(emit)
+    emit(sign(0,[],keys[0],JSON.stringify({display_name:'Perfil local',picture:'https://local.test/avatar'})))
+   }
+   return
   }
+  if(id==='tips')listeners.push(emit)
  }))
  await p.goto(process.env.URL||'http://127.0.0.1:5189/')
  await p.waitForSelector('#enter',{timeout:40000})
@@ -151,6 +156,8 @@ try{
  assert.equal(await p.evaluate(()=>sent),events[3].tags[2][1])
  broadcast(events[3]);broadcast(events[3]);broadcast(events[1])
  await p.waitForFunction(()=>window.avatar&&written.filter(t=>t==='21').length>=2)
+ assert(profileRelayRequests.length>0)
+ for(const filter of profileRelayRequests)assert.deepEqual(filter,{kinds:[0],authors:[sender]})
  assert(!await p.evaluate(()=>written.includes('42')))
  assert(profileListeners.length>0)
  const missingPhoto=p.waitForResponse(r=>r.url()==='https://local.test/avatar-missing'&&r.status()===404)

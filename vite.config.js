@@ -1,5 +1,5 @@
 import {defineConfig} from 'vite'
-import {publicRelays} from './src/local-relays.js'
+import {publicRelays,zapProfileRelay} from './src/local-relays.js'
 export default defineConfig(({mode})=>({
  plugins: [{
    name: 'local-multiplayer-network',
@@ -11,6 +11,7 @@ export default defineConfig(({mode})=>({
      const local = mode === 'multiplayer-local'
      const main = local && path === '/index.html'
      const zaps = main ? [
+       zapProfileRelay,
        'https://lawallet.io/.well-known/lnurlp/naranja',
        'https://livingroomofsatoshi.com/api/v1/lnurl/payreq/',
        'https://primal.net/.well-known/lnurlp/jollygecko9',
