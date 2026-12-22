@@ -24,8 +24,10 @@ const clamp=(a,limit)=>Math.max(-limit,Math.min(limit,a))
 export const tigerRig=model=>animalRig(model,.39,.73,.36,9)
 export const gorilaRig=model=>animalRig(model,.31,.99,.29,0)
 export const panteraRig=model=>animalRig(model,.34,1.02,.36,9)
+export const avestruzRig=model=>animalRig(model,.265,1.34,.36,1,{ostrich:true})
+export const osoRig=model=>animalRig(model,.26,.78,.318,1,{neckPitch:.26,neckYaw:.38})
 
-function animalRig(model,jawAngle,lidAngle,armSwing,tailBones) {
+function animalRig(model,jawAngle,lidAngle,armSwing,tailBones,{ostrich=false,neckPitch=0,neckYaw=0}={}) {
   const bones={},e=new Euler(),q=new Quaternion()
   model.updateMatrixWorld(true)
   model.traverse(node=>{
@@ -40,6 +42,8 @@ function animalRig(model,jawAngle,lidAngle,armSwing,tailBones) {
     node.quaternion.copy(inverse).multiply(q).multiply(rest)
   }
   const pelvis=bones.Pelvis.node,home=pelvis.position.clone()
+  const headPitch=ostrich ? .75 : 1-neckPitch
+  const headYaw=ostrich ? .66 : 1-neckYaw
   const up=home.clone().set(0,1,0).applyQuaternion(bones.Pelvis.inverse)
   let last,phase=0,walk=0,jaw=0,ex=0,ey=0,hx=0,hy=0
   let nextLook=0,sx=0,sy=0,nextBlink=0
@@ -70,13 +74,27 @@ function animalRig(model,jawAngle,lidAngle,armSwing,tailBones) {
     turn('Pelvis',0,-.075*swing,.027*swing)
     turn('Spine',.035*walk,.095*swing)
     turn('Chest',.014*Math.sin(now*2.34),.058*swing)
-    turn('Head',hy-.03*walk+.032*jaw,hx-.07*swing,.012*Math.sin(now*1.83))
+    if (ostrich) {
+      turn('Neck',.02*walk-.016*Math.sin(phase*2)*walk,hx*.13)
+      turn('Nape',hy*.25,hx*.21)
+    } else if (neckPitch || neckYaw) {
+      turn('Neck',hy*neckPitch,hx*neckYaw)
+    }
+    turn('Head',hy*headPitch-.03*walk+.032*jaw,hx*headYaw-.07*swing,.012*Math.sin(now*1.83))
     turn('Jaw',jaw*jawAngle)
     for (const side of ['L','R']) {
       const sign=side==='L'?1:-1
       turn('Eye'+side,ey,ex-.013*sign)
-      turn('Lid'+side,lid*lidAngle)
-      turn('Ear'+side,0,sign*.045*Math.sin(now*2.3+sign))
+      if (ostrich) {
+        // The eyelids pivot around mirrored axes along the sides of the beak.
+        const {node,rest,inverse}=bones['Lid'+side]
+        const a=lid*lidAngle*.5
+        q.set(.67*Math.sin(a),0,-sign*.74236*Math.sin(a),Math.cos(a)).normalize()
+        node.quaternion.copy(inverse).multiply(q).multiply(rest)
+      } else {
+        turn('Lid'+side,lid*lidAngle)
+        turn('Ear'+side,0,sign*.045*Math.sin(now*2.3+sign))
+      }
       turn('Arm'+side,sign*swing*armSwing,-sign*.05,sign*(.055*walk+.78*down))
       turn('Forearm'+side,-.19*walk+sign*.074*swing-.26*down)
       turn('Hand'+side,-.07*walk)

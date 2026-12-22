@@ -117,7 +117,7 @@ try {
   await save(b)
   await a.waitForFunction(k=>avatarFor(k)?.character && avatarFor(k).colors.cloth==='#dc5267',key)
   assert(!await a.evaluate(k=>Object.hasOwn(avatarFor(k).colors,'skin'),key))
-  for(const [id,name,tint] of [['gorila','Gorila','#819ad7'],['pantera','Pantera','#439b8c']]) {
+  for(const [id,name,tint] of [['gorila','Gorila','#819ad7'],['pantera','Pantera','#439b8c'],['avestruz','Avestruz','#b28ad4'],['oso','Oso','#dc5267']]) {
     await assign(id)
     await b.waitForFunction(name=>document.querySelector('#appearance-model').textContent===name,name)
     await b.waitForSelector('#appearance-preview canvas')

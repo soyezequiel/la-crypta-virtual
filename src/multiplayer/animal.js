@@ -2,7 +2,7 @@
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {clone} from 'three/addons/utils/SkeletonUtils.js'
 import {surface,surfaceShader} from './animal-surface.js'
-import {tigerRig,gorilaRig,panteraRig} from './tiger-rig.js'
+import {tigerRig,gorilaRig,panteraRig,avestruzRig,osoRig} from './tiger-rig.js'
 import {shirtShader} from './colors.js'
 import {bindCloth,clothShader,clothTexture,garment} from './cloth.js'
 
@@ -58,7 +58,7 @@ function skin(maps) {
 }
 
 // Share the downloaded mesh and atlas. Each visitor gets an independent skeleton.
-const rigs={Tigre:tigerRig,Gorila:gorilaRig,Pantera:panteraRig}
+const rigs={Tigre:tigerRig,Gorila:gorilaRig,Pantera:panteraRig,Avestruz:avestruzRig,Oso:osoRig}
 const resources=new Map()
 async function prepare(name,asset) {
   const {scene:model}=await new GLTFLoader().loadAsync(asset)

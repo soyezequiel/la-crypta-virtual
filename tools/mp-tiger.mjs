@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {startLab} from './mp-lab.mjs'
 
 // Isolated, ephemeral accounts. The simulated owner signs its own change.
-const name=process.argv.includes('--pantera')?'Pantera':process.argv.includes('--gorila')?'Gorila':'Tigre'
+const name=['Oso','Avestruz','Pantera','Gorila'].find(n=>process.argv.includes('--'+n.toLowerCase())) || 'Tigre'
 const id=name.toLowerCase()
 const prefix=id==='tigre'?'tiger':id
 const server=await startLab()
@@ -12,7 +12,7 @@ const errors=[]
 async function join(owner) {
   const page=await browser.newPage({viewport:{width:1120,height:820}})
   page.on('pageerror',e=>{errors.push(e.message);console.log(e.message)})
-  page.on('console',m=>{if(/Shader Error|GL_INVALID|Tigre\.|Gorila\.|Pantera\.|WebGLProgram/.test(m.text()))errors.push(m.text())})
+  page.on('console',m=>{if(/Shader Error|GL_INVALID|Tigre\.|Gorila\.|Pantera\.|Avestruz\.|Oso\.|WebGLProgram/.test(m.text()))errors.push(m.text())})
   page.setDefaultTimeout(45000)
   await page.goto(server.url+'?multijugador=pruebatigre')
   await page.waitForSelector('#enter',{timeout:100000})
@@ -62,11 +62,11 @@ try{
     await b.waitForTimeout(700)
     await b.screenshot({path:'work/'+prefix+'-close.png'})
   }
-  if(id==='pantera') {
-    await b.evaluate(()=>{
-      window.tip=remoteBody.getObjectByName('Tail8')
+  if(id==='pantera' || id==='avestruz' || id==='oso') {
+    await b.evaluate(id=>{
+      window.tip=remoteBody.getObjectByName(id==='pantera'?'Tail8':'Tail0')
       window.tailPose=tip.quaternion.clone()
-    })
+    },id)
     await b.waitForFunction(()=>tip.quaternion.angleTo(tailPose)>.02)
   }
   assert.equal(await a.evaluate(name=>!!lab.game.scene.getObjectByName(name+'Avatar'),name),false)
@@ -85,6 +85,7 @@ try{
     await mode.onchange()
   })
   await b.waitForFunction(()=>jaw.quaternion.angleTo(rest)>.08)
+  if(id==='avestruz' || id==='oso') await b.screenshot({path:'work/'+prefix+'-voz.png'})
   console.log('voice',await b.evaluate(()=>[jaw.quaternion.angleTo(rest),eye.quaternion.angleTo(neutral)]))
   await b.waitForFunction(()=>eye.quaternion.angleTo(neutral)>.01)
   await a.evaluate(()=>tone.gain.value=0)

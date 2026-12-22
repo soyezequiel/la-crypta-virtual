@@ -6,7 +6,7 @@ const {data,width,height}=texture.image
 const stride=width*4,slot=height*stride/2
 const neutral=bytes=>bytes.every(v=>v===128)
 
-for (const name of ['Visitante','Tigre','Gorila','Pantera']) {
+for (const name of ['Visitante','Tigre','Gorila','Pantera','Avestruz','Oso']) {
   for (const fps of [24,60,120]) {
     const cloth=garment(name)
     const pos={x:0,y:0,z:0}
@@ -50,4 +50,4 @@ for (const name of ['Visitante','Tigre','Gorila','Pantera']) {
   }
 }
 texture.dispose()
-console.log('OK · cuatro prendas, 24/60/120 Hz, costuras, reposo, ráfaga, salto, giro y caída')
+console.log('OK · seis prendas, 24/60/120 Hz, costuras, reposo, ráfaga, salto, giro y caída')

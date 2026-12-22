@@ -63,7 +63,10 @@ try {
   assert(await save.isEnabled())
   await a.locator('#visit').screenshot({path:'work/models-desktop.png'})
   await a.setViewportSize({width:390,height:844})
+  await choose('oso')
+  await a.waitForFunction(()=>document.querySelector('#model-options input:checked + img')?.naturalWidth>0)
   await a.screenshot({path:'work/models-mobile.png'})
+  await choose('tigre')
   assert(await a.evaluate(()=>document.querySelector('#visit').scrollWidth<=document.querySelector('#visit').clientWidth))
   await a.evaluate(()=>{
     window.approve=lab.adminSigner
@@ -121,7 +124,7 @@ try {
   async function assign(account,id) {
     await a.selectOption('#model-accounts',account)
     await choose(id)
-    if ((id==='gorila' || id==='pantera') && account===key) {
+    if (id && account===key) {
       assert(await save.isEnabled())
       await a.waitForTimeout(300)
       await a.locator('#visit').screenshot({path:'work/'+id+'-panel.png'})
@@ -133,7 +136,7 @@ try {
       return avatar?.modelId===id && (id ? avatar.character?.body.getObjectByName(id[0].toUpperCase()+id.slice(1)) : !avatar.character)
     },[account,id])
   }
-  for(const [id,name,bones] of [['gorila','Gorila',33],['pantera','Pantera',42]]) {
+  for(const [id,name,bones] of [['gorila','Gorila',33],['pantera','Pantera',42],['avestruz','Avestruz',33],['oso','Oso',34]]) {
     await assign(key,id)
     await assign(getPublicKey(owner),id)
     assert(await c.evaluate(([k,name,bones])=>{
@@ -146,9 +149,10 @@ try {
         if(!uv1.getX(i)) return false
         panels.add(clothUV.getY(i)<6?0:clothUV.getY(i)<10?1:2)
       }
-      if(name==='Pantera') {
+      if(name==='Pantera' || name==='Avestruz' || name==='Oso') {
         const {fibers,finish}=a.material.uniforms
-        if(!fibers.value || !finish.value || !a.skeleton.getBoneByName('Tail8')) return false
+        if(!fibers.value || !finish.value || !a.skeleton.getBoneByName(name==='Pantera'?'Tail8':'Tail0')) return false
+        if(name==='Avestruz' && !a.skeleton.getBoneByName('Nape')) return false
       }
       return panels.size===3 && a.geometry===b.geometry && a.material===b.material &&
         a.skeleton!==b.skeleton && a.skeleton.bones.length===bones &&
@@ -159,9 +163,9 @@ try {
     await assign(key,'')
   }
   await assign(getPublicKey(owner),'tigre')
-  await assign(key,'pantera')
+  await assign(key,'oso')
   assert(!await a.evaluate(k=>lab.admin.animal(k),key))
-  console.log('Gorilas y panteras independientes, tela y cambios en vivo')
+  console.log('Gorilas, panteras, avestruces y osos independientes, tela y cambios en vivo')
   await a.click('#model-back')
   assert(await a.locator('#members').isVisible())
   await a.evaluate(()=>lab.logout())
@@ -169,7 +173,7 @@ try {
   await c.close()
   await b.close()
   const fresh=await join(other)
-  await fresh.waitForFunction(k=>lab.admin.modelFor(k)==='pantera' && lab.admin.modelFor(lab.owner)==='tigre',key)
+  await fresh.waitForFunction(k=>lab.admin.modelFor(k)==='oso' && lab.admin.modelFor(lab.owner)==='tigre',key)
   assert.deepEqual(errors,[])
   console.log('OK · selección, firma, sincronización, cambio en vivo y cierre')
 } finally {
