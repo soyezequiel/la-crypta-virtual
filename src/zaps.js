@@ -153,8 +153,7 @@ export function listen(show,onReceipt,onZap=()=>{}){
   const name=[data.display_name,data.name].find(s=>typeof s==='string'&&s.trim())
   const user={date:e.created_at,name:name?.slice(0,26)}
   profiles.set(e.pubkey,user)
-  // Local multiplayer keeps external profile images disabled. The board draws initials.
-  if(import.meta.env?.MODE!=='multiplayer-local'&&typeof data.picture==='string'&&/^https:\/\//i.test(data.picture)){
+  if(typeof data.picture==='string'&&/^https:\/\//i.test(data.picture)){
    const img=new Image()
    img.crossOrigin='anonymous';img.referrerPolicy='no-referrer'
    img.onload=()=>{user.image=img;redraw()}

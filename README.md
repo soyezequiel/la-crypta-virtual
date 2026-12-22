@@ -4,7 +4,7 @@
 
 En Windows, abrí [Abrir La Crypta.cmd](<Abrir La Crypta.cmd>) para entrar al [multijugador local](http://127.0.0.1:5211/?multijugador=local). Requiere Node.js 24 y las dependencias instaladas con `npm ci`. El juego se compila al iniciar el servidor. Dejá la consola abierta y volvé a abrir el acceso para sumar otra pestaña a la misma sala. El menú de ambientes permite ir a las distintas vistas. Para probarlo sin una cuenta propia, elegí **Entrar con Nostr**, escribí un nombre y pulsá **Usar cuenta de ensayo**.
 
-En la partida local, **Top de zaps** consulta los recibos públicos del postnet por Internet. El cartel muestra **Conectando…** mientras inicia la consulta y vuelve a intentar la conexión si se corta. El muro muestra las firmas publicadas en Primal y nos.lol. Las firmas nuevas de esta partida y los eventos multijugador se envían a los relés locales. Los perfiles externos se muestran con iniciales.
+En la partida local, **Top de zaps** consulta los recibos públicos del postnet por Internet. El cartel muestra **Conectando…** mientras inicia la consulta y vuelve a intentar la conexión si se corta. Los perfiles del ranking muestran la foto pública de Nostr cuando el navegador puede cargarla y una inicial en los demás casos. El muro muestra las firmas publicadas en Primal y nos.lol. Las firmas nuevas de esta partida y los eventos multijugador se envían a los relés locales.
 
 Para compilar y servir el recorrido individual con el muro en la red local, usá los siguientes comandos.
 

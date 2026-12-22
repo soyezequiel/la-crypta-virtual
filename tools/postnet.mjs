@@ -20,7 +20,7 @@ try{
  const mobile=process.argv.includes('--mobile')
  const p=await b.newPage({viewport:mobile?{width:390,height:844}:{width:1120,height:720},isMobile:mobile,hasTouch:mobile,permissions:['clipboard-read','clipboard-write']})
  p.setDefaultTimeout(12000)
- const events=[],errors=[],listeners=[]
+ const events=[],errors=[],listeners=[],profileListeners=[]
  p.on('pageerror',e=>errors.push(e.message))
  await p.exposeFunction('signTest',e=>finalizeEvent(e,keys[0]))
  await p.addInitScript(()=>{
@@ -42,7 +42,10 @@ try{
   const orig=CanvasRenderingContext2D.prototype.fillText
   window.written=[]
   CanvasRenderingContext2D.prototype.fillText=function(...args){
-   if(this.canvas.width===660)written.push(String(args[0]))
+   if(this.canvas.width===660){
+    written.push(String(args[0]))
+    if(args[0]==='S'&&args[1]===124)window.profileInitial=true
+   }
    orig.apply(this,args)
   }
  })
@@ -50,8 +53,12 @@ try{
   const url=new URL(route.request().url())
   if(url.hostname==='image.nostr.build'||url.pathname==='/avatar')return route.fulfill({contentType:'image/svg+xml',
    headers:{'access-control-allow-origin':'*'},body:'<svg xmlns="http://www.w3.org/2000/svg" width="50" height="50"><circle cx="25" cy="25" r="25"/></svg>'})
-  const json={allowsNostr:true,nostrPubkey:getPublicKey(wallet),callback:'https://local.test/bill',minSendable:1000,maxSendable:1e8,tag:'payRequest'}
-  if(url.pathname==='/bill'){
+  if(url.pathname==='/avatar-missing')return route.fulfill({
+   status:404,headers:{'access-control-allow-origin':'*'}
+  })
+  const json={allowsNostr:true,nostrPubkey:getPublicKey(wallet),
+   callback:'https://lawallet.io/.well-known/lnurlp/naranja',minSendable:1000,maxSendable:1e8,tag:'payRequest'}
+  if(url.searchParams.has('nostr')){
    const desc=url.searchParams.get('nostr'),req=JSON.parse(desc)
    assert(verifyEvent(req))
    const pr=invoice(desc)
@@ -66,7 +73,10 @@ try{
   const [,id]=JSON.parse(msg)
   const emit=e=>ws.send(JSON.stringify(['EVENT',id,e]))
   if(id==='tips')listeners.push(emit)
-  if(id==='profiles')emit(sign(0,[],keys[0],JSON.stringify({display_name:'Perfil local',picture:'https://local.test/avatar'})))
+  if(id==='profiles'){
+   profileListeners.push(emit)
+   emit(sign(0,[],keys[0],JSON.stringify({display_name:'Perfil local',picture:'https://local.test/avatar'})))
+  }
  }))
  await p.goto(process.env.URL||'http://127.0.0.1:5189/')
  await p.waitForSelector('#enter',{timeout:40000})
@@ -142,6 +152,14 @@ try{
  broadcast(events[3]);broadcast(events[3]);broadcast(events[1])
  await p.waitForFunction(()=>window.avatar&&written.filter(t=>t==='21').length>=2)
  assert(!await p.evaluate(()=>written.includes('42')))
+ assert(profileListeners.length>0)
+ const missingPhoto=p.waitForResponse(r=>r.url()==='https://local.test/avatar-missing'&&r.status()===404)
+ const update=finalizeEvent({kind:0,tags:[],created_at:now+1,content:JSON.stringify({
+  display_name:'Sin foto',picture:'https://local.test/avatar-missing'
+ })},keys[0])
+ for(const emit of profileListeners)emit(update)
+ await missingPhoto
+ await p.waitForFunction(()=>window.profileInitial&&written.includes('Sin foto'))
  await p.waitForTimeout(1950)
  await p.screenshot({path:'review/espresso.jpg'})
  await p.waitForFunction(()=>crypta.cafe.state==='rest')
