@@ -6,7 +6,7 @@ Alcance definido en [La Crypta compartida](MULTIJUGADOR.md). Las etapas 0 a 8 ti
 
 ## Cómo probar la versión privada
 
-En `CryptaWeb`, ejecutar `npm run lab`. Abrir `http://127.0.0.1:5211/?multijugador=local` en dos perfiles. Elegir **Entrar con Nostr**, escribir un alias y seleccionar **Usar cuenta de ensayo**. Cada cuenta de ensayo dura una sesión. Para probar el regreso con la misma identidad, usar una extensión con una cuenta de prueba. Los dos relés simulados guardan eventos en memoria mientras el laboratorio permanece abierto. Se pueden cerrar todas las pestañas y volver a entrar. Al detener el laboratorio se pierde esa copia.
+En `CryptaWeb`, ejecutar `npm run lab`. Abrir `http://127.0.0.1:5211/?multijugador=local` en dos perfiles. Elegir **Entrar con Nostr**, escribir un alias y seleccionar **Usar cuenta de ensayo**. Cada cuenta de ensayo dura una sesión. Para probar el regreso con la misma identidad, usar una extensión con una cuenta de prueba. Los relés del lanzador guardan las asignaciones firmadas de modelos 3D y sus retiros en `work/multiplayer/avatar-assignments/`. El resto de los eventos del laboratorio se guarda en memoria durante la ejecución. `node tools/mp-model-storage.mjs` prueba la recuperación de asignaciones al reiniciar.
 
 | Acción | Control |
 | --- | --- |
