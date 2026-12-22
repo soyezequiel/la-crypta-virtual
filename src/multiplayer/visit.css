@@ -76,6 +76,21 @@ body:has(#menu:not([hidden])) #presence {display:none}
 #model-panel label,#model-panel legend {font-size:15px;font-weight:600}
 #model-panel legend {padding:0}
 #model-panel fieldset {border:0;margin:16px 0 12px;padding:0;min-width:0}
+#model-assignments {margin:0 0 16px;border-block:1px solid #ffce8b33}
+#model-assignments summary {padding:12px 0;cursor:pointer;color:#ffce8b;font-weight:600}
+#model-assignments summary span:before {content:' · '}
+#model-assignments summary span:empty {display:none}
+#model-assignments fieldset {margin:0 0 12px}
+#model-assignments ul {list-style:none;margin:0;padding:0}
+#model-assignments li+li {border-top:1px solid #ffce8b25}
+#visit #model-assignments button {display:grid;grid-template-columns:44px minmax(0,1fr) auto;
+  gap:10px;min-height:54px;margin:0;padding:6px;border:0;border-radius:8px;
+  text-align:start;cursor:pointer}
+#model-assignments button img {width:44px;height:38px;object-fit:contain;background:#34291f;border-radius:6px}
+#model-assignments button strong,#model-assignments button span span {display:block;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#model-assignments button span span,#model-assignments .empty {color:#d7c7b4;font-size:13px}
+#model-assignments button > span:last-child {color:#ffce8b;font-size:14px;text-align:end}
 #visit #model-accounts {text-overflow:ellipsis;cursor:pointer}
 #visit #model-key {user-select:text}
 #visit #model-key::placeholder {color:#bcae9c;font-size:14px}

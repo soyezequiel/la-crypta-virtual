@@ -23,6 +23,13 @@ export function modelPanel(lab,auth) {
   panel.innerHTML=`
     <button type="button" id="model-back">‹ &nbsp; En la casa</button>
     <h2>Modelos 3D</h2>
+    <details id="model-assignments">
+      <summary>Asignaciones vigentes <span></span></summary>
+      <fieldset aria-label="Asignaciones vigentes">
+        <ul></ul>
+        <div class="empty"></div>
+      </fieldset>
+    </details>
     <label for="model-accounts">Cuenta de Nostr</label>
     <select id="model-accounts"></select>
     <input id="model-key" aria-label="Clave pública de Nostr" autocomplete="off"
@@ -31,7 +38,7 @@ export function modelPanel(lab,auth) {
       <span id="model-photo" aria-hidden="true" hidden></span>
       <div><strong id="model-name" dir="auto" hidden></strong><span id="model-detail"></span></div>
     </div>
-    <fieldset><legend>Elegí el avatar</legend><div id="model-options"></div></fieldset>
+    <fieldset id="model-picker"><legend>Elegí el avatar</legend><div id="model-options"></div></fieldset>
     <small>Todos ven el cambio. La cuenta conserva sus permisos.</small>
     <button type="submit" class="primary" disabled>Guardar modelo</button>
     <div role="status"></div>`
@@ -42,6 +49,11 @@ export function modelPanel(lab,auth) {
   const detail=panel.querySelector('#model-detail')
   const save=panel.querySelector('[type=submit]')
   const notice=panel.querySelector('[role=status]')
+  const assignments=panel.querySelector('#model-assignments')
+  const assignmentCount=assignments.querySelector('summary span')
+  const assignmentEntries=assignments.querySelector('fieldset')
+  const assignmentList=assignments.querySelector('ul')
+  const assignmentEmpty=assignments.querySelector('.empty')
   const options=new Map()
   const grid=panel.querySelector('#model-options')
   grid.style.setProperty('--model-count',characters.size+1)
@@ -61,7 +73,7 @@ export function modelPanel(lab,auth) {
     options.set(id,radio)
     radio.onchange=()=>{notice.textContent='';render()}
   }
-  let target,saved,busy=false,signature='',applied=false
+  let target,saved,busy=false,signature='',assignmentSignature='',applied=false
   // Only request the selected account. Public relays never receive the assignment.
   const relays=import.meta.env.MODE==='multiplayer-local' ? [...lab.relays,...publicRelays] : lab.relays
   const profiles=new Map()
@@ -143,8 +155,8 @@ export function modelPanel(lab,auth) {
     field.setAttribute('aria-invalid',String(invalid))
     detail.textContent=invalid ? 'Ingresá un npub, un nprofile o una clave pública de 64 dígitos hexadecimales.'
       : key ? shortKey(key)+' · Actual: '+label(saved) : 'Podés asignar un modelo aunque la cuenta esté desconectada.'
-    accounts.disabled=field.disabled=busy
-    panel.querySelector('fieldset').disabled=busy || !key
+    accounts.disabled=field.disabled=assignmentEntries.disabled=busy
+    panel.querySelector('#model-picker').disabled=busy || !key
     const selected=panel.elements.avatar.value
     if (selected!==saved) applied=false
     if (applied) notice.textContent=lab.pending ? 'Cambio firmado. Sincronización pendiente…'
@@ -161,19 +173,58 @@ export function modelPanel(lab,auth) {
     const rows=Array.from(known,([key,member])=>{
       const {name}=accountInfo(key,member)
       const title=key===lab.owner?name+' (tu cuenta)':name || 'Sin conexión'
-      return [key,title+' · '+shortKey(key)+' · '+label(auth.modelFor(key))]
+      return {key,title,npub:shortKey(key),model:label(auth.modelFor(key)),id:auth.assignments.get(key)}
     })
-    const next=JSON.stringify(rows)
+    const accountOptions=rows.map(({key,title,npub,model})=>[key,title+' · '+npub+' · '+model])
+    const next=JSON.stringify(accountOptions)
     if (next!==signature) {
       signature=next
-      accounts.replaceChildren(new Option('Elegir una cuenta…',''),...rows.map(([id,text])=>new Option(text,id)))
+      accounts.replaceChildren(new Option('Elegir una cuenta…',''),
+        ...accountOptions.map(([key,text])=>new Option(text,key)))
     }
+    refreshAssignments(rows.filter(({id})=>id))
     render()
   }
-  accounts.onchange=()=>{
-    field.value=accounts.value ? npubEncode(accounts.value) : ''
+  function selectAccount(key) {
+    field.value=key ? npubEncode(key) : ''
     render()
   }
+  function refreshAssignments(rows) {
+    assignmentCount.textContent=lab.loaded || rows.length ? String(rows.length) : ''
+    assignmentEmpty.hidden=rows.length>0
+    assignmentEmpty.textContent=lab.loaded
+      ? 'Todavía no hay modelos asignados.' : 'Recuperando asignaciones…'
+    const next=JSON.stringify(rows)
+    if (next===assignmentSignature) return
+    assignmentSignature=next
+    assignmentList.replaceChildren(...rows.map(({key,title,npub,model,id})=>{
+      const item=document.createElement('li')
+      const button=document.createElement('button')
+      const portrait=new Image()
+      const account=document.createElement('span')
+      const name=document.createElement('strong')
+      const identifier=document.createElement('span')
+      const avatar=document.createElement('span')
+      button.type='button'
+      portrait.alt=''
+      portrait.loading='lazy'
+      portrait.src=characters.get(id).portrait
+      name.dir='auto'
+      name.textContent=title
+      identifier.textContent=npub
+      avatar.textContent=model
+      account.append(name,identifier)
+      button.append(portrait,account,avatar)
+      button.onclick=()=>{
+        selectAccount(key)
+        assignments.open=false
+        accounts.focus()
+      }
+      item.append(button)
+      return item
+    }))
+  }
+  accounts.onchange=()=>selectAccount(accounts.value)
   field.oninput=()=>{
     notice.textContent=''
     if (/^(nostr:)?nsec1/i.test(field.value.trim())) {
