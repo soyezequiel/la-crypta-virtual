@@ -1,5 +1,5 @@
-﻿import {chromium} from 'playwright'
-const b=await chromium.launch({channel:'chrome',args:['--enable-gpu','--disable-background-timer-throttling']})
+﻿import {launchTestBrowser} from './test-browser.mjs'
+const b=await launchTestBrowser(['--disable-background-timer-throttling'])
 try{
 const p=await b.newPage({viewport:{width:1360,height:800}})
 p.on('pageerror',e=>console.error(e))

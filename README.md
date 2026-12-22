@@ -94,7 +94,8 @@ El recorrido individual permite compartir la visita en la red. Para la transmisi
 ## Recorrido
 
 - Hacé clic en **Explorar**, caminá con **WASD** y girá con el mouse. Mantené **Shift** para correr. **Esc** pausa y libera el puntero. Podés consultar los atajos en **Ajustes → Controles de PC**.
-- Mantené **Ctrl** para agacharte. Para caminar agachado, tocá **C** una vez y volvé a tocarla para levantarte. Así evitás combinar Ctrl con W, un atajo del navegador que puede cerrar la pestaña. Agacharte baja la vista y reduce la velocidad sin cambiar las zonas transitables.
+- Para avanzar agachado, mantené **X** y presioná **W**. También podés tocar **C** una vez y volver a tocarla para levantarte. Agacharte baja la vista y reduce la velocidad sin cambiar las zonas transitables.
+- **Ctrl** sigue disponible por compatibilidad. **Ctrl+W** puede cerrar la pestaña. Mientras mantenés Ctrl durante la exploración, el juego pide confirmación al navegador si intentás salir. En pantalla completa desde el botón del juego, también intenta capturar **W** si el navegador lo permite.
 - Pulsá el nombre de la sala para elegir uno de los 44 puntos de partida. El panel superior permite ajustar la exposición, el campo visual, la sensibilidad y el volumen del ambiente. En pantalla táctil hay un control de dirección y otro de vista.
 - Para ver los muebles y accesorios del video, buscá Café en el jardín, Rincón del balcón, Mesa de trabajo, Depósito, Cafetería y Afiches del comedor. El panel de fotos está en el hall. Las medidas son aproximadas y se reinterpretaron los diseños de los afiches y de la pizarra.
 - Cambiá entre día y noche con **N** o desde Ajustes. En el selector están Muro de firmas, Escenario del jardín, Escalinata de calle, Portón de calle e Isotipo del frente. [Ver las 14 vistas de esta revisión](review/Recorrido.pdf).
@@ -181,6 +182,8 @@ El audio se sintetiza localmente con Web Audio. `src/acoustics.js` usa las cotas
 
 ## Desarrollo y reconstrucción
 
+Para las pruebas de navegador, instalá Chrome Headless Shell con `npx playwright install chromium --only-shell` después de instalar o actualizar Playwright. Usá `launchTestBrowser()` de [tools/test-browser.mjs](tools/test-browser.mjs) en las pruebas nuevas. En Windows, una ventana oculta puede limitar el cursor físico. Por eso el lanzador simula la captura y la liberación del puntero dentro de cada documento. El recorrido interactivo y las pruebas en otros sistemas conservan la captura nativa. Para verificar el límite del cursor antes, durante y después de la captura en Windows, ejecutá `node --test tools/pointer-lock.test.mjs`.
+
 - Después de comprimir la casa, `node tools/chair-data.mjs` identifica las sillas del modelo original. Luego `python tools/nav.py` y `python tools/walk.py` regeneran los mapas de movimiento sin obstáculos fijos en esas posiciones. `tools/rebuild.py` incluye estos pasos.
 - Después de compilar, `npm run test:chairs` comprueba el agarre, el giro, el paso libre al mover la silla, el lanzamiento, las pilas y los controles táctiles emulados en Chrome. Guarda las capturas en `work/chairs-qa`.
 
@@ -195,7 +198,7 @@ El audio se sintetiza localmente con Web Audio. `src/acoustics.js` usa las cotas
 - `npm run test:benchmark` usa el puerto 5197 y la versión compilada. Guarda cuatro capturas en `work/bench-current` y mide 540 cuadros con movimiento, salto y audio. Para comparar una compilación anterior, usá `npm run test:benchmark -- ruta/a/dist-anterior`. Sus capturas se guardan en `work/bench-reference`.
 - `npm run build` genera los estáticos en `dist`. `npm start` sirve esa carpeta por el puerto 5188. Reiniciá el servidor después de compilar para actualizar su lista de recursos.
 - `npm test` recorre la red desde el hall, reproduce siete rutas con el controlador real y verifica las colisiones y los cruces en ambos sentidos. Con el puerto 5190 libre, `node tools/passages.mjs` comprueba las puertas y captura los accesos en Chrome. `node tools/upper.mjs` captura los ambientes revisados en `review`. Con el servidor de producción activo, `npm run test:browser` verifica la captura del mouse, WASD, pausa, selector, controles y una pantalla móvil emulada.
-- `node tools/qa.mjs 4 10 12 13 20 27 29 46` actualiza capturas. En PowerShell, `node tools/qa.mjs (1..49)` cubre las 48 vistas del recorrido más la fachada. `node tools/review.mjs` genera el PDF con los fotogramas locales. Las pruebas de navegador usan Chrome instalado.
+- `node tools/qa.mjs 4 10 12 13 20 27 29 46` actualiza capturas. En PowerShell, `node tools/qa.mjs (1..49)` cubre las 48 vistas del recorrido más la fachada. `node tools/review.mjs` genera el PDF con los fotogramas locales. Los generadores de PDF usan Chrome instalado.
 - `node tools/media.mjs` mide la señal estéreo antes y después de girar la cámara, prueba reproducción y salto y captura la laptop. `node tools/changes.mjs` y `node tools/album.mjs --changes` generan el resto de las capturas y el PDF de detalles.
 - `node tools/reference.mjs` genera 14 capturas en Chrome. `node tools/album.mjs` las reúne en un PDF.
 - Para recalcular desde el modelo en esta PC, instalá NumPy, Pillow y opencv-python-headless en el Python de sistema y ejecutá `python tools/rebuild.py`. El proceso escribe derivados en `work`, `public` y `dist`. Necesita Blender 4.5, la RTX 3080 Ti, varios GB libres y el árbol original de Taller. El valor predeterminado es la instalación de Blender en Program Files. Se puede configurar con BLENDER_EXE y BLENDER_SHARED. El script no se necesita para explorar la casa.

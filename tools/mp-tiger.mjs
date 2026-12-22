@@ -1,4 +1,4 @@
-﻿import {chromium} from 'playwright'
+﻿import {launchTestBrowser} from './test-browser.mjs'
 import assert from 'node:assert/strict'
 import {startLab} from './mp-lab.mjs'
 import {characters} from '../src/multiplayer/characters.js'
@@ -9,7 +9,7 @@ const {model:name}=characters.get(id)
 const prefix=id==='tigre'?'tiger':id
 const server=await startLab()
 const loopback=process.argv.includes('--loopback') ? ['--allow-loopback-in-peer-connection','--disable-features=WebRtcHideLocalIpsWithMdns'] : []
-const browser=await chromium.launch({channel:'chrome',args:[...loopback,'--enable-gpu','--enable-unsafe-swiftshader','--autoplay-policy=no-user-gesture-required','--disable-background-timer-throttling','--disable-renderer-backgrounding']})
+const browser=await launchTestBrowser([...loopback,'--enable-unsafe-swiftshader','--autoplay-policy=no-user-gesture-required','--disable-background-timer-throttling','--disable-renderer-backgrounding'])
 const errors=[]
 async function join(owner) {
   const page=await browser.newPage({viewport:{width:1120,height:820}})

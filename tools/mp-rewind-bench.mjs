@@ -1,11 +1,11 @@
 // Run both local builds in the same Chrome process. Simulate timestamps, not
 // elapsed CPU time. Isolate the flight solver from GPU, signing and relay I/O.
 import assert from 'node:assert/strict'
-import {chromium} from 'playwright'
+import {launchTestBrowser} from './test-browser.mjs'
 import {startLab} from './mp-lab.mjs'
 import {writeFileSync} from 'node:fs'
 
-const browser=await chromium.launch({channel:'chrome',args:['--enable-gpu','--disable-renderer-backgrounding']})
+const browser=await launchTestBrowser(['--disable-renderer-backgrounding'])
 const servers=[],pages=[],errors=[]
 const old=process.argv[2]||'work/multiplayer/half-second'
 async function open(path) {

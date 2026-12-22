@@ -165,12 +165,19 @@ export function inventory(lab) {
     give.textContent='Esperando…'
     mesh.transmit(near,{type:'offer',id,nonce})
   }
-  give.onclick=action
-  decline.onclick=()=>respond(false)
+  const {group,send}=state.interactions
+  life.add(group([
+    {id:'handoff',intent:'handoff',
+      detect:()=>incoming || (!outgoing && held() && near && close(near)),
+      execute:action},
+    {id:'decline',intent:'decline',detect:()=>incoming,execute:()=>respond(false)}
+  ]))
+  give.onclick=()=>send('handoff','ui')
+  decline.onclick=()=>send('decline','ui')
   const key=e=>{
     if (!state.active || e.repeat || e.target.matches?.('input') || lab.dialog.open) return
-    if (e.code==='KeyH') action()
-    if (e.code==='KeyJ') respond(false)
+    if (e.code==='KeyH') send('handoff','keyboard')
+    if (e.code==='KeyJ') send('decline','keyboard')
   }
   window.addEventListener('keydown',key,{signal:life.signal})
   lab.interact=(peer,m)=>{

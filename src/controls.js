@@ -31,90 +31,13 @@ const stops=[
   [82,'Postnet','Cafetería'],[83,'Top de zaps','Cafetería'],[84,'Café caliente','Cafetería'],[85,'Cielo de zaps','Jardín'],
 ]
 const $=s=>document.querySelector(s)
-export function controls(walker,viewer,go,views,pc,sound,monument,pay,cafe,wall,bottles,play){
+export function controls(walker,viewer,go,views,sound,connect){
   const canvas=$('#world'), menu=$('#menu'),touch=$('#touch')
   const state={active:false}
   const motion=$('#bodycam')
   motion.defaultChecked=motion.checked=walker.bodycam=!matchMedia('(prefers-reduced-motion: reduce)').matches
   const action=$('#use'),hud=$('#interaction')
-  const activate=()=>{
-    const on=monument.toggle()
-    if(on)sound.discover()
-    viewer.resetView()
-    tip(on?'Obelisco encendido · Mirá hacia el mural desde el jardín':'Obelisco apagado')
-  }
-  function concert(){
-    if(sound.muted){tip('Subí Música en Ajustes para escuchar el escenario');return}
-    sound.toggleStage()
-    if(!state.active)tip(sound.playing?'Suena el escenario · E para detener':'Escenario en silencio')
-  }
-  function checkout(target){
-    if(!target)return false
-    pause()
-    close()
-    sound.enable()
-    pay.open(target)
-    return true
-  }
-  function visitWall(e){
-    const item=wall.target(e)
-    if(!item)return false
-    pause();close();wall.open(item)
-    return true
-  }
-  function interact(){
-    if(bottles.release('interact')||bottles.use()||visitWall()||cafe.use())return
-    if(checkout(pay.target())||play.use())return
-    if(monument.nearby())activate()
-    else if(sound.atStage())concert()
-    else if(pc.nearby())pc.toggle()
-    else if(state.active)walker.doors.toggle(walker)
-  }
-  function point(e){
-    if(bottles.held||bottles.use(e)||visitWall(e)||cafe.use(e))return true
-    if(checkout(pay.target(e))||play.use(e))return true
-    if(monument.hit(e)){activate();return true}
-    if(sound.atStage(e)){concert();return true}
-    return pc.click(e)||(state.active&&walker.doors.tap(walker.camera,e))
-  }
-  action.onclick=()=>interact()
-  let throwing=false
-  canvas.addEventListener('mousedown',e=>{
-    if(document.pointerLockElement!==canvas||pay.active||wall.active)return
-    if(e.button===2)bottles.setInspection(true)
-    if(e.button===0)throwing=bottles.beginCharge('mouse')
-  })
-  window.addEventListener('mouseup',e=>{
-    if(e.button===2)bottles.setInspection(false)
-    if(e.button===0)bottles.finishCharge('mouse')
-  })
-  canvas.addEventListener('click',e=>{
-    if(e.button===0&&!throwing&&document.pointerLockElement===canvas)interact()
-    throwing=false
-  })
-  canvas.addEventListener('contextmenu',e=>{if(bottles.carrying)e.preventDefault()})
-  window.addEventListener('wheel',e=>{
-    if(!state.active||pay.active||wall.active||e.ctrlKey&&!walker.crouching)return
-    const amount=e.deltaY*(e.deltaMode===0?.001:e.deltaMode===1?.035:.25)
-    if(bottles.zoom(Math.max(-.18,Math.min(.18,amount))))e.preventDefault()
-  },{passive:false})
-  state.prompt=()=>{
-    const laptop=pc.nearby(),mini=monument.nearby(),terminal=pay.target(),stage=sound.atStage()
-    const ink=wall.target()
-    const item=play.target()
-    const panel=cafe.atPanel()
-    const door=walker.doors.nearby(walker.camera,walker.yaw)
-    action.classList.toggle('pool',!!item?.pool)
-    action.classList.toggle('aiming',!!item?.precise)
-    action.toggleAttribute('hidden',bottles.carrying||bottles.focused||cafe.aimed()||(!panel&&!item&&!door&&!laptop&&!mini&&!terminal&&!stage&&!ink))
-    if(action.hidden)return
-    const txt=panel?'Consultar cafetera':item?item.label:ink?(ink===true?'Dejar mi firma':'Ver firma'):stage?(sound.playing?'Detener música':'Escuchar escenario'):
-      terminal?(terminal==='tv'?'Ver top de zaps':'Usar postnet'):mini?(monument.active?'Ocultar Obelisco':'Encender Obelisco'):laptop?pc.label():door.blocked?'Dejá espacio para girar':(door.open?'Cerrar ':'Abrir ')+door.label
-    const label=action.querySelector('span')
-    if(label.textContent!==txt)label.textContent=txt
-    action.querySelector('b').toggleAttribute('hidden',!touch.hidden)
-    if(!mini&&!stage)$('#tip').toggleAttribute('hidden',true)
-  }
+  const input=connect({state,canvas,button:action,touch,tip,pause,close})
   let current=0,sensitivity=1,padId=null,look=null,tipTimeout
   let mouseSettlesAt=0
   const captureGraceMs=120
@@ -141,12 +64,8 @@ export function controls(walker,viewer,go,views,pc,sound,monument,pay,cafe,wall,
     go(stops[current][0])
     const [id,,,detail]=stops[current]
     if(detail)detailView(walker,viewer,detail,()=>go(id))
-    if(stops[current][0]===52){if(navigator.userActivation?.hasBeenActive)sound.enable();tip('Tocá la pared o presioná E para firmar')}
+    input.visit(id)
     if(stops[current][0]===85&&!$('#night').disabled){$('#night').checked=true;adjust();tip('Cielo nocturno · Los zaps encienden estrellas fugaces')}
-    if(stops[current][0]===53)tip('Tocá el escenario o presioná E para escuchar')
-    if(stops[current][0]===82)tip('Tocá el postnet o presioná E para enviar un zap')
-    if(stops[current][0]===79)tip('Tocá la miniatura o presioná E')
-    if(stops[current][0]===80&&!monument.active)tip('Activá «Obelisco de mesa» en el comedor')
     $('#enter span').textContent='Explorar'
   }
   state.skyView=()=>{pause();select(stops.findIndex(([id])=>id===85))}
@@ -230,9 +149,21 @@ export function controls(walker,viewer,go,views,pc,sound,monument,pay,cafe,wall,
     $('#tip').hidden=false
     tipTimeout=setTimeout(()=>$('#tip').hidden=true,3100)
   }
+  // Chrome can consume Ctrl+W before the page receives KeyW.
+  function confirmExit(e){
+    e.preventDefault()
+    e.returnValue=true
+  }
+  function syncKeyboardLock(){
+    if(!navigator.keyboard?.lock)return
+    if(state.active&&document.pointerLockElement===canvas&&document.fullscreenElement){
+      navigator.keyboard.lock(['KeyW']).catch(()=>{}) // Optional permission. X works without it.
+    }else navigator.keyboard.unlock()
+  }
+  document.addEventListener('fullscreenchange',syncKeyboardLock)
   function resetInput(){
-    bottles.cancel()
-    throwing=false
+    window.removeEventListener('beforeunload',confirmExit)
+    input.reset()
     const pointers=[padId,look?.id]
     padId=null
     look=null
@@ -251,18 +182,20 @@ export function controls(walker,viewer,go,views,pc,sound,monument,pay,cafe,wall,
     mouseSettlesAt=performance.now()+captureGraceMs
     walker.exitPhoto?.(true)
     state.active=true
+    syncKeyboardLock()
     sound.explore(true)
     menu.hidden=true;touch.hidden=!mobile
     hud.dataset.input=mobile?'touch':'mouse'
     if(!state.introduced){
       if(mobile)tip('Movete con el círculo y arrastrá para mirar')
-      else if(innerWidth<=1270)tip('WASD para caminar · Shift para correr · Ctrl o C para agacharte · Esc para pausar')
+      else if(innerWidth<=1270)tip('WASD para caminar · Shift para correr · X o C para agacharte · Esc para pausar')
       state.introduced=true
     }
   }
   function pause(){
     if(!state.active)return
     state.active=false;action.hidden=true
+    syncKeyboardLock()
     sound.explore(false)
     touch.hidden=true;menu.hidden=false;$('#tip').hidden=true
     delete hud.dataset.input
@@ -291,7 +224,7 @@ export function controls(walker,viewer,go,views,pc,sound,monument,pay,cafe,wall,
   menu.onclick=e=>{
     if(e.target.closest('button,aside'))return
     if(!$('#prefs').hidden||!$('#rooms').hidden)close()
-    else if(!point(e))enter(e)
+    else if(!input.point(e))enter(e)
   }
   document.addEventListener('pointerlockchange',()=>document.pointerLockElement===canvas?begin(false):pause())
   window.addEventListener('blur',()=>{startingKey=startingShift=null;pause()})
@@ -307,23 +240,24 @@ export function controls(walker,viewer,go,views,pc,sound,monument,pay,cafe,wall,
     const distance=Math.hypot(movementX,movementY)
     // Cursor recentering can show up as a single large relative move around a lock or resize.
     if(!distance||distance>maxMouseDelta||(performance.now()<mouseSettlesAt&&distance>maxCaptureDelta))return
-    if(!bottles.rotate(movementX*sensitivity,movementY*sensitivity))walker.look(movementX*sensitivity,movementY*sensitivity)
+    if(!input.rotate('mouse',movementX*sensitivity,movementY*sensitivity))walker.look(movementX*sensitivity,movementY*sensitivity)
   })
-  const movement=new Set(['KeyW','KeyA','KeyS','KeyD','ShiftLeft','ShiftRight','ControlLeft','ControlRight'])
-  const actions=new Set(['KeyE','KeyF','KeyG','KeyR','KeyC','Space'])
+  const movement=new Set(['KeyW','KeyA','KeyS','KeyD','KeyX','ShiftLeft','ShiftRight','ControlLeft','ControlRight'])
+  const actionKey=code=>code==='KeyC'||code==='Space'||input.ownsKey(code)
   window.addEventListener('keydown',e=>{
-    if(pay.active||wall.active||e.metaKey||e.altKey)return
+    if(input.modal()||e.metaKey||e.altKey)return
     const skyShortcut=e.code==='KeyN'&&!$('#night').disabled&&!$('#prefs').hidden
     if(!state.active&&(!$('#prefs').hidden||!$('#rooms').hidden)&&e.code!=='Escape'&&!skyShortcut)return
     // Only capture gameplay combinations while the tour owns the keyboard.
-    if(e.ctrlKey&&(!state.active||!movement.has(e.code)&&!actions.has(e.code)&&e.code!=='Escape'))return
+    if(e.ctrlKey&&(!state.active||e.code==='KeyX'||!movement.has(e.code)&&!actionKey(e.code)&&e.code!=='Escape'))return
     if(state.active){
       if(movement.has(e.code)){
         e.preventDefault()
+        if(e.code.startsWith('Control'))window.addEventListener('beforeunload',confirmExit)
         walker.keys.add(e.code)
         return
       }
-      if(actions.has(e.code))e.preventDefault()
+      if(actionKey(e.code))e.preventDefault()
       if(e.code==='KeyC'){
         if(!e.repeat)walker.crouchLocked=!walker.crouchLocked
         return
@@ -337,12 +271,7 @@ export function controls(walker,viewer,go,views,pc,sound,monument,pay,cafe,wall,
         return
       }
       if(e.code==='KeyZ'&&!$('#sky-alert').hidden){state.skyView();return}
-      if(e.code==='KeyR'&&bottles.release('return'))return
-      if(e.code==='KeyF'&&bottles.held&&bottles.beginCharge('key'))return
-      if(e.code==='KeyG'&&bottles.release('drop'))return
-      if(e.code==='KeyF'&&cafe.act('sip'))return
-      if(e.code==='KeyG'&&cafe.act('put'))return
-      if(e.code==='KeyE'){interact();return}
+      if(input.keyDown(e.code))return
     }
     if(e.code==='KeyN'&&!$('#night').disabled&&!e.repeat&&!e.ctrlKey&&!e.metaKey&&!e.altKey){$('#night').checked=!$('#night').checked;adjust();return}
     if(e.code==='Escape'){pause();close();return}
@@ -359,9 +288,10 @@ export function controls(walker,viewer,go,views,pc,sound,monument,pay,cafe,wall,
   })
   window.addEventListener('keyup',e=>{
     if(e.code===startingShift)startingShift=null
-    if(e.code==='KeyF')bottles.finishCharge('key')
+    input.keyUp(e.code)
     if(e.code===startingKey)startingKey=null
     walker.keys.delete(e.code)
+    if(e.code.startsWith('Control')&&!e.ctrlKey)window.removeEventListener('beforeunload',confirmExit)
   })
   function movePad(e){
     const box=$('#pad').getBoundingClientRect()
@@ -393,7 +323,7 @@ export function controls(walker,viewer,go,views,pc,sound,monument,pay,cafe,wall,
     if(!look.dragging&&Math.hypot(dx,dy)<tapSlop)return
     look.dragging=true
     look.x=e.clientX;look.y=e.clientY
-    if(!bottles.rotate(dx*sensitivity,dy*sensitivity))walker.look(dx*sensitivity*2,dy*sensitivity*2)
+    if(!input.rotate('touch',dx*sensitivity,dy*sensitivity))walker.look(dx*sensitivity*2,dy*sensitivity*2)
   }
   touch.onpointerup=touch.onpointercancel=touch.onlostpointercapture=e=>{
     if(e.pointerId===padId){
@@ -404,9 +334,9 @@ export function controls(walker,viewer,go,views,pc,sound,monument,pay,cafe,wall,
     if(e.pointerId!==look?.id)return
     const tap=e.type==='pointerup'&&look.canTap&&!look.dragging&&Math.hypot(e.clientX-look.x,e.clientY-look.y)<tapSlop
     look=null
-    if(tap&&state.active&&!touch.hidden)point(e)
+    if(tap&&state.active&&!touch.hidden)input.point(e)
   }
-  if(wall.request)state.wallView()
+  if(input.initialView)select(stops.findIndex(([id])=>id===input.initialView))
   else if(!photoStart(walker,viewer,select,stops)){
     const start={'#sillas':3,'#cocina':32,'#frasco':88,'#chimenea':77,'#velas':77,'#bano':31,'#balcon':13,'#cafe':84,'#dispenser':73}[location.hash]
     select(start?stops.findIndex(([id])=>id===start):0)

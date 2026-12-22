@@ -1,5 +1,5 @@
 // Local integration test. Intercept discovery, invoices and relays, never broadcast or pay.
-import {chromium} from 'playwright'
+import {launchTestBrowser} from './test-browser.mjs'
 import assert from 'node:assert/strict'
 import {finalizeEvent,generateSecretKey,getPublicKey,verifyEvent} from 'nostr-tools/pure'
 import {contacts} from '../src/contacts.js'
@@ -16,7 +16,7 @@ function invoice(description){
  const time=Array.from({length:7},(_,i)=>Math.floor(now/32**(6-i))%32)
  return bech32.encode('lnbc210n',[...time,...field(1,Buffer.alloc(32,++serial)),...field(23,description),...Array(104).fill(0)],false)
 }
-const b=await chromium.launch({channel:'chrome',args:['--enable-gpu']})
+const b=await launchTestBrowser()
 try{
  const mobile=process.argv.includes('--mobile')
  const p=await b.newPage({viewport:mobile?{width:390,height:844}:{width:1120,height:720},isMobile:mobile,hasTouch:mobile,permissions:['clipboard-read','clipboard-write']})

@@ -1,0 +1,42 @@
+export function sceneActions({pc,sound,tip,viewer,monument,walker,play,pay,pause,close,wall}){
+  const {doors,camera}=walker
+  return [
+    {id:'wall',priority:30,
+      detect:({pointer})=>wall.target(pointer),
+      describe:(_,item)=>item===true?'Dejar mi firma':'Ver firma',
+      execute(_,item){pause();close();wall.open(item)}},
+    {id:'postnet',priority:50,
+      detect:({pointer})=>pay.target(pointer),
+      describe:(_,target)=>target==='tv'?'Ver top de zaps':'Usar postnet',
+      execute(_,target){pause();close();sound.enable();pay.open(target)}},
+    {id:'play',priority:60,
+      detect:({pointer})=>play.target(pointer),
+      describe:(_,item)=>item,
+      execute:(_,item)=>play.execute(item)},
+    {id:'doors',priority:100,
+      detect:({active,pointer})=>active&&(pointer?doors.hit(camera,pointer):doors.nearby(camera,walker.yaw)),
+      describe:(_,door)=>door.blocked?'Dejá espacio para girar':(door.open?'Cerrar ':'Abrir ')+door.label,
+      execute:(_,door)=>doors.operate(door)},
+    {id:'obelisk',priority:70,
+      detect:({pointer})=>pointer?monument.hit(pointer):monument.nearby(),
+      describe:()=>({label:monument.active?'Ocultar Obelisco':'Encender Obelisco',keepTip:true}),
+      execute(){
+        const on=monument.toggle()
+        if(on)sound.discover()
+        viewer.resetView()
+        tip(on?'Obelisco encendido · Mirá hacia el mural desde el jardín':'Obelisco apagado')
+      }},
+    {id:'stage',priority:80,
+      detect:({pointer})=>sound.atStage(pointer),
+      describe:()=>({label:sound.playing?'Detener música':'Escuchar escenario',keepTip:true}),
+      execute({active}){
+        if(sound.muted){tip('Subí Música en Ajustes para escuchar el escenario');return 'consumed'}
+        sound.toggleStage()
+        if(!active)tip(sound.playing?'Suena el escenario · E para detener':'Escenario en silencio')
+      }},
+    {id:'laptop',priority:90,
+      detect:({pointer})=>pointer?pc.hit(pointer):pc.nearby(),
+      describe:()=>pc.label(),
+      execute:()=>pc.toggle()}
+  ]
+}

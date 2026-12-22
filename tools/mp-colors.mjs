@@ -1,4 +1,4 @@
-import {chromium} from 'playwright'
+import {launchTestBrowser} from './test-browser.mjs'
 import assert from 'node:assert/strict'
 import {generateSecretKey,getPublicKey,finalizeEvent} from 'nostr-tools/pure'
 import {startLab} from './mp-lab.mjs'
@@ -11,8 +11,8 @@ assert.deepEqual(colorsFor('',{skin:42,cloth:'red'}),{model:'',cloth:'',skin:''}
 const owner=generateSecretKey(),guest=generateSecretKey()
 const key=getPublicKey(guest)
 const server=await startLab()
-const browser=await chromium.launch({channel:'chrome',args:['--enable-unsafe-swiftshader',
-  '--disable-background-timer-throttling','--disable-renderer-backgrounding']})
+const browser=await launchTestBrowser(['--enable-unsafe-swiftshader',
+  '--disable-background-timer-throttling','--disable-renderer-backgrounding'])
 const errors=[]
 async function join(secret) {
   const page=await browser.newPage({viewport:{width:1120,height:820}})

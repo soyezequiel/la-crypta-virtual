@@ -227,9 +227,11 @@ export function coffee(scene,home,walker,sound,wake,furniture){
   const reach=point===spot&&surface==='glass'?2.45:1.9
   return camera.position.distanceToSquared(point)<reach*reach&&Math.abs(camera.position.z-point.z)<(point===spot?1.8:1.48)
  }
+ const ndc=new T.Vector2()
  function aim(event){
   camera.updateMatrixWorld()
-  ray.setFromCamera(event?{x:event.clientX/innerWidth*2-1,y:1-event.clientY/innerHeight*2}:{x:0,y:0},camera)
+  ndc.set(event?event.clientX/innerWidth*2-1:0,event?1-event.clientY/innerHeight*2:0)
+  ray.setFromCamera(ndc,camera)
  }
  function atTap(event){
   let ready=false
@@ -244,15 +246,22 @@ export function coffee(scene,home,walker,sound,wake,furniture){
   stream.position.copy(tap);stream.position.z+=waterJet.height
  }
  function canFill(event){
-  if(sips||!['held','empty','rest'].includes(state))return
+  if(sips||state!=='held'&&state!=='empty'&&state!=='rest')return
   const s=atTap(event)
   if(!s||s.tank.mode!=='home'||s.tank.liquid.volume<serving)return
   if(state!=='held'&&(spot===s.tap||near(spot)))return
   return s
  }
+ function target(event,refill=!!canFill(event)){
+  if(atPanel(event))return 'panel'
+  if(refill)return 'fill'
+  if(atCup(event))return 'grab'
+ }
  function aimed(event){
-  if(atPanel(event))return false
-  if(canFill(event))return true
+  const action=target(event)
+  return !!action&&action!=='panel'
+ }
+ function atCup(event){
   if((state!=='rest'&&state!=='empty')||!near(spot))return false
   if(spot===tap&&atTap(event)===station)return true
   aim(event)
@@ -331,14 +340,15 @@ export function coffee(scene,home,walker,sound,wake,furniture){
   return ray.ray.intersectsBox(panel)
  }
  function use(event){
-  if(!atPanel(event))return aimed(event)&&act(canFill(event)?'fill':'grab',event)
+  const action=target(event)
+  return action==='panel'?consult():act(action,event)
+ }
+ function consult(){
   sound.enable()
   sound.contact('switch',tray,.55)
   notice(state==='brew'?'El espresso está saliendo…':'Un zap en el postnet de al lado prepara un espresso')
   return true
  }
- grab.onclick=()=>act('grab');fill.onclick=()=>act('fill')
- sip.onclick=()=>act('sip');put.onclick=()=>act('put')
  function hand(amount){
   const wide=Math.min(1,camera.aspect)
   const scale=Math.tan(camera.fov*pi/360)/camera.zoom
@@ -361,7 +371,7 @@ export function coffee(scene,home,walker,sound,wake,furniture){
   cup.quaternion.slerpQuaternions(originRotation,neutral,f)
   return time>=.69
  }
- function update(dt,active,modal,simulate=physics){
+ function update(dt,active,modal,simulate=physics,sample){
   time=started===undefined?time+dt:Math.max(time,(performance.now()-started)*.001)
   clock+=dt
   let animate=simulate!==physics
@@ -489,7 +499,10 @@ export function coffee(scene,home,walker,sound,wake,furniture){
    animate=true
   }
   const holding=state==='held'||state==='sip'
-  const refill=canFill(),canGrab=!holding&&!refill&&aimed()
+  const refill=!modal&&!!canFill()
+  const action=modal?null:target(null,refill)
+  const canGrab=action==='grab'
+  if(sample)sample.coffee=action
   ui.toggleAttribute('hidden',modal||!(holding||canGrab||refill||(state==='brew'&&near(tray))||(state==='fill'&&near(tap))))
   if(!ui.hidden){
    grab.toggleAttribute('hidden',!canGrab)
@@ -536,7 +549,7 @@ export function coffee(scene,home,walker,sound,wake,furniture){
    body.velocity.setScalar(0);body.spin.setScalar(0)
    transition('loose')
  }
- return {body,paid,act,use,aimed,canFill,atPanel,update,
+ return {body,buttons:{grab,fill,sip,put},paid,act,use,consult,target,aimed,canFill,atPanel,update,
   get pickup(){return !ui.hidden&&!grab.hidden?focus:null},
   get physics(){return physics},get steaming(){return steam.visible},get state(){return state},get sips(){return sips}}
 }

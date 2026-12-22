@@ -1,11 +1,11 @@
 import {serving} from '../src/fluid-physics.js'
 import {preview} from 'vite'
-import {chromium} from 'playwright'
+import {launchTestBrowser} from './test-browser.mjs'
 import assert from 'node:assert/strict'
 import {mkdirSync} from 'node:fs'
 
 const server=await preview({preview:{host:'127.0.0.1',port:5193,strictPort:true}})
-const browser=await chromium.launch({channel:'chrome',args:['--enable-gpu']})
+const browser=await launchTestBrowser()
 const dir='work/bottles-qa'
 mkdirSync(dir,{recursive:true})
 async function offline(page){

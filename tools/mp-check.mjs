@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {chromium} from 'playwright'
+import {launchTestBrowser} from './test-browser.mjs'
 import {WebSocket} from 'ws'
 import {generateSecretKey,getPublicKey,finalizeEvent,verifyEvent} from 'nostr-tools/pure'
 import {encrypt,decrypt,getConversationKey} from 'nostr-tools/nip44'
@@ -78,8 +78,8 @@ async function phone(page,url) {
 
 const lab = await startLab()
 const errors = []
-const browser = await chromium.launch({channel:'chrome',args:['--enable-gpu','--use-fake-ui-for-media-stream',
-  '--use-fake-device-for-media-stream','--disable-background-timer-throttling','--disable-renderer-backgrounding']})
+const browser = await launchTestBrowser(['--use-fake-ui-for-media-stream',
+  '--use-fake-device-for-media-stream','--disable-background-timer-throttling','--disable-renderer-backgrounding'])
 async function open(secret, touch=true) {
   const page = await browser.newPage({isMobile:touch,hasTouch:touch,viewport:{width:844,height:390}})
   page.on('pageerror',e=>{errors.push(e.message);console.error(e.message)})

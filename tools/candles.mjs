@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict'
 import {mkdirSync} from 'node:fs'
-import {chromium} from 'playwright'
+import {launchTestBrowser} from './test-browser.mjs'
 import {preview} from 'vite'
 
 const dir='work/candles-qa'
 mkdirSync(dir,{recursive:true})
 const server=await preview({preview:{host:'127.0.0.1',port:0}})
-const browser=await chromium.launch({channel:'chrome',args:['--enable-gpu']})
+const browser=await launchTestBrowser()
 try{
  for(const mobile of [false,true]){
    const p=await browser.newPage({viewport:mobile?{width:390,height:844}:{width:1120,height:760},

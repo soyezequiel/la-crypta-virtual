@@ -20,7 +20,7 @@ export async function stress({browser,page,server,errors,sample,cycles=50}) {
   assert.ok(head)
   await other.waitForFunction(()=>!lab.pending)
   await page.bringToFront()
-  await page.evaluate(()=>{window.released=[]})
+  await page.evaluate(()=>{window.released=[];window.releasedHandlers=[]})
   let warm
   for(let cycle=1;cycle<=cycles;cycle++){
     await page.evaluate(async()=>{
@@ -58,6 +58,10 @@ export async function stress({browser,page,server,errors,sample,cycles=50}) {
     await page.evaluate(async cycle=>{
       const {mesh,voice,lifecycle,avatars}=lab
       const [{pc,channel,motion}]=mesh.peers.values()
+      // Detached buttons may lose their JS wrapper while a callback
+      // remains reachable. Watch the actual session functions as well.
+      const handlers=[lab.interact,...Array.from(document.querySelectorAll('#talk button'),b=>b.onclick).filter(Boolean)]
+      for(const handler of handlers)releasedHandlers.push(new WeakRef(handler))
       const track=voice.track
       const chair=crypta.bottles.chairs[0]
       crypta.bottles.take(chair)
@@ -96,20 +100,29 @@ export async function stress({browser,page,server,errors,sample,cycles=50}) {
       // birds use short oscillator bursts. Require their handlers to drain.
       let m=await sample()
       const deadline=Date.now()+22000
-      while(m.byTarget['OscillatorNode.ended'] || m.byTarget['AudioBufferSourceNode.ended']){
-        assert.ok(Date.now()<deadline,'audio callbacks did not drain')
+      // A source may start between queryObjects and getDOMCounters, or
+      // keep an ended handler in Blink after its JS wrapper disappears.
+      // Never use an incomplete listener census as the warm reference.
+      for(;;){
+        const counted=Object.values(m.byTarget).reduce((sum,n)=>sum+n,0)
+        const audio=(m.byTarget['OscillatorNode.ended']||0)+(m.byTarget['AudioBufferSourceNode.ended']||0)
+        if(!audio && counted===m.jsEventListeners) break
+        assert.ok(Date.now()<deadline,
+          `cycle ${cycle}: listeners did not settle (audio ${audio}, counted ${counted}, CDP ${m.jsEventListeners})`)
         await page.waitForTimeout(500)
         m=await sample()
       }
-      const retained=await page.evaluate(()=>released.filter(ref=>ref.deref()).length)
+      const [retained,retainedHandlers]=await page.evaluate(()=>[released,releasedHandlers].map(
+        refs=>refs.filter(ref=>ref.deref()).length))
       const {byTarget,...summary}=m
-      console.log(JSON.stringify({cycle,...summary,retained}))
+      console.log(JSON.stringify({cycle,...summary,retained,retainedHandlers}))
       assert.deepEqual(errors,[])
       assert.equal(m.sockets,2)
       assert.equal(m.nodes,0)
       assert.deepEqual(m.refs,[])
       assert.equal(m.hooks,false)
       assert.equal(retained,0,'old meshes retained')
+      assert.equal(retainedHandlers,0,'old session handlers retained')
       if(cycle===5) warm=m
       if(warm){
         assert.deepEqual(m.intervals,warm.intervals)

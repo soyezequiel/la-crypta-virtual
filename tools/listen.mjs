@@ -1,12 +1,12 @@
 // Render the same score without distance attenuation for a listening check.
 import {createServer} from 'vite'
-import {chromium} from 'playwright'
+import {launchTestBrowser} from './test-browser.mjs'
 import {writeFileSync,mkdirSync} from 'node:fs'
 import assert from 'node:assert/strict'
 
 const server=await createServer({server:{host:'127.0.0.1',port:5194,strictPort:true}})
 await server.listen()
-const browser=await chromium.launch({channel:'chrome'})
+const browser=await launchTestBrowser()
 try{
   const page=await browser.newPage()
   await page.route('**/listen',r=>r.fulfill({contentType:'text/html',body:'<title>Music</title>'}))

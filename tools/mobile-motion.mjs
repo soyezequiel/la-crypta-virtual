@@ -1,10 +1,10 @@
 ﻿import {preview} from 'vite'
-import {chromium} from 'playwright'
+import {launchTestBrowser} from './test-browser.mjs'
 import {writeFileSync} from 'node:fs'
 import assert from 'node:assert/strict'
 
 const server=await preview({build:{outDir:process.argv[2]||'dist'},preview:{host:'127.0.0.1',port:5196,strictPort:true}})
-const browser=await chromium.launch({channel:'chrome',args:['--enable-gpu']})
+const browser=await launchTestBrowser()
 try{
  const p=await browser.newPage({viewport:{width:800,height:360},deviceScaleFactor:3,isMobile:true,hasTouch:true})
  const errors=[]

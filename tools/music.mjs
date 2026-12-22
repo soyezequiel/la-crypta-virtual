@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict'
 import {preview} from 'vite'
-import {chromium} from 'playwright'
+import {launchTestBrowser} from './test-browser.mjs'
 
 const server=await preview({preview:{host:'127.0.0.1',port:5195,strictPort:true}})
-const browser=await chromium.launch({channel:'chrome',args:['--enable-gpu']})
+const browser=await launchTestBrowser()
 try{
   const errors=[]
   async function open(mobile=false){

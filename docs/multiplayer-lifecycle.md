@@ -204,3 +204,27 @@ ausencia de fugas a largo plazo. El retorno persistido y la visibilidad se
 simularon con eventos, además de una recarga real. Quedan fuera del alcance
 de estas mediciones los dispositivos físicos, las redes NAT reales, otros
 navegadores y los relés públicos.
+
+### Variación de listeners en la prueba de estrés
+
+Dos fallos intermitentes de la prueba original tuvieron mecanismos de medición distintos. En el primero, los listeners de clic sobre botones pasaron de 15 a 16 mientras el total de Chrome bajó de 176 a 175. En el segundo, la distribución por tipo coincidió mientras el total subió de 175 a 176. Se investigaron en el laboratorio local con Headless Shell de Playwright, dos páginas, cuentas de prueba y medios simulados.
+
+**Cobertura del DOM.** Runtime.queryObjects sobre EventTarget.prototype enumera los objetos JavaScript vivos. Un elemento conectado puede seguir teniendo un listener aunque su representación en JavaScript ya se haya recolectado. En la página individual, con el mismo total de 174 listeners, la consulta encontró 19 botones con clic tras GC y 100 después de recorrer el documento. Al consultar directamente los elementos del DOM se encontraron 83 listeners ausentes del primer recuento, incluidos botones del recorrido. Los registros históricos solo contienen cantidades y no permiten identificar por nombre el botón de aquella muestra.
+
+**Momento de lectura.** La lista de objetos y Memory.getDOMCounters corresponden a instantes distintos. El audio del mundo sigue activo entre visitas. Durante la reproducción hubo muestras de 175 listeners enumerados y 176 en el contador, incluso sin fuentes de audio visibles en la lista. Se registró una fuente de 16 segundos ya activa y aún ausente de la lista al inicio de un sonido. En otra página aislada se programó deliberadamente un solo AudioBufferSourceNode con onended entre las lecturas. Con la instrumentación de Playwright ya inicializada, el par enumerados/global pasó de 14/14 a 14/15, luego 15/15 y finalmente 14/14 al terminar y forzar GC. Eso reproduce el salto de una unidad sin crear otra visita. No se guardó la identidad del callback del fallo histórico.
+
+**Corrección en el ensayo.** El muestreo une los objetos del heap con los elementos del documento en un Set local. Se mantienen los destinos desconectados y los que no pertenecen al DOM. La prueba exige que la suma por tipo coincida con el total de CDP y que no queden callbacks de audio antes de fijar o comparar una referencia. Si no converge, falla con los contadores y el ciclo dentro del mismo límite de espera de 22 segundos. Se conservan las comparaciones originales por tipo, nodo, intervalos, GPU y total. Además se comprueba por WeakRef la liberación de lab.interact y las funciones onclick de los botones de #talk, incluidas las de entrega y rechazo.
+
+Como control negativo, en una copia temporal del ensayo se añadió un listener de clic persistente a #prev después del ciclo 5. La prueba falló en el ciclo 6 al pasar de 100 a 101 clics y de 175 a 176 en el total. No se incluyó esa inyección en el código normal. La corrección solo afecta las herramientas de prueba.
+
+**Resultados tras la corrección.** Pasaron build:multiplayer, test:rules, test:lifecycle (incluidas las nueve pruebas de Node), test:stage y test:interactions (14/14). Se ejecutó test:lifecycle:stress en tres procesos distintos, con el mismo artefacto multijugador. Para la serie larga se usó CYCLES=100 y LIFECYCLE_LISTENERS=1. El conteo de funciones por referencia débil se incorporó tras iniciar la primera serie.
+
+|Serie|Ciclos|Muestras|Listeners CDP|Nodos CDP|Redes retenidas|Funciones retenidas|Heap en ciclo 5 y al final, MB|
+|---|---:|---:|---:|---:|---:|---:|---:|
+|1|50|5|175|948|0|Sin sonda|28,39 → 29,20|
+|2|50|5|175|948|0|0|28,46 → 29,21|
+|3|100|6|175|948|0|0|28,46 → 29,38|
+
+En las 16 muestras aceptadas se mantuvieron 353 elementos de documento, 30/6/2 listeners en window/document/diálogo, los dos intervalos del mundo y 2.132 geometrías y 99 texturas. No quedaron hooks ni nodos de sesión. Los dos sockets corresponden al otro participante. La distribución de listeners coincidió con la referencia de cada proceso en los ciclos comparados. Estos valores describen este navegador y esta compilación. La prueba compara con la visita de calentamiento y no fija cantidades específicas del navegador.
+
+En la serie larga el heap tras GC midió 28,92 MB en el ciclo 10, 29,14 en el 25, 29,23 en el 50 y 29,38 en el 100. La diferencia de 0,15 MB en los últimos 50 ciclos incluye también los datos del instrumento, que guarda referencias débiles por visita. No se aisló la contribución exacta de cada componente. No se observó acumulación de los listeners ni de los recursos de sesión inspeccionados. Una serie finita no permite descartar cualquier fuga futura ni cuantificar memoria nativa o VRAM.

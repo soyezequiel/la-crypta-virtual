@@ -1,6 +1,6 @@
-import {chromium} from 'playwright'
+import {launchTestBrowser} from './test-browser.mjs'
 import assert from 'node:assert/strict'
-const b=await chromium.launch({channel:'chrome',args:['--enable-gpu']})
+const b=await launchTestBrowser()
 const url=process.env.URL||'http://127.0.0.1:5188/'
 try{
  const p=await b.newPage({viewport:{width:960,height:540}})

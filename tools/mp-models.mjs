@@ -1,4 +1,4 @@
-import {chromium} from 'playwright'
+import {launchTestBrowser} from './test-browser.mjs'
 import assert from 'node:assert/strict'
 import {generateSecretKey,getPublicKey,finalizeEvent} from 'nostr-tools/pure'
 import {npubEncode,nprofileEncode} from 'nostr-tools/nip19'
@@ -17,8 +17,8 @@ for (const [relay,age] of [['first',0],['second',10]]) {
   const profile=finalizeEvent({kind:0,created_at:now-age,tags:[],content},guest)
   server.relays.get(relay).store.set(profile.id,profile)
 }
-const browser=await chromium.launch({channel:'chrome',args:['--enable-unsafe-swiftshader',
-  '--disable-background-timer-throttling','--disable-renderer-backgrounding']})
+const browser=await launchTestBrowser(['--enable-unsafe-swiftshader',
+  '--disable-background-timer-throttling','--disable-renderer-backgrounding'])
 const errors=[]
 async function join(secret) {
   const page=await browser.newPage({viewport:{width:1120,height:820}})

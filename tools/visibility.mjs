@@ -1,5 +1,5 @@
 ﻿import {createServer} from 'vite'
-import {chromium} from 'playwright'
+import {launchTestBrowser} from './test-browser.mjs'
 import assert from 'node:assert/strict'
 
 // Compare both paths synchronously in one animation frame so the smoke, mural,
@@ -14,7 +14,7 @@ const server=await createServer({server:{host:'127.0.0.1',port:5199,strictPort:t
  }
 }]})
 await server.listen()
-const browser=await chromium.launch({channel:'chrome',args:['--enable-gpu']})
+const browser=await launchTestBrowser()
 try{
  const p=await browser.newPage({viewport:{width:844,height:390},deviceScaleFactor:3,isMobile:true,hasTouch:true})
  await p.routeWebSocket('wss://**/*',()=>{})

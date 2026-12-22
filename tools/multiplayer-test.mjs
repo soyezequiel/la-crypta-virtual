@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import {mkdir, writeFile} from 'node:fs/promises'
-import {chromium} from 'playwright'
+import {launchTestBrowser} from './test-browser.mjs'
 import {preview} from 'vite'
 import {generateSecretKey, getPublicKey, finalizeEvent, verifyEvent} from 'nostr-tools/pure'
 
@@ -90,7 +90,7 @@ async function inventory(page) {
 
 let browser
 try {
-  browser = await chromium.launch({channel:'chrome',args:['--enable-gpu']})
+  browser = await launchTestBrowser()
   const desktop = await profile(browser, false)
   const a = await inventory(desktop)
   const touch = await profile(browser, true)

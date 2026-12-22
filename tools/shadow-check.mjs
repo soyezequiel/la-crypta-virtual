@@ -1,5 +1,5 @@
 ﻿import {createServer} from 'vite'
-import {chromium} from 'playwright'
+import {launchTestBrowser} from './test-browser.mjs'
 import assert from 'node:assert/strict'
 
 // Compare the cached depth buffer with a full redraw of the same casters,
@@ -40,7 +40,7 @@ const server=await createServer({server:{host:'127.0.0.1',port:5194,strictPort:t
  }
 }]})
 await server.listen()
-const b=await chromium.launch({channel:'chrome',args:['--enable-gpu']})
+const b=await launchTestBrowser()
 try{
  const p=await b.newPage({viewport:{width:844,height:390},isMobile:true,hasTouch:true})
  p.on('pageerror',console.error)

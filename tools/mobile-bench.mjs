@@ -1,9 +1,9 @@
 ﻿import {preview} from 'vite'
-import {chromium} from 'playwright'
+import {launchTestBrowser} from './test-browser.mjs'
 import {createHash} from 'node:crypto'
 const [dir='dist',...views]=process.argv.slice(2)
 const server=await preview({build:{outDir:dir},preview:{host:'127.0.0.1',port:5197,strictPort:true}})
-const browser=await chromium.launch({channel:'chrome',args:['--enable-gpu']})
+const browser=await launchTestBrowser()
 try{
  const p=await browser.newPage({viewport:{width:844,height:390},deviceScaleFactor:3,isMobile:true,hasTouch:true})
  p.on('pageerror',console.error)

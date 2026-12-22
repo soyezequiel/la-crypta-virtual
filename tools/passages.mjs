@@ -1,9 +1,9 @@
-import {chromium} from 'playwright'
+import {launchTestBrowser} from './test-browser.mjs'
 import {preview} from 'vite'
 import assert from 'node:assert/strict'
 const server=process.env.URL?null:await preview({preview:{host:'127.0.0.1',port:5190,strictPort:true}})
 const url=process.env.URL||'http://127.0.0.1:5190/'
-const b=await chromium.launch({channel:'chrome',args:['--enable-gpu']})
+const b=await launchTestBrowser()
 const errors=[]
 try{
  const p=await b.newPage({viewport:{width:960,height:480}})

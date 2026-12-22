@@ -40,7 +40,7 @@ export class Walker {
     this.offset=this.spring=this.pitchOffset=this.roll=0
   }
   get crouching(){
-    return this.crouchLocked||this.keys.has('ControlLeft')||this.keys.has('ControlRight')
+    return this.crouchLocked||this.keys.has('KeyX')||this.keys.has('ControlLeft')||this.keys.has('ControlRight')
   }
   get walking(){
     const k=this.keys

@@ -1,10 +1,10 @@
-import {chromium} from 'playwright'
+import {launchTestBrowser} from './test-browser.mjs'
 import assert from 'node:assert/strict'
 import {resolve,sep} from 'node:path'
 
 // Serve the built application from disk, including in offline environments.
 // No relay, wallet, account or local signature archive is contacted.
-const browser=await chromium.launch({channel:'chrome',args:['--enable-gpu']})
+const browser=await launchTestBrowser()
 const origin='http://127.0.0.1:5187'
 const root=resolve('dist')
 try{

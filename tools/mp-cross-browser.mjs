@@ -1,9 +1,9 @@
-import {chromium} from 'playwright'
+import {launchTestBrowser} from './test-browser.mjs'
 import assert from 'node:assert/strict'
 import {startLab,loopback} from './mp-lab.mjs'
 
 const server=await startLab()
-const options={channel:'chrome',args:[...loopback,'--disable-background-timer-throttling','--disable-renderer-backgrounding']}
+const args=[...loopback,'--disable-background-timer-throttling','--disable-renderer-backgrounding']
 const browsers=[]
 const errors=[]
 const read=()=>drill.clients[0].game.bottles.containers.map(b=>[b.mode,...b.group.position.toArray(),...b.group.quaternion.toArray()])
@@ -86,7 +86,7 @@ async function play(pages,offset,drop=false,late=false){
   return results[0]
 }
 try{
-  for(let i=0;i<2;i++)browsers.push(await chromium.launch(options))
+  for(let i=0;i<2;i++)browsers.push(await launchTestBrowser(args))
   const pages=[]
   for(const [i,hz] of [20,60,30].entries())pages.push(await join(browsers[i%2],hz))
   await Promise.all(pages.map(p=>p.waitForFunction(()=>drill.count()[0]===2)))

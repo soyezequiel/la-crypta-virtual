@@ -1,7 +1,7 @@
 ﻿import assert from 'node:assert/strict'
-import {chromium} from 'playwright'
+import {launchTestBrowser} from './test-browser.mjs'
 
-const browser=await chromium.launch({channel:'chrome',args:['--enable-gpu']})
+const browser=await launchTestBrowser()
 try{
   const page=await browser.newPage({viewport:{width:1280,height:720}})
   const errors=[]

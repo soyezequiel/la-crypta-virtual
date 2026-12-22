@@ -1,6 +1,6 @@
-import {chromium} from 'playwright'
+import {launchTestBrowser} from './test-browser.mjs'
 import assert from 'node:assert/strict'
-const b=await chromium.launch({channel:'chrome',args:['--enable-gpu']})
+const b=await launchTestBrowser()
 try{
  for(const stalled of [false,true]){
   const p=await b.newPage({viewport:{width:1024,height:600}})

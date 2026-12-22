@@ -26,6 +26,7 @@ function hit(group,t,x,y){
 export class Doors{
   constructor(clusters=[],openings=[],sight=null){
     this.revision=0
+    this.pointerRay=new Raycaster()
     this.barriers=[]
     this.chairs=[]
     this.sight=sight
@@ -107,9 +108,10 @@ export class Doors{
   }
   // For a direct tap require the actual leaf or its fittings, even when the
   // assisted centre prompt is pointing at the empty space in the doorway.
-  tap(camera,event){
+  hit(camera,event){
     camera.updateMatrixWorld()
-    const ray=new Raycaster()
+    const ray=this.pointerRay
+    ray.far=Infinity
     ray.setFromCamera({x:event.clientX*2/innerWidth-1,y:1-event.clientY*2/innerHeight},camera)
     let choice
     const {x,y,z}=camera.position
@@ -129,14 +131,19 @@ export class Doors{
         }
       }
     }
+    return choice
+  }
+  tap(camera,event){
+    return this.operate(this.hit(camera,event))
+  }
+  operate(choice){
     if(!choice)return false
     choice.open=!choice.open;choice.blocked=false
     this.onIntent?.(choice)
     return true
   }
   toggle(walker){
-    const d=this.nearby(walker.camera,walker.yaw)
-    if(d){d.open=!d.open;d.blocked=false;this.onIntent?.(d)}
+    this.operate(this.nearby(walker.camera,walker.yaw))
   }
   step(dt,pos){
     let moved=false

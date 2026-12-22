@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict'
-import {chromium} from 'playwright'
+import {launchTestBrowser} from './test-browser.mjs'
 import {startLab} from './mp-lab.mjs'
 
 const server=await startLab(0,process.env.LIFECYCLE_SITE)
-const browser=await chromium.launch({channel:'chrome',args:[
+const browser=await launchTestBrowser([
   '--allow-loopback-in-peer-connection','--disable-features=WebRtcHideLocalIpsWithMdns',
   '--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream','--enable-unsafe-swiftshader',
   '--disable-background-timer-throttling','--disable-renderer-backgrounding','--autoplay-policy=no-user-gesture-required'
-]})
+])
 const errors=[]
 const page=await browser.newPage({viewport:{width:680,height:400}})
 const cdp=await page.context().newCDPSession(page)
@@ -47,7 +47,12 @@ async function sample(){
     const {result:counter}=await cdp.send('Runtime.evaluate',{expression:'getEventListeners',includeCommandLineAPI:true,objectGroup})
     const {result}=await cdp.send('Runtime.callFunctionOn',{objectId:objects.objectId,arguments:[{objectId:counter.objectId}],functionDeclaration:`function(getEventListeners){
       const counts={}
-      for (const item of this) {
+      // queryObjects sees live JS wrappers. Blink can keep a connected
+      // element and its listeners after the wrapper has been collected.
+      // Include the DOM as well as detached and non-DOM targets, once each.
+      const targets=new Set(this)
+      for (const element of document.querySelectorAll('*')) targets.add(element)
+      for (const item of targets) {
         for (const [type,list] of Object.entries(getEventListeners(item))) {
           const key=item.constructor.name+'.'+type
           counts[key]=(counts[key]||0)+list.length

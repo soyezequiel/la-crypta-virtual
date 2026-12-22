@@ -78,7 +78,8 @@ export function bottleControls(home,walker,sound,wake,cafe,objects){
    b.mounted=home.taps.some(s=>s.tank===b)
  }
  function freeHand(){
-   return ['empty','rest','brew','loose','remote'].includes(cafe.state)
+   const state=cafe.state
+   return state==='empty'||state==='rest'||state==='brew'||state==='loose'||state==='remote'
  }
  // Avoid prompting through a closed door or an upper shelf. Reuse the
  // result while the eye and the object remain close to the tested segment.
@@ -165,21 +166,24 @@ export function bottleControls(home,walker,sound,wake,cafe,objects){
    return best
  }
  function use(event){
-   const b=aim(event)
+   return !!pickTarget(aim(event))
+ }
+ function pickTarget(b){
    if(!b)return false
    if(b.tank){
-     if(controls.reserve&&!controls.reserve(b.tank))return true
+     if(controls.reserve&&!controls.reserve(b.tank))return 'consumed'
      if(b.tank.liquid.volume<serving)b.tank.liquid.refill()
      reset(b.tank)
      return true
    }
-   return take(b)
+   return acquire(b)
  }
- function take(b){
+ function take(b){return !!acquire(b)}
+ function acquire(b){
    if(carrying()||!freeHand())return false
    if(controls.reserve && !controls.reserve(b)){
      warn('Objeto ocupado o sincronizando')
-     return true
+     return 'consumed'
    }
    held=b;cancel()
    b.dragDistance=0
@@ -241,18 +245,7 @@ export function bottleControls(home,walker,sound,wake,cafe,objects){
    wake()
    return true
  }
- pick.onclick=()=>use()
- toss.onpointerdown=e=>{
-   if(e.button===0&&beginCharge(e.pointerId))toss.setPointerCapture(e.pointerId)
- }
- toss.onpointerup=e=>finishCharge(e.pointerId)
- toss.onlostpointercapture=toss.onpointercancel=e=>{if(charge?.source===e.pointerId)cancel()}
- toss.onclick=e=>{if(e.detail===0&&carrying())release('throw')}
- place.onclick=()=>release(document.pointerLockElement?'interact':'place')
- inspect.onclick=()=>setInspection(!wrist.inspecting)
  reach.firstElementChild.oninput=e=>{wrist.extension=+e.target.value/100;wake()}
- drop.onclick=()=>release('drop')
- restore.onclick=()=>release('return')
  function impact(b,speed){
    if(b.chair){
      sound.contact(b.surface==='metal'?'chairMetal':'chairWood',b.group.position,Math.min(1,speed*.27))
@@ -266,7 +259,7 @@ export function bottleControls(home,walker,sound,wake,cafe,objects){
      }
    }else sound.coffee('impact',b.group.position,b.surface)
  }
- function update(dt,active,modal){
+ function update(dt,active,modal,sample){
    let changing=controls.flights?.update()||false
    shardDelay-=dt
    if(modal&&charge)cancel()
@@ -307,7 +300,8 @@ export function bottleControls(home,walker,sound,wake,cafe,objects){
        changing=true
      }
    }
-   target=aim()
+   target=modal?null:aim()
+   if(sample)sample.pickup=target
    const next=active&&!modal&&!held?(target?lights.get(target):cafe.pickup):null
    if(lit!==next){
      if(lit)lit.value=0
@@ -316,7 +310,7 @@ export function bottleControls(home,walker,sound,wake,cafe,objects){
      hud.classList.toggle('pickup',!!lit)
      changing=true
    }
-   const repair=!held&&!target&&freeHand()&&(!controls.canRepair||controls.canRepair())&&nearestBroken(true)
+   const repair=!modal&&!held&&!target&&freeHand()&&(!controls.canRepair||controls.canRepair())&&nearestBroken(true)
    const current=carrying()
    if(charge&&charge.b!==current)cancel()
    if(warning&&performance.now()>until)warning=''
@@ -368,8 +362,9 @@ export function bottleControls(home,walker,sound,wake,cafe,objects){
    }
    return changing
  }
- const controls={items,chairs,update,use,release,beginCharge,finishCharge,cancel,setInspection,rotate,zoom,
-   nearby,impact,containers,
+ const controls={items,chairs,update,use,aim,pickTarget,release,beginCharge,finishCharge,cancel,setInspection,rotate,zoom,
+   nearby,impact,containers,buttons:{pick,toss,place,inspect,drop,restore},
+   get chargeSource(){return charge?.source},
    reset,take,disown(){held=null;cancel()},
    get carrying(){return carrying()},get inspecting(){return wrist.inspecting},
    get held(){return held},get focused(){return !!(target||held)}}

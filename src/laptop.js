@@ -83,12 +83,15 @@ export function laptop(scene,{add,box,rod,bead},camera,sound){
   function nearby(){
     return reachable()&&camera.getWorldDirection(forward).dot(aim.subVectors(center,camera.position).normalize())>.93
   }
-  function click(event){
+  const bounds=new T.Box3(new T.Vector3(4.38,1.083,3.7),new T.Vector3(4.91,1.585,3.91))
+  function hit(event){
     if(!reachable())return false
     camera.updateMatrixWorld()
     ray.setFromCamera({x:event.clientX/innerWidth*2-1,y:1-event.clientY/innerHeight*2},camera)
-    const hit=ray.ray.intersectBox(new T.Box3(new T.Vector3(4.38,1.083,3.7),new T.Vector3(4.91,1.585,3.91)),aim)
-    if(!hit)return false
+    return !!ray.ray.intersectBox(bounds,aim)
+  }
+  function click(event){
+    if(!hit(event))return false
     toggle()
     return true
   }
@@ -125,6 +128,6 @@ export function laptop(scene,{add,box,rod,bead},camera,sound){
     dirty=false
     return redraw
   }
-  const player={video,toggle,playLocal,update,nearby,click,get visible(){return visible},label:()=>failed?'Reintentar video':!video.paused?'Pausar video':video.currentTime&&!video.ended?'Continuar video':'Ver Intro de la CC'}
+  const player={video,toggle,playLocal,update,nearby,hit,click,get visible(){return visible},label:()=>failed?'Reintentar video':!video.paused?'Pausar video':video.currentTime&&!video.ended?'Continuar video':'Ver Intro de la CC'}
   return player
 }

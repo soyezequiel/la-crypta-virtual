@@ -48,7 +48,9 @@ export function playthings(camera,table,smoke,home,layout,sound,viewer,wake,cafe
     return shot
   }
   function use(event){
-    const item=target(event)
+    return execute(target(event))
+  }
+  function execute(item){
     if(!item)return false
     sound.enable()
     if(item===controls.sky)controls.sky.use()
@@ -63,6 +65,6 @@ export function playthings(camera,table,smoke,home,layout,sound,viewer,wake,cafe
     wake()
     return true
   }
-  const controls={target,use}
+  const controls={target,use,execute}
   return controls
 }

@@ -1,10 +1,10 @@
 import {preview} from 'vite'
-import {chromium} from 'playwright'
+import {launchTestBrowser} from './test-browser.mjs'
 import assert from 'node:assert/strict'
 import {mkdirSync} from 'node:fs'
 
 const server=await preview({preview:{host:'127.0.0.1',port:5192,strictPort:true}})
-const browser=await chromium.launch({channel:'chrome',args:['--enable-gpu']})
+const browser=await launchTestBrowser()
 mkdirSync('work/cup-qa',{recursive:true})
 try{
  for(const mobile of [false,true]){

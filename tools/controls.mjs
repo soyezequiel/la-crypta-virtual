@@ -1,10 +1,10 @@
-import {chromium} from 'playwright'
+import {launchTestBrowser} from './test-browser.mjs'
 import {preview} from 'vite'
 import assert from 'node:assert/strict'
 import {mkdirSync} from 'node:fs'
 
-const server=await preview({preview:{host:'127.0.0.1',port:0}})
-const browser=await chromium.launch({channel:'chrome',args:['--enable-gpu']})
+const server=await preview({build:{outDir:process.argv[2]||'dist'},preview:{host:'127.0.0.1',port:0}})
+const browser=await launchTestBrowser()
 const dir='work/controls-qa'
 mkdirSync(dir,{recursive:true})
 try{
@@ -16,6 +16,7 @@ try{
    r.continue():r.fulfill({json:{}}))
  const snap=name=>p.screenshot({path:dir+'/'+name+'.jpg',quality:92})
  const {keyboard:k}=p
+ const canLeave=()=>p.evaluate(()=>window.dispatchEvent(new Event('beforeunload',{cancelable:true})))
  const wait=fn=>p.waitForFunction(fn,null,{timeout:6000})
  await p.goto(url+'#frasco')
  await p.waitForSelector('#enter',{timeout:90000})
@@ -36,9 +37,11 @@ try{
  await wait(()=>crypta.bottles.held===jar&&jar.velocity.length()<.01&&jar.group.position.distanceTo(crypta.camera.position)<.65)
  await k.down('ControlLeft')
  await wait(()=>crypta.walker.crouch===1)
+ assert.equal(await canLeave(),false)
  assert(await p.evaluate(()=>Math.abs(crypta.camera.position.z-4.34)<.005))
  await snap('agachado')
  await k.up('ControlLeft')
+ assert.equal(await canLeave(),true)
  await wait(()=>crypta.walker.crouch===0)
  await k.down('f')
  await wait(()=>document.querySelector('#grip-aim.charging.full')?.style.getPropertyValue('--power')==='360deg')
@@ -70,8 +73,11 @@ try{
  await wait(()=>!crypta.walker.lift)
  await k.press('c')
  await wait(()=>crypta.walker.crouch===1)
+ await k.down('ControlRight')
  await k.press('Escape')
  await p.waitForSelector('#menu')
+ assert.equal(await canLeave(),true)
+ await k.up('ControlRight')
  assert(await p.evaluate(()=>!crypta.walker.crouching&&!crypta.walker.keys.size))
  await p.click('#enter')
  await wait(()=>crypta.state.active&&!crypta.walker.crouch)
@@ -94,6 +100,25 @@ try{
  await k.press('r')
  await wait(()=>crypta.cafe.state==='rest')
  assert(await p.evaluate(()=>crypta.cafe.body.mode==='stored'))
- assert.deepEqual(errors,[])
  console.log('Cup return OK')
+ await k.down('x')
+ await k.down('w')
+ await wait(()=>crypta.walker.crouch===1&&crypta.walker.velocity.length()>.8)
+ assert.equal(await canLeave(),true)
+ await k.up('x')
+ await wait(()=>!crypta.walker.crouching&&crypta.walker.velocity.length()>1.5)
+ await k.up('w')
+ await k.down('ControlLeft')
+ // Ask Chrome to close the tab. Synthetic key events bypass browser shortcuts.
+ const client=await p.context().newCDPSession(p)
+ const dialog=p.waitForEvent('dialog')
+ const closing=client.send('Page.close')
+ const warning=await dialog
+ assert.equal(warning.type(),'beforeunload')
+ await warning.dismiss()
+ await closing
+ await k.up('ControlLeft')
+ assert.equal(await canLeave(),true)
+ assert.deepEqual(errors,[])
+ console.log('X + W, release and Ctrl close protection OK')
 }finally{await browser.close();await server.close()}

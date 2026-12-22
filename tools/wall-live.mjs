@@ -1,4 +1,4 @@
-import {chromium} from 'playwright'
+import {launchTestBrowser} from './test-browser.mjs'
 import {spawn} from 'node:child_process'
 import {mkdtempSync} from 'node:fs'
 import {tmpdir} from 'node:os'
@@ -14,7 +14,7 @@ const cwd=mkdtempSync(join(tmpdir(),'crypta-'))
 const server=spawn(process.execPath,['launch.mjs'],{windowsHide:true,env:{...process.env,CRYPTA_PORT:'5204',CRYPTA_ARCHIVE:join(cwd,'test.ndjson')}})
 server.stderr.pipe(process.stderr)
 await once(server.stdout,'data')
-const browser=await chromium.launch({channel:'chrome',args:['--enable-gpu']})
+const browser=await launchTestBrowser()
 const wallet=generateSecretKey(),user=generateSecretKey()
 const errors=[],tips=[],events=[],wallFeeds=[]
 const shot=(p,id)=>p.screenshot({path:'review/cc-'+id+'.jpg',quality:92})

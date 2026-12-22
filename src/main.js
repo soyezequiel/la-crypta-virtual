@@ -43,6 +43,7 @@ import { neighborhood } from './neighborhood'
 import { optics } from './renderer'
 import './style.css'
 import { reception } from './reception'
+import {interactions} from './interactions/index.js'
 import { controls } from './controls'
 const $=s=>document.querySelector(s)
 // Optional on-device measurement. Count only frames actually drawn and let
@@ -251,7 +252,8 @@ async function start(){
   const wallBounds=fittings.find(({m})=>m.material.uniforms.art.value===ink)?.bounds
   const mural=wall(ink,walker,sound,()=>surfaceChanged(wallBounds,ink),pay,()=>state.wallView())
   const play=playthings(camera,table,smoke,home,layout,sound,viewer,wake,cafe)
-  const state=controls(walker,viewer,go,views,pc,sound,monument,pay,cafe,mural,bottles,play)
+  const connect=interactions({walker,viewer,pc,sound,monument,pay,cafe,wall:mural,bottles,play})
+  const state=controls(walker,viewer,go,views,sound,connect)
   const observer={camera,viewer,walker,state,wake}
   skyShow.alert.onclick=()=>state.skyView()
   for(const type of ['resize','keydown','keyup','pointerdown','pointerup','pointercancel','click'])
@@ -272,6 +274,8 @@ async function start(){
       await mount(world)
     }
   }
+  // Only share the two HUD picks with the prompt in this synchronous draw.
+  const sample={coffee:null,pickup:null}
   function draw(now){
     const elapsed=(now-last)*.001
     const delta=Math.max(0,Math.min(.08,elapsed))
@@ -295,11 +299,12 @@ async function start(){
     sound.update()
     const physics=simulate(viewer.quality,elapsed,!document.hidden&&!cut&&!viewer.settled)
     const modal=pay.active||mural.active
-    const brewing=cafe.update(delta,state.active,modal,physics)
-    const bottlesMoving=bottles.update(delta,state.active,modal)
+    const brewing=cafe.update(delta,state.active,modal,physics,sample)
+    const bottlesMoving=bottles.update(delta,state.active,modal,sample)
     if(bottles.focused)$('#coffee').toggleAttribute('hidden',true)
     const rolling=table.update()
-    if(state.active)state.prompt()
+    if(state.active)state.prompt(sample)
+    sample.pickup=null
     const writing=mural.update(now,state.wallVisible())
     const streak=skyShow.update(now)
     const reflectionChanged=viewer.mirrors.update(observer,window.crypta.multiplayer,now)

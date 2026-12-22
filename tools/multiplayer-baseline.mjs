@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import {mkdir, writeFile} from 'node:fs/promises'
 import {chromium} from 'playwright'
+import {launchTestBrowser} from './test-browser.mjs'
 import {preview} from 'vite'
 import {measureRoute} from './multiplayer-route.mjs'
 
@@ -20,7 +21,7 @@ try {
     browser = await chromium.connectOverCDP('http://127.0.0.1:9223')
     page = await browser.contexts()[0].newPage()
   } else {
-    browser = await chromium.launch({channel:'chrome', args:['--enable-gpu']})
+    browser = await launchTestBrowser()
     const touch = device === 'touch'
     page = await browser.newPage({
       viewport: touch ? {width:844,height:390} : {width:1280,height:720},

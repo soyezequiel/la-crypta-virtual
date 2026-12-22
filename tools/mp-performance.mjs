@@ -1,11 +1,11 @@
-import {chromium} from 'playwright'
+import {launchTestBrowser} from './test-browser.mjs'
 import assert from 'node:assert/strict'
 import {startLab} from './mp-lab.mjs'
 import {measureRoute} from './multiplayer-route.mjs'
 
 const server=await startLab()
-const browser=await chromium.launch({channel:'chrome',args:['--enable-gpu','--autoplay-policy=no-user-gesture-required',
-  '--disable-background-timer-throttling','--disable-renderer-backgrounding']})
+const browser=await launchTestBrowser(['--autoplay-policy=no-user-gesture-required',
+  '--disable-background-timer-throttling','--disable-renderer-backgrounding'])
 try {
   const touch=process.argv.includes('--touch')
   const page=await browser.newPage({viewport:touch?{width:844,height:390}:{width:1280,height:720},

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
-import {chromium} from 'playwright'
+import {launchTestBrowser} from './test-browser.mjs'
 import {createServer} from 'vite'
 
 // Run the real panel in an isolated document without logging in or opening relays.
@@ -9,7 +9,7 @@ const server=await createServer({configFile:false,server:{host:'127.0.0.1',port:
 let browser
 try {
   await server.listen()
-  browser=await chromium.launch({channel:'chrome',args:['--enable-gpu']})
+  browser=await launchTestBrowser()
   const page=await browser.newPage()
   const models=[]
   page.on('request',r=>{if(r.url().includes('.glb')) models.push(r.url())})

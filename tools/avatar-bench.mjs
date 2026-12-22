@@ -1,5 +1,5 @@
 import {build,preview} from 'vite'
-import {chromium} from 'playwright'
+import {launchTestBrowser} from './test-browser.mjs'
 import {readFile,writeFile} from 'node:fs/promises'
 import assert from 'node:assert/strict'
 
@@ -15,7 +15,7 @@ if (!process.argv.includes('--reuse')) {
 const server=await preview({configFile:false,build:{outDir},preview:{host:'127.0.0.1',port:0}})
 let browser
 try {
-  browser=await chromium.launch({channel:'chrome',args:['--enable-gpu','--enable-unsafe-swiftshader','--enable-precise-memory-info']})
+  browser=await launchTestBrowser(['--enable-unsafe-swiftshader','--enable-precise-memory-info'])
   const page=await browser.newPage()
   const errors=[]
   page.on('pageerror',e=>errors.push(e.message))

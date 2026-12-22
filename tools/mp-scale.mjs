@@ -1,9 +1,9 @@
-import {chromium} from 'playwright'
+import {launchTestBrowser} from './test-browser.mjs'
 import assert from 'node:assert/strict'
 import {startLab,loopback} from './mp-lab.mjs'
 
 const server = await startLab()
-const browser = await chromium.launch({channel:'chrome',args:[...loopback,'--autoplay-policy=no-user-gesture-required']})
+const browser = await launchTestBrowser([...loopback,'--autoplay-policy=no-user-gesture-required'])
 const p = await browser.newPage()
 const errors = []
 p.on('pageerror',e=>{console.error(e.message);errors.push(e.message)})
