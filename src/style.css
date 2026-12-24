@@ -31,7 +31,10 @@ footer{align-items:flex-end;gap:24px}
 .keys{display:grid;grid-template-columns:repeat(4,auto);font-size:13px;gap:9px 18px;padding-bottom:7px;color:#fffd;white-space:nowrap}
 .keys b{color:var(--cream);font-weight:600;margin-right:4px}
 #bindings{margin-bottom:15px;padding-bottom:14px;border-bottom:1px solid #fff3}
-#bindings summary{cursor:pointer;color:#ffce8b;font-weight:600}
+#mix{margin:12px 0;padding:10px 0;border-block:1px solid #ffcc8933}
+#mix[open] label{margin-left:10px}
+#mix input{touch-action:pan-y}
+#mix summary,#bindings summary{cursor:pointer;color:#ffce8b;font-weight:600}
 #bindings dl{display:grid;grid-template-columns:auto 1fr;gap:9px 12px;font-size:13px;line-height:1.35;margin-bottom:0}
 #bindings dt{font-weight:600;color:#ffe0b5}
 #bindings dd{margin:0}
@@ -51,6 +54,7 @@ aside{position:absolute;background:#14120fe8;backdrop-filter:blur(22px);border:1
 #menu:has(#prefs:not([hidden]),#rooms:not([hidden])) ~ :is(#interaction,#reward){display:none}
 #quality{display:block;width:100%;min-height:44px;margin:9px 0 7px;padding:0 10px;border:1px solid #ffce8b70;border-radius:9px;background:#30281f;color:#ffce8b;font:16px Arial,sans-serif;color-scheme:dark}
 #quality:focus-visible{outline:2px solid #ffbf80;outline-offset:3px}
+#stepsHint{display:block;color:#fff7e9bf;line-height:1.4;margin:-4px 0 14px}
 #qualityHint{display:block;color:#fff7e9bf;font-size:12px;line-height:1.4;border-bottom:1px solid #fff2;padding-bottom:14px;margin-bottom:15px}
 #prefs label{display:block}
 output{float:right;color:#ffce8b}

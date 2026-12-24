@@ -1,0 +1,80 @@
+{
+  "washer": {
+    "caption": {
+      "description": "Pristine close-mic realistic foley for an interactive architectural sound library. Strictly separated individual sounds with clean silence between, vary strength gradually. Respect timed sections. Dead dry studio, no ambience, no voices, no music. Domestic washing machine phase recordings, no people. Isolated sound sources."
+    },
+    "seconds": 48,
+    "sections": [
+      {
+        "label": "latch",
+        "description": "Four push click locks of top loading washer.",
+        "start": 0,
+        "end": 4
+      },
+      {
+        "label": "wash",
+        "description": "Rhythmic wet heavy laundry slowly tumbling from side to side with muffled swishes.",
+        "start": 4,
+        "end": 13
+      },
+      {
+        "label": "spin",
+        "description": "Washing machine spin motor smoothly accelerates under load.",
+        "start": 13,
+        "end": 20
+      },
+      {
+        "label": "steady",
+        "description": "Stable sustained spin cycle at high speed with slight mechanical wobble, no change of pitch.",
+        "start": 20,
+        "end": 32
+      },
+      {
+        "label": "floor",
+        "description": "Even deep low hum and pulse transmitted through the concrete floor from a running washer.",
+        "start": 32,
+        "end": 42
+      },
+      {
+        "label": "stop",
+        "description": "Washing machine spins down to complete stop.",
+        "start": 42,
+        "end": 48
+      }
+    ],
+    "seed": 81321
+  },
+  "table": {
+    "caption": {
+      "description": "Pristine close-mic realistic foley for an interactive architectural sound library. Strictly separated individual sounds with clean silence between, vary strength gradually. Respect timed sections. Dead dry studio, no ambience, no voices, no music. Real Argentine foosball table recorded very close. Natural isolated workings of this tabletop game."
+    },
+    "seconds": 19,
+    "sections": [
+      {
+        "label": "bar",
+        "description": "Four separate bright metal rods sliding and briefly rotating through bushings.",
+        "start": 0,
+        "end": 5
+      },
+      {
+        "label": "buffer",
+        "description": "Four distinct rubber stopper thunks.",
+        "start": 5,
+        "end": 9
+      },
+      {
+        "label": "kick",
+        "description": "Four distinct hits of hard plastic foosball player kicking a small hard ball.",
+        "start": 9,
+        "end": 13
+      },
+      {
+        "label": "return",
+        "description": "Three separated ball drops in the wooden goal chute.",
+        "start": 13,
+        "end": 19
+      }
+    ],
+    "seed": 81451
+  }
+}

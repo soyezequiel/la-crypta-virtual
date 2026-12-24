@@ -143,6 +143,7 @@ async function start(){
   const doors=new Doors(home.clusters,home.openings,new Uint8Array(sight))
   doors.party=home.party
   doors.neon=home.neon
+  doors.fireHeat=home.fireHeat
   const kit=workshop(scene,doors,home.night,home.weathering)
   entrance(kit);const ink=gallery(kit);outside(kit,new Float32Array(slope));service(kit)
   hardware(kit)
@@ -178,7 +179,7 @@ async function start(){
   fittings.push(...stage)
   collectSetup(scene,doors,'normal',()=>dailyYard(scene,home,yardArt,doors))
   if(flightKey())collectSetup(scene,doors,'flight',()=>flightSetup(scene,home))
-  metegol(scene,home)
+  const futbol=metegol(scene,home)
   const monument=obelisk(scene,home,camera)
   const gl=renderer.getContext(),info=gl.getExtension('WEBGL_debug_renderer_info')
   const software=info&&/swiftshader|llvmpipe|software|basic render/i.test(gl.getParameter(info.UNMASKED_RENDERER_WEBGL))
@@ -251,7 +252,7 @@ async function start(){
   walker.onInput=wake
   const wallBounds=fittings.find(({m})=>m.material.uniforms.art.value===ink)?.bounds
   const mural=wall(ink,walker,sound,()=>surfaceChanged(wallBounds,ink),pay,()=>state.wallView())
-  const play=playthings(camera,table,smoke,home,layout,sound,viewer,wake,cafe)
+  const play=playthings(camera,table,smoke,home,layout,sound,viewer,wake,cafe,futbol)
   const connect=interactions({walker,viewer,pc,sound,monument,pay,cafe,wall:mural,bottles,play})
   const state=controls(walker,viewer,go,views,sound,connect)
   const observer={camera,viewer,walker,state,wake}
@@ -262,7 +263,7 @@ async function start(){
   $('#prefs').addEventListener('input',wake)
   document.addEventListener('visibilitychange',()=>{if(!document.hidden){viewer.resetView();wake()}})
   for(const type of ['play','playing','pause','ended','seeked','error'])pc.video.addEventListener(type,wake)
-  window.crypta={table,play,bottles,mural,skyShow,cafe,pay,monument,doors,walker,go,views,viewer,camera,renderer,state,pc,layout,frames:0}
+  window.crypta={sound,table,play,bottles,mural,skyShow,cafe,pay,monument,doors,walker,go,views,viewer,camera,renderer,state,pc,layout,frames:0}
   const multiplayerTest=import.meta.env.MODE==='multiplayer-test' || import.meta.env.MODE==='multiplayer-local'
   if (!multiplayerTest || new URLSearchParams(location.search).has('multijugador')) {
     const {createWorld} = await import('./multiplayer/session.js')
@@ -296,12 +297,14 @@ async function start(){
     const pos=camera.position
     details.visible=pos.z<3.16 && pos.y<13.38 && pos.x<4.75
     sound.update()
+    home.breeze.value=sound.breeze
     const physics=simulate(viewer.quality,elapsed,!document.hidden&&!cut&&!viewer.settled)
     const modal=pay.active||mural.active
     const brewing=cafe.update(delta,state.active,modal,physics,sample)
     const bottlesMoving=bottles.update(delta,state.active,modal,sample)
     if(bottles.focused)$('#coffee').toggleAttribute('hidden',true)
-    const rolling=table.update()
+    const kicking=futbol.update(now,sound)
+    const rolling=table.update()||kicking
     if(state.active)state.prompt(sample)
     sample.pickup=null
     const writing=mural.update(now,state.wallVisible())
@@ -310,13 +313,15 @@ async function start(){
     const visitors = window.crypta.multiplayer?.frame?.(delta)
     const dynamic=pc.update(delta)||rolling||brewing||bottlesMoving||writing||streak||visitors||reflectionChanged
     const before=renderer.info.render.frame
-    window.crypta.tris=viewer.render(delta,cut,dynamic||trafficChanged,smoke.update(now,layout.active),pc.visible||cafe.steaming)
+    const changed=smoke.update(now,layout.active)
+    home.fireHeat.value=smoke.heat
+    window.crypta.tris=viewer.render(delta,cut,dynamic||trafficChanged,changed,pc.visible||cafe.steaming)
     trafficChanged=false
     cut=false
     if(++window.crypta.frames===2){$('#loading').hidden=true;$('#menu').hidden=false;document.body.classList.add('ready')}
     const moving=state.active&&(walker.walking||walker.velocity.lengthSq()||
       walker.lift||walker.vz||walker.settling||refreshPending||doors.list.some(d=>!d.blocked&&d.t!==Number(d.open)))
-    scheduled=Boolean(visitors||table.moving||streak||writing||brewing||bottlesMoving||moving||!viewer.settled||smoke.visible||pc.visible)
+    scheduled=Boolean(visitors||kicking||table.moving||streak||writing||brewing||bottlesMoving||moving||!viewer.settled||smoke.visible||pc.visible)
     measure?.(now,renderer.info.render.frame!==before,state.active&&scheduled)
     if(scheduled)requestAnimationFrame(draw)
     else if(pendingTextures.size)flushTextures()

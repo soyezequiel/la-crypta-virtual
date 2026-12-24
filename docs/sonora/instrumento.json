@@ -1,0 +1,80 @@
+{
+  "timbres": {
+    "caption": {
+      "description": "Original instrumental chamber music miniatures for an interactive Buenos Aires house. A library of six separate short musical responses, no accompaniment, same gentle suspended D minor pentatonic color throughout, rubato around 70 bpm with no pulse track, harmonically static. Curious intimate warm electroacoustic sound. Each four-second window starts with one immediately audible playful musical gesture on the specified solo instrument. Distinct natural variations of a signature, soft mallet attacks, decay fully to silence in each window. Dry close microphone. No voices, ambience or effects."
+    },
+    "seconds": 24,
+    "sections": [
+      {
+        "label": "wood1",
+        "start": 0,
+        "end": 4,
+        "description": "Warm wooden marimba, a compact springy musical question."
+      },
+      {
+        "label": "wood2",
+        "start": 4,
+        "end": 8,
+        "description": "Another sparse inquisitive figure on the same wooden marimba."
+      },
+      {
+        "label": "glass1",
+        "start": 8,
+        "end": 12,
+        "description": "Delicate clear singing glass bells, a liquid playful flourish."
+      },
+      {
+        "label": "glass2",
+        "start": 12,
+        "end": 16,
+        "description": "Another fragile, very brief glass bell flourish."
+      },
+      {
+        "label": "bronze1",
+        "start": 16,
+        "end": 20,
+        "description": "Soft muted bronze vibraphone, a short confident answering phrase."
+      },
+      {
+        "label": "bronze2",
+        "start": 20,
+        "end": 24,
+        "description": "Soft muted bronze vibraphone, a second variation of the answer."
+      }
+    ],
+    "seed": 81709
+  },
+  "umbrales": {
+    "caption": {
+      "description": "Original instrumental chamber music for an interactive house, four isolated sparse solo instrumental layers, each with its own silent boundaries. Same warm suspended D minor pentatonic color throughout, static harmony, unmetered rubato near 70 bpm. Playable at the same time as wooden marimba, glass bells and bronze vibraphone. Warm, luminous, intimate and mysterious, real acoustic instruments. No rhythm section, melody accompaniment, electronics, vocals, foley, environmental sounds or long reverb. Gentle but prompt entrances, natural release to silence at the end of each eight-second slot."
+    },
+    "seconds": 32,
+    "sections": [
+      {
+        "label": "air1",
+        "start": 0,
+        "end": 8,
+        "description": "A single low airy bass flute, breath opens into a hovering resonant swell and recedes."
+      },
+      {
+        "label": "air2",
+        "start": 8,
+        "end": 16,
+        "description": "Another delicate solo bass flute swell with a slightly brighter bloom."
+      },
+      {
+        "label": "path1",
+        "start": 16,
+        "end": 24,
+        "description": "A soft bowed cello harmonic with a curious upward movement, slowly emerging, suspended then fading."
+      },
+      {
+        "label": "path2",
+        "start": 24,
+        "end": 32,
+        "description": "A variation on the same bowed cello harmonic swell, small graceful movement and warm release."
+      }
+    ],
+    "seed": 81710
+  }
+}

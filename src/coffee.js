@@ -301,7 +301,7 @@ export function coffee(scene,home,walker,sound,wake,furniture){
   if(action==='grab'&&(state==='rest'||state==='empty')&&near(spot)){
    if(body.reserve&&!body.reserve())return false
    sound.enable()
-   transition('lift');schedule();sound.coffee('grab',spot,surface)
+   transition('lift');schedule();sound.coffee('grab',spot,surface,level)
   }else if(action==='fill'){
    const s=canFill(event)
    if(!s)return false
@@ -421,7 +421,7 @@ export function coffee(scene,home,walker,sound,wake,furniture){
     stream.visible=time>.84&&time<3.09
     stream.scale.set(1+.08*Math.sin(time*57),1,(.073-.052*level)*smooth(time,.84,.91)*(1-smooth(time,3.01,3.09)))
    }
-   if(time>3.27){sips=3;transition('rest');notice('Agua fría lista')}
+   if(time>3.27){sips=3;transition('rest');sound.score?.gesture('filled',tap);notice('Agua fría lista')}
   }else if(state==='held'){
    animate=body.follow(dt)||animate
    syncCup()
@@ -453,7 +453,7 @@ export function coffee(scene,home,walker,sound,wake,furniture){
    }
    animate=true
    if(spot===tap?putUnderTap():f===1){
-    sound.coffee('put',spot,surface)
+    sound.coffee('put',spot,surface,level)
     transition('rest')
     if(!sips&&queue){queue--;brew()}
    }
@@ -470,6 +470,8 @@ export function coffee(scene,home,walker,sound,wake,furniture){
    const radius=.032+.0078*Math.sqrt(level)
    liquid.scale.set(radius,radius,1)
   }
+  // Both fluid solvers share the actual rim displacement.
+  if(state==='held'&&level>0)sound.slosh(cup.position,motion.wave.length()*Math.sqrt(level))
   if((cold||physics)&&(level>0||state==='brew'||state==='fill')){
    const p=cup.position,u=liquid.material.uniforms
    u.filling.value=stream.visible?smooth(time,.88,1.1)*(1-smooth(time,2.78,3.09)):0

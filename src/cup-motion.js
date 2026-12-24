@@ -57,7 +57,8 @@ export function airCurrent(doors){
     ['wash',7.5,17.3,1.2,0,-1],['terraceL',8.38,14.94,7.4,0,-1],
     ['miniL',1.82,3.5,7.4,0,1],['left',1.62,3.34,1.2,0,1]
   ]
-  return function drift(p,time,wind,out){
+  const crossDraft=()=>open('main')*open('gardenL')*open('dining')
+  function drift(p,time,wind,out){
     const room=roomAt(p.x,p.y,p.z-.4)
     const outside=room==='garden'||room==='street'||room==='drive'
     let x=outside?.082:.004,y=outside?.034:0
@@ -69,10 +70,12 @@ export function airCurrent(doors){
       x+=a*strength;y+=b*strength
     }
     if(room==='dining'||room==='hall'||room==='salon'){
-      const cross=open('main')*open('gardenL')*open('dining')
+      const cross=crossDraft()
       x-=.042*cross;y+=.048*cross
     }
     const gust=wind*(.88+.12*Math.sin(time*1.9+p.y*.6))
     return out.set(gust*x,gust*y+.009*Math.sin(time*.71+p.x))
   }
+  drift.cross=crossDraft
+  return drift
 }

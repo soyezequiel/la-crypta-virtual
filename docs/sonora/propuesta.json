@@ -1,0 +1,416 @@
+[
+  {
+    "id": 1,
+    "familia": "Pisos",
+    "nombre": "Parquet",
+    "tomas": 6,
+    "segundosPorCorte": 0.45,
+    "estado": "propuesto",
+    "prompt": "Foley de estudio, micrófono cercano, ambiente seco sin reverberación incorporada, sin voces ni música. Gestos distintos, separados por silencio, con las colas completas. Suela blanda sobre tablillas de roble encerado. Dos apoyos leves, dos firmes y dos de carrera. Pequeña flexión de la tabla, sin crujido largo."
+  },
+  {
+    "id": 2,
+    "familia": "Pisos",
+    "nombre": "Madera antigua",
+    "tomas": 6,
+    "segundosPorCorte": 0.55,
+    "estado": "propuesto",
+    "prompt": "Foley de estudio, micrófono cercano, ambiente seco sin reverberación incorporada, sin voces ni música. Gestos distintos, separados por silencio, con las colas completas. El mismo calzado carga un peldaño de madera maciza gastada. Alternar el peso. Separar el contacto seco de la respuesta de la estructura."
+  },
+  {
+    "id": 3,
+    "familia": "Pisos",
+    "nombre": "Cerámica",
+    "tomas": 6,
+    "segundosPorCorte": 0.4,
+    "estado": "propuesto",
+    "prompt": "Foley de estudio, micrófono cercano, ambiente seco sin reverberación incorporada, sin voces ni música. Gestos distintos, separados por silencio, con las colas completas. Suela de goma en baldosa esmaltada. Ataque corto, chasquido fino del borde, sin eco de baño."
+  },
+  {
+    "id": 4,
+    "familia": "Pisos",
+    "nombre": "Césped",
+    "tomas": 6,
+    "segundosPorCorte": 0.55,
+    "estado": "propuesto",
+    "prompt": "Foley de estudio, micrófono cercano, ambiente seco sin reverberación incorporada, sin voces ni música. Gestos distintos, separados por silencio, con las colas completas. Apoyo y despegue sobre césped corto y tierra blanda. Fibra húmeda que se comprime. Sin hojarasca seca."
+  },
+  {
+    "id": 5,
+    "familia": "Pisos",
+    "nombre": "Piedra",
+    "tomas": 6,
+    "segundosPorCorte": 0.45,
+    "estado": "propuesto",
+    "prompt": "Foley de estudio, micrófono cercano, ambiente seco sin reverberación incorporada, sin voces ni música. Gestos distintos, separados por silencio, con las colas completas. Laja plana irregular. Grano mineral bajo la goma y breve arrastre al levantar el pie, sin grava suelta."
+  },
+  {
+    "id": 6,
+    "familia": "Pisos",
+    "nombre": "Cemento",
+    "tomas": 6,
+    "segundosPorCorte": 0.4,
+    "estado": "propuesto",
+    "prompt": "Foley de estudio, micrófono cercano, ambiente seco sin reverberación incorporada, sin voces ni música. Gestos distintos, separados por silencio, con las colas completas. Piso alisado de cochera. Golpe mate y compacto, leve fricción de goma, sin cavidad de madera."
+  },
+  {
+    "id": 7,
+    "familia": "Pisos",
+    "nombre": "Alfombra",
+    "tomas": 6,
+    "segundosPorCorte": 0.45,
+    "estado": "propuesto",
+    "prompt": "Foley de estudio, micrófono cercano, ambiente seco sin reverberación incorporada, sin voces ni música. Gestos distintos, separados por silencio, con las colas completas. La suela hunde pelo corto sobre base densa. Apoyo apagado con un roce pequeño al soltar. Evitar soplidos."
+  },
+  {
+    "id": 8,
+    "familia": "Pisos",
+    "nombre": "Aterrizaje",
+    "tomas": 4,
+    "segundosPorCorte": 0.5,
+    "estado": "propuesto",
+    "prompt": "Foley de estudio, micrófono cercano, ambiente seco sin reverberación incorporada, sin voces ni música. Gestos distintos, separados por silencio, con las colas completas. Peso de dos pies que caen casi juntos, flexión amortiguada del calzado. Dos intensidades. Sólo cuerpo grave para mezclar con el contacto del piso."
+  },
+  {
+    "id": 9,
+    "familia": "Pisos",
+    "nombre": "Escalera",
+    "tomas": 6,
+    "segundosPorCorte": 1.2,
+    "estado": "propuesto",
+    "prompt": "Foley de estudio, micrófono cercano, ambiente seco sin reverberación incorporada, sin voces ni música. Gestos distintos, separados por silencio, con las colas completas. Unión de larguero y peldaño de madera. Cruje bajo carga, se libera con demora. Tres flexiones y tres retornos aislados."
+  },
+  {
+    "id": 10,
+    "familia": "Puertas",
+    "nombre": "Madera",
+    "tomas": 4,
+    "segundosPorCorte": 1.1,
+    "estado": "propuesto",
+    "prompt": "Foley de estudio, micrófono cercano, ambiente seco sin reverberación incorporada, sin voces ni música. Gestos distintos, separados por silencio, con las colas completas. Hoja de madera maciza que asienta en marco de madera. Dos apoyos suaves y dos cierres decididos. Sin picaporte."
+  },
+  {
+    "id": 11,
+    "familia": "Puertas",
+    "nombre": "Vidrio",
+    "tomas": 4,
+    "segundosPorCorte": 0.9,
+    "estado": "propuesto",
+    "prompt": "Foley de estudio, micrófono cercano, ambiente seco sin reverberación incorporada, sin voces ni música. Gestos distintos, separados por silencio, con las colas completas. Marco liviano de puerta vidriada al tocar el burlete. Vibración de paño fino, dos intensidades, sin rotura."
+  },
+  {
+    "id": 12,
+    "familia": "Puertas",
+    "nombre": "Hierro",
+    "tomas": 4,
+    "segundosPorCorte": 1.2,
+    "estado": "propuesto",
+    "prompt": "Foley de estudio, micrófono cercano, ambiente seco sin reverberación incorporada, sin voces ni música. Gestos distintos, separados por silencio, con las colas completas. Reja de hierro pintada que apoya contra un perfil. Contacto corto con cola metálica irregular y breve."
+  },
+  {
+    "id": 13,
+    "familia": "Puertas",
+    "nombre": "Portón",
+    "tomas": 4,
+    "segundosPorCorte": 1.6,
+    "estado": "propuesto",
+    "prompt": "Foley de estudio, micrófono cercano, ambiente seco sin reverberación incorporada, sin voces ni música. Gestos distintos, separados por silencio, con las colas completas. Dos hojas pesadas de cochera. Tope de masa grande, leve juego de chapa que se apaga, sin motor ni pestillo."
+  },
+  {
+    "id": 14,
+    "familia": "Puertas",
+    "nombre": "Bisagras",
+    "tomas": 6,
+    "segundosPorCorte": 1.3,
+    "estado": "propuesto",
+    "prompt": "Foley de estudio, micrófono cercano, ambiente seco sin reverberación incorporada, sin voces ni música. Gestos distintos, separados por silencio, con las colas completas. Giro continuo de bisagra aceitada, seca o cargada. Dos por tipo. Sin golpes de inicio o final, recortable al bloquear."
+  },
+  {
+    "id": 15,
+    "familia": "Puertas",
+    "nombre": "Herrajes",
+    "tomas": 12,
+    "segundosPorCorte": 0.55,
+    "estado": "propuesto",
+    "prompt": "Foley de estudio, micrófono cercano, ambiente seco sin reverberación incorporada, sin voces ni música. Gestos distintos, separados por silencio, con las colas completas. Picaporte que baja, resorte de pestillo, giro de llave y tope de goma. Tres gestos independientes por mecanismo."
+  },
+  {
+    "id": 16,
+    "familia": "Puertas",
+    "nombre": "Marco y cristalero",
+    "tomas": 6,
+    "segundosPorCorte": 1.2,
+    "estado": "propuesto",
+    "prompt": "Foley de estudio, micrófono cercano, ambiente seco sin reverberación incorporada, sin voces ni música. Gestos distintos, separados por silencio, con las colas completas. Tres flexiones graves de marco. Tres tintineos de copas contiguas en vitrina de nogal. Muy leves, separados, sin objetos rotos."
+  },
+  {
+    "id": 17,
+    "familia": "Objetos",
+    "nombre": "Porcelana",
+    "tomas": 12,
+    "segundosPorCorte": 0.8,
+    "estado": "propuesto",
+    "prompt": "Foley de estudio, micrófono cercano, ambiente seco sin reverberación incorporada, sin voces ni música. Gestos distintos, separados por silencio, con las colas completas. Base de taza de porcelana sobre nogal, vidrio y acero. En cada soporte, dos apoyos vacíos y dos llenos. Masa amortiguada al llenar, sin cubiertos."
+  },
+  {
+    "id": 18,
+    "familia": "Objetos",
+    "nombre": "Líquido",
+    "tomas": 9,
+    "segundosPorCorte": 0.8,
+    "estado": "propuesto",
+    "prompt": "Foley de estudio, micrófono cercano, ambiente seco sin reverberación incorporada, sin voces ni música. Gestos distintos, separados por silencio, con las colas completas. Tres oscilaciones interiores de agua contra porcelana, tres sorbos cortos discretos sin voz y tres gotas sueltas."
+  },
+  {
+    "id": 19,
+    "familia": "Objetos",
+    "nombre": "Cafetera",
+    "tomas": 6,
+    "segundosPorCorte": 2.4,
+    "estado": "propuesto",
+    "prompt": "Foley de estudio, micrófono cercano, ambiente seco sin reverberación incorporada, sin voces ni música. Gestos distintos, separados por silencio, con las colas completas. Relé, bomba en régimen y fin de extracción con siseo corto. Dos tomas independientes por fase, sin avisos electrónicos."
+  },
+  {
+    "id": 20,
+    "familia": "Objetos",
+    "nombre": "Dispenser",
+    "tomas": 6,
+    "segundosPorCorte": 2.5,
+    "estado": "propuesto",
+    "prompt": "Foley de estudio, micrófono cercano, ambiente seco sin reverberación incorporada, sin voces ni música. Gestos distintos, separados por silencio, con las colas completas. Válvula que abre, chorro fino que llena un vaso y burbuja de bidón al soltar. Dos por fase, sin gorgoteo exagerado."
+  },
+  {
+    "id": 21,
+    "familia": "Objetos",
+    "nombre": "Lavarropas",
+    "tomas": 8,
+    "segundosPorCorte": 4,
+    "estado": "propuesto",
+    "prompt": "Foley de estudio, micrófono cercano, ambiente seco sin reverberación incorporada, sin voces ni música. Gestos distintos, separados por silencio, con las colas completas. Traba de puerta, tambor húmedo, aceleración de centrifugado y frenada. Dos por fase, sin pitidos."
+  },
+  {
+    "id": 22,
+    "familia": "Objetos",
+    "nombre": "Vibración de piso",
+    "tomas": 2,
+    "segundosPorCorte": 9,
+    "estado": "propuesto",
+    "prompt": "Ambiente aislado, inicio y final de igual textura y nivel para un bucle sin costura. Sin música ni otros eventos. Centrifugado estable transmitido a través de los apoyos al piso. Grave modulado y roce mecánico leve. Continuidad exacta al volver al inicio."
+  },
+  {
+    "id": 23,
+    "familia": "Objetos",
+    "nombre": "Muebles y frascos",
+    "tomas": 12,
+    "segundosPorCorte": 0.9,
+    "estado": "propuesto",
+    "prompt": "Foley de estudio, micrófono cercano, ambiente seco sin reverberación incorporada, sin voces ni música. Gestos distintos, separados por silencio, con las colas completas. Pata de madera que roza baldosa, rueda de silla, frasco sobre mesa y vibración posterior al golpe. Tres por grupo."
+  },
+  {
+    "id": 24,
+    "familia": "Objetos",
+    "nombre": "Electricidad",
+    "tomas": 9,
+    "segundosPorCorte": 0.7,
+    "estado": "propuesto",
+    "prompt": "Foley de estudio, micrófono cercano, ambiente seco sin reverberación incorporada, sin voces ni música. Gestos distintos, separados por silencio, con las colas completas. Interruptor basculante, cebador de neón y microcontacto de dispositivo de mesa. Tres por clase. Sin alarma ni melodía."
+  },
+  {
+    "id": 25,
+    "familia": "Juegos",
+    "nombre": "Billar",
+    "tomas": 12,
+    "segundosPorCorte": 0.5,
+    "estado": "propuesto",
+    "prompt": "Foley de estudio, micrófono cercano, ambiente seco sin reverberación incorporada, sin voces ni música. Gestos distintos, separados por silencio, con las colas completas. Cuero del taco en resina, choque tangencial y frontal de bolas, goma de banda y caída en tronera. Tres tacos, tres choques, tres bandas y tres caídas."
+  },
+  {
+    "id": 26,
+    "familia": "Juegos",
+    "nombre": "Paño",
+    "tomas": 3,
+    "segundosPorCorte": 2.8,
+    "estado": "propuesto",
+    "prompt": "Foley de estudio, micrófono cercano, ambiente seco sin reverberación incorporada, sin voces ni música. Gestos distintos, separados por silencio, con las colas completas. Rodadura continua de una sola bola de resina sobre paño tenso. Tres velocidades, sin choque. Textura limpia que pueda fundirse."
+  },
+  {
+    "id": 27,
+    "familia": "Juegos",
+    "nombre": "Metegol",
+    "tomas": 12,
+    "segundosPorCorte": 0.75,
+    "estado": "propuesto",
+    "prompt": "Foley de estudio, micrófono cercano, ambiente seco sin reverberación incorporada, sin voces ni música. Gestos distintos, separados por silencio, con las colas completas. Deslizamiento de varilla, tope de goma, golpe de muñeco y retorno de pelota en cajón. Tres gestos separados por acción."
+  },
+  {
+    "id": 28,
+    "familia": "Jardín",
+    "nombre": "Brasas",
+    "tomas": 2,
+    "segundosPorCorte": 19,
+    "estado": "propuesto",
+    "prompt": "Ambiente aislado, inicio y final de igual textura y nivel para un bucle sin costura. Sin música ni otros eventos. Carbón vivo suave con calor estable. Sin chasquidos protagonistas, viento ni líquido."
+  },
+  {
+    "id": 29,
+    "familia": "Jardín",
+    "nombre": "Llama",
+    "tomas": 2,
+    "segundosPorCorte": 15,
+    "estado": "propuesto",
+    "prompt": "Ambiente aislado, inicio y final de igual textura y nivel para un bucle sin costura. Sin música ni otros eventos. Llama baja de leña, corriente cálida de aire que respira irregularmente. Sin brasas salientes ni ambiente exterior."
+  },
+  {
+    "id": 30,
+    "familia": "Jardín",
+    "nombre": "Leña y chispas",
+    "tomas": 10,
+    "segundosPorCorte": 1.25,
+    "estado": "propuesto",
+    "prompt": "Foley de estudio, micrófono cercano, ambiente seco sin reverberación incorporada, sin voces ni música. Gestos distintos, separados por silencio, con las colas completas. Leño que apoya y desplaza carbón, luego pequeños estallidos secos independientes. Cuatro apoyos y seis crepitaciones."
+  },
+  {
+    "id": 31,
+    "familia": "Barrio",
+    "nombre": "Villanueva",
+    "tomas": 2,
+    "segundosPorCorte": 31,
+    "estado": "propuesto",
+    "prompt": "Ambiente aislado, inicio y final de igual textura y nivel para un bucle sin costura. Sin música ni otros eventos. Tránsito residencial muy lejano detrás de copas de árboles en Belgrano. Fondo difuso discontinuo sin primer plano, sirenas ni bocinas."
+  },
+  {
+    "id": 32,
+    "familia": "Barrio",
+    "nombre": "Autos",
+    "tomas": 4,
+    "segundosPorCorte": 10,
+    "estado": "propuesto",
+    "prompt": "Exterior residencial tranquilo de Buenos Aires. Una fuente aislada por toma, sin música, sin voces reconocibles. Pasadas de autos compactos a velocidad urbana. Perspectiva fija junto al cordón, acercamiento y retirada completos. Sin voces ni música. Marcar después el instante de máxima cercanía."
+  },
+  {
+    "id": 33,
+    "familia": "Barrio",
+    "nombre": "Arranques",
+    "tomas": 3,
+    "segundosPorCorte": 9,
+    "estado": "propuesto",
+    "prompt": "Exterior residencial tranquilo de Buenos Aires. Una fuente aislada por toma, sin música, sin voces reconocibles. Motor liviano enciende, queda un instante al ralentí y se aleja por una calle tranquila. Sin tránsito de fondo."
+  },
+  {
+    "id": 34,
+    "familia": "Barrio",
+    "nombre": "Aves diurnas",
+    "tomas": 9,
+    "segundosPorCorte": 2.5,
+    "estado": "propuesto",
+    "prompt": "Exterior residencial tranquilo de Buenos Aires. Una fuente aislada por toma, sin música, sin voces reconocibles. Llamados separados de benteveo, hornero y torcaza. Tres por especie, una sola ave por toma, sin fondo urbano. Verificar identificación antes de elegir."
+  },
+  {
+    "id": 35,
+    "familia": "Barrio",
+    "nombre": "Insectos nocturnos",
+    "tomas": 6,
+    "segundosPorCorte": 2.2,
+    "estado": "propuesto",
+    "prompt": "Exterior residencial tranquilo de Buenos Aires. Una fuente aislada por toma, sin música, sin voces reconocibles. Grillos solitarios a altura de cantero. Pulsos irregulares, diversas distancias, con inicio y fin claros, sin coro continuo."
+  },
+  {
+    "id": 36,
+    "familia": "Barrio",
+    "nombre": "Árboles",
+    "tomas": 2,
+    "segundosPorCorte": 23,
+    "estado": "propuesto",
+    "prompt": "Ambiente aislado, inicio y final de igual textura y nivel para un bucle sin costura. Sin música ni otros eventos. Aire entre copas altas con variaciones lentas de densidad. Sin graves de micrófono, aves ni tránsito."
+  },
+  {
+    "id": 37,
+    "familia": "Barrio",
+    "nombre": "Hojas y bandera",
+    "tomas": 6,
+    "segundosPorCorte": 2.6,
+    "estado": "propuesto",
+    "prompt": "Exterior residencial tranquilo de Buenos Aires. Una fuente aislada por toma, sin música, sin voces reconocibles. Ráfagas breves de hojas cercanas y pliegues de bandera de tela pesada que se tensan y aflojan. Tres gestos de cada clase."
+  },
+  {
+    "id": 38,
+    "familia": "Barrio",
+    "nombre": "Vecinos",
+    "tomas": 8,
+    "segundosPorCorte": 3.5,
+    "estado": "propuesto",
+    "prompt": "Exterior residencial tranquilo de Buenos Aires. Una fuente aislada por toma, sin música, sin voces reconocibles. Pasos en vereda, llaves de un vecino, persiana de la casa contigua y platos lejanos. Dos de cada tipo. Sin palabras inteligibles ni música."
+  },
+  {
+    "id": 39,
+    "familia": "Música",
+    "nombre": "Descubrimiento",
+    "tomas": 4,
+    "segundosPorCorte": 2.8,
+    "estado": "propuesto",
+    "prompt": "Música instrumental original, electroacústica cálida y minimalista, pulso libre muy lento, armonía estable de color suspendido compatible con las otras capas. Sin voces ni batería. Gestos breves de madera afinada y cuerda pulsada. Ligero asombro sin fanfarria. Espacio al final para la respuesta del cuarto."
+  },
+  {
+    "id": 40,
+    "familia": "Música",
+    "nombre": "Jardín nocturno",
+    "tomas": 2,
+    "segundosPorCorte": 18.4,
+    "estado": "propuesto",
+    "prompt": "Música instrumental original, electroacústica cálida y minimalista, pulso libre muy lento, armonía estable de color suspendido compatible con las otras capas. Sin voces ni batería. Texturas armónicas de cuerdas frotadas muy suaves y aire de vidrio. Evolución lenta que se disuelve. Sin insectos ni viento."
+  },
+  {
+    "id": 41,
+    "familia": "Música",
+    "nombre": "Quietud",
+    "tomas": 3,
+    "segundosPorCorte": 13,
+    "estado": "propuesto",
+    "prompt": "Música instrumental original, electroacústica cálida y minimalista, pulso libre muy lento, armonía estable de color suspendido compatible con las otras capas. Sin voces ni batería. Fragmentos íntimos de cuerda apagada, respiración del instrumento y silencios largos. Entrada y salida graduales."
+  },
+  {
+    "id": 42,
+    "familia": "Música",
+    "nombre": "Obelisco",
+    "tomas": 2,
+    "segundosPorCorte": 2.7,
+    "estado": "propuesto",
+    "prompt": "Música instrumental original, electroacústica cálida y minimalista, pulso libre muy lento, armonía estable de color suspendido compatible con las otras capas. Sin voces ni batería. Resonancia ascendente breve de vidrio frotado, delicada y suspendida, deja una pregunta abierta."
+  },
+  {
+    "id": 43,
+    "familia": "Música",
+    "nombre": "Moneda",
+    "tomas": 2,
+    "segundosPorCorte": 2.6,
+    "estado": "propuesto",
+    "prompt": "Música instrumental original, electroacústica cálida y minimalista, pulso libre muy lento, armonía estable de color suspendido compatible con las otras capas. Sin voces ni batería. Respuesta corta de metal cálido amortiguado con fieltro. Evitar cualquier semejanza con un aviso de pago."
+  },
+  {
+    "id": 44,
+    "familia": "Música",
+    "nombre": "Escenario",
+    "tomas": 3,
+    "segundosPorCorte": 40.1,
+    "estado": "propuesto",
+    "prompt": "Música instrumental original, electroacústica cálida y minimalista, pulso libre muy lento, armonía estable de color suspendido compatible con las otras capas. Sin voces ni batería. Capas separadas de cuerda grave pulsada, madera percutida suave y resonancia aérea. Un instrumento por toma. Misma duración y pausa central, cierre natural."
+  },
+  {
+    "id": 45,
+    "familia": "Música",
+    "nombre": "Transiciones",
+    "tomas": 3,
+    "segundosPorCorte": 5,
+    "estado": "propuesto",
+    "prompt": "Música instrumental original, electroacústica cálida y minimalista, pulso libre muy lento, armonía estable de color suspendido compatible con las otras capas. Sin voces ni batería. Fragmentos muy livianos que pierden definición hasta confundirse con el aire. Sin pulso dominante ni golpe de llegada."
+  },
+  {
+    "id": 46,
+    "familia": "Acústica",
+    "nombre": "Ensayos de convolución",
+    "tomas": 6,
+    "segundosPorCorte": 1.8,
+    "estado": "propuesto",
+    "prompt": "Una sola respuesta aislada por archivo, estéreo, sin procesamiento dinámico. Respuesta estéreo a una única excitación impulsiva muy breve de banda ancha en sala de madera, baño pequeño de azulejos o hall de escalera. Dos candidatas por recinto. Sin aplauso identificable, fondo ni segundo evento."
+  }
+]

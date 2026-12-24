@@ -1,0 +1,155 @@
+{
+  "motifs": {
+    "caption": {
+      "description": "Original instrumental electroacoustic chamber music for a quiet Buenos Aires house. Warm, curious and mysterious. Spare rubato near 70 bpm, harmonically static suspended D minor pentatonic color, no changes of key, no beat or percussion track. Intimate, clean, very soft transients, no vocals, no environmental effects, no electronic bleeps. Leave airy pauses, start and decay to silence within each section. Separate small discovery gestures of wood, glass and resonant metal, natural unsentimental playing. Independent pieces with silence at each boundary."
+    },
+    "seconds": 41,
+    "sections": [
+      {
+        "label": "discover",
+        "description": "Four very short distinctive discovery phrases on muted plucked strings and soft wooden mallets, each fading to silence before the next.",
+        "start": 0,
+        "end": 13
+      },
+      {
+        "label": "obelisk",
+        "description": "Two short isolated glass harmonic gestures, inquisitive, decay fully after each.",
+        "start": 13,
+        "end": 19
+      },
+      {
+        "label": "coin",
+        "description": "Two intimate separate softly struck felt-damped metal resonances.",
+        "start": 19,
+        "end": 25
+      },
+      {
+        "label": "breath",
+        "description": "Three isolated five-second transitions of softly bowed glass that blur into air and decay.",
+        "start": 25,
+        "end": 41
+      }
+    ],
+    "seed": 81452
+  },
+  "still": {
+    "caption": {
+      "description": "Original instrumental electroacoustic chamber music for a quiet Buenos Aires house. Warm, curious and mysterious. Spare rubato near 70 bpm, harmonically static suspended D minor pentatonic color, no changes of key, no beat or percussion track. Intimate, clean, very soft transients, no vocals, no environmental effects, no electronic bleeps. Leave airy pauses, start and decay to silence within each section. Independent ambient layers for stillness. No tune or foreground melody, sparse fragments and naturally fading tails."
+    },
+    "seconds": 80,
+    "sections": [
+      {
+        "label": "night",
+        "description": "Warm low bowed string harmonics lightly swelling then receding completely to silence.",
+        "start": 0,
+        "end": 19
+      },
+      {
+        "label": "night2",
+        "description": "A second separate, darker texture of breathy resonating glass, slowly evolving to silence.",
+        "start": 19,
+        "end": 38
+      },
+      {
+        "label": "still",
+        "description": "Sparse prepared felt piano resonance, open spaces and natural decay.",
+        "start": 38,
+        "end": 52
+      },
+      {
+        "label": "still2",
+        "description": "Intimate muted strings quietly swaying then silence.",
+        "start": 52,
+        "end": 66
+      },
+      {
+        "label": "still3",
+        "description": "Very soft isolated bowed wood tones with audible instrument texture and long rests.",
+        "start": 66,
+        "end": 80
+      }
+    ],
+    "seed": 81453
+  },
+  "stage": {
+    "caption": {
+      "description": "Original instrumental electroacoustic chamber music for a quiet Buenos Aires house. Warm, curious and mysterious. Spare rubato near 70 bpm, harmonically static suspended D minor pentatonic color, no changes of key, no beat or percussion track. Intimate, clean, very soft transients, no vocals, no environmental effects, no electronic bleeps. Leave airy pauses, start and decay to silence within each section. A single isolated stem, ONLY solo nylon string guitar, rounded fingerpicked notes, long breaths between short introspective phrases, intimate lower register. One instrument, no accompaniment. For layering with compatible instrumental textures."
+    },
+    "seconds": 40.1,
+    "sections": [
+      {
+        "label": "opening",
+        "description": "Slow gradual opening from silence, stay sparse and curious, pause completely at the end.",
+        "start": 0,
+        "end": 22.9
+      },
+      {
+        "label": "pause",
+        "description": "Complete silence.",
+        "start": 22.9,
+        "end": 27
+      },
+      {
+        "label": "return",
+        "description": "A soft reprise that gradually disappears completely, leaving a naturally decaying end.",
+        "start": 27,
+        "end": 40.1
+      }
+    ],
+    "seed": 81454
+  },
+  "wood": {
+    "caption": {
+      "description": "Original instrumental electroacoustic chamber music for a quiet Buenos Aires house. Warm, curious and mysterious. Spare rubato near 70 bpm, harmonically static suspended D minor pentatonic color, no changes of key, no beat or percussion track. Intimate, clean, very soft transients, no vocals, no environmental effects, no electronic bleeps. Leave airy pauses, start and decay to silence within each section. A single isolated stem, ONLY solo soft felt mallets on resonant wooden marimba, sparse delicate answers in middle register, with many pauses. One instrument, no accompaniment. For layering with compatible instrumental textures."
+    },
+    "seconds": 40.1,
+    "sections": [
+      {
+        "label": "opening",
+        "description": "Slow gradual opening from silence, stay sparse and curious, pause completely at the end.",
+        "start": 0,
+        "end": 22.9
+      },
+      {
+        "label": "pause",
+        "description": "Complete silence.",
+        "start": 22.9,
+        "end": 27
+      },
+      {
+        "label": "return",
+        "description": "A soft reprise that gradually disappears completely, leaving a naturally decaying end.",
+        "start": 27,
+        "end": 40.1
+      }
+    ],
+    "seed": 81455
+  },
+  "air": {
+    "caption": {
+      "description": "Original instrumental electroacoustic chamber music for a quiet Buenos Aires house. Warm, curious and mysterious. Spare rubato near 70 bpm, harmonically static suspended D minor pentatonic color, no changes of key, no beat or percussion track. Intimate, clean, very soft transients, no vocals, no environmental effects, no electronic bleeps. Leave airy pauses, start and decay to silence within each section. A single isolated stem, ONLY solo airy bowed glass harmonics, long transparent swells, mostly still, in high register. One instrument, no accompaniment. For layering with compatible instrumental textures."
+    },
+    "seconds": 40.1,
+    "sections": [
+      {
+        "label": "opening",
+        "description": "Slow gradual opening from silence, stay sparse and curious, pause completely at the end.",
+        "start": 0,
+        "end": 22.9
+      },
+      {
+        "label": "pause",
+        "description": "Complete silence.",
+        "start": 22.9,
+        "end": 27
+      },
+      {
+        "label": "return",
+        "description": "A soft reprise that gradually disappears completely, leaving a naturally decaying end.",
+        "start": 27,
+        "end": 40.1
+      }
+    ],
+    "seed": 81456
+  }
+}

@@ -1,0 +1,206 @@
+{
+  "fire": {
+    "caption": {
+      "description": "Pristine close-mic realistic foley for an interactive architectural sound library. Strictly separated individual sounds with clean silence between, vary strength gradually. Respect timed sections. Dead dry studio, no ambience, no voices, no music. An intimate tiny charcoal fire in a brazier, pure fire sounds, no wind. First two sections smooth steady loop textures. No identifiable landmarks."
+    },
+    "seconds": 49,
+    "sections": [
+      {
+        "label": "coals",
+        "description": "Glowing quiet natural granular charcoal combustion tiny crackles, constant low texture.",
+        "start": 0,
+        "end": 19
+      },
+      {
+        "label": "flame",
+        "description": "Low breathing flicker of a small wood flame alone. Soft and continuous throughout.",
+        "start": 19,
+        "end": 35
+      },
+      {
+        "label": "logs",
+        "description": "Four spaced taps of split firewood settling on coal.",
+        "start": 35,
+        "end": 42
+      },
+      {
+        "label": "spark",
+        "description": "Six separate little sharp isolated popping embers.",
+        "start": 42,
+        "end": 49
+      }
+    ],
+    "seed": 73506
+  },
+  "flame": {
+    "caption": {
+      "description": "Close recording of a small campfire. The gently rushing low flutter of live flames, soft continuous sound of burning wood and occasional subtle ember texture, clearly audible throughout. Dry steady isolated seamless recording, no wind, no music, no voices."
+    },
+    "seconds": 16,
+    "sections": [
+      {
+        "label": "flame",
+        "description": "Medium fire gently burning in an iron brazier. Stable loop with movement of flames, same level at both ends.",
+        "start": 0,
+        "end": 16
+      }
+    ],
+    "seed": 83520
+  },
+  "wind": {
+    "caption": {
+      "description": "Buenos Aires leafy residential street. Natural outdoor stereo field recordings for seamless individual layers. No speech, no music, no birds, no microphone wind rumble. Maintain identical texture and volume at both ends of each section."
+    },
+    "seconds": 73,
+    "sections": [
+      {
+        "label": "street",
+        "description": "Distant soft residential traffic hum several blocks away filtered by buildings, no close events.",
+        "start": 0,
+        "end": 32
+      },
+      {
+        "label": "trees",
+        "description": "Quiet light breeze gently stirring dense high treetops only, soft leaf whisper.",
+        "start": 32,
+        "end": 57
+      },
+      {
+        "label": "leaf",
+        "description": "Three distinct close gusts rustling light fresh leaves with silence in between.",
+        "start": 57,
+        "end": 65
+      },
+      {
+        "label": "flag",
+        "description": "Three distinct folds of a heavy cotton flag catching and releasing air, with silence between.",
+        "start": 65,
+        "end": 73
+      }
+    ],
+    "seed": 73507
+  },
+  "cars": {
+    "caption": {
+      "description": "Authentic city car effects library, quiet residential road on dry asphalt. Single close isolated vehicles with long pauses. No speech, horns, music or background traffic. Each pass approaches, is closest midway, then recedes fully."
+    },
+    "seconds": 48,
+    "sections": [
+      {
+        "label": "sedan",
+        "description": "Small gasoline sedan passes at modest speed.",
+        "start": 0,
+        "end": 10
+      },
+      {
+        "label": "compact",
+        "description": "Quiet compact car, rubber on asphalt, passes.",
+        "start": 10,
+        "end": 20
+      },
+      {
+        "label": "van",
+        "description": "Heavier van passes the microphone.",
+        "start": 20,
+        "end": 30
+      },
+      {
+        "label": "start",
+        "description": "A parked compact starts engine and drives off down street.",
+        "start": 30,
+        "end": 39
+      },
+      {
+        "label": "start2",
+        "description": "A different parked engine gently cranks, starts and drives away.",
+        "start": 39,
+        "end": 48
+      }
+    ],
+    "seed": 73508
+  },
+  "birds": {
+    "caption": {
+      "description": "Isolated, naturalistic individual sound effects of a quiet Buenos Aires neighborhood. Silence between separate examples, clean foreground only, no words or music."
+    },
+    "seconds": 59,
+    "sections": [
+      {
+        "label": "kiskadee",
+        "description": "Three separate great kiskadee bird calls, benteveo.",
+        "start": 0,
+        "end": 8
+      },
+      {
+        "label": "ovenbird",
+        "description": "Three separate short South American rufous hornero bird calls.",
+        "start": 8,
+        "end": 16
+      },
+      {
+        "label": "dove",
+        "description": "Three soft eared dove coos separated by quiet.",
+        "start": 16,
+        "end": 24
+      },
+      {
+        "label": "cricket",
+        "description": "Six separate irregular brief cricket chirps at night, one insect at a time.",
+        "start": 24,
+        "end": 36
+      },
+      {
+        "label": "walk",
+        "description": "Two short groups of distant footsteps on a sidewalk.",
+        "start": 36,
+        "end": 42
+      },
+      {
+        "label": "keys",
+        "description": "Two brief sounds of keys jingling at a gate.",
+        "start": 42,
+        "end": 47
+      },
+      {
+        "label": "blind",
+        "description": "Two short wooden rolling window shutters closing in a house.",
+        "start": 47,
+        "end": 53
+      },
+      {
+        "label": "plates",
+        "description": "Two small clusters of distant household dishes clinking.",
+        "start": 53,
+        "end": 59
+      }
+    ],
+    "seed": 73509
+  },
+  "canopy": {
+    "caption": {
+      "description": "Buenos Aires tree canopy at dawn, field guide recordings of separate urban songbirds. Beautiful, organic, clear bird calls. No machinery, no dogs, no humans, no background noise or music. Single bird at a time with clearly separated calls."
+    },
+    "seconds": 22,
+    "sections": [
+      {
+        "label": "benteveo",
+        "description": "Great kiskadee. Several spacious whistles with a loud bright three-syllable call.",
+        "start": 0,
+        "end": 7
+      },
+      {
+        "label": "hornero",
+        "description": "Rufous hornero. Short accelerating ringing bird trills with pauses.",
+        "start": 7,
+        "end": 14
+      },
+      {
+        "label": "torcaza",
+        "description": "Eared dove. Several mellow, low, soft, repetitive dove coos.",
+        "start": 14,
+        "end": 22
+      }
+    ],
+    "seed": 83521
+  }
+}

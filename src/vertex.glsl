@@ -2,7 +2,7 @@ attribute float materialId;
 attribute vec2 atlas, wood;
 attribute vec2 direction;
 uniform sampler2D lm;
-uniform float rowCut;
+uniform float rowCut,breeze;
 varying vec3 worldP, worldN, detail;
 varying vec2 vAtlas, vWood;
 flat varying int mat;
@@ -26,6 +26,7 @@ void main(){
     vec2 q=worldP.xy;
     float cut=.39+.11*sin(7.*q.x+3.*q.y)+.09*sin(12.*q.y-q.x);
     worldP.z=1.341+cut*(worldP.z-1.341);
+    worldP.x+=breeze*.13*max(0.,worldP.z-1.35)*sin(q.x*3.+q.y);
   }
   if(mat>=153&&mat<=157&&worldP.y>18.37&&worldP.z<1.4)worldP.z-=.009;
 #endif
@@ -44,6 +45,7 @@ void main(){
     worldP.y=mix(17.61+.31*(worldP.y-17.51),17.456,tie);
     worldP.z+=tie*mix(-.077,.035,smoothstep(7.28,8.12,worldP.x));
     worldP.z-=max(0.,6.96-worldP.z)*.39;
+    worldP.y+=.036*breeze*(1.-tie)*sin(7.*worldP.x+worldP.z*3.);
   }
   vAtlas=atlas;
   vWood=wood*4.-1.;

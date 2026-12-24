@@ -5,7 +5,7 @@ uniform sampler2D map0,map1,map2,map3,map4,nr0,nr1,nr2,nr3,nr4;
 uniform vec3 boxes[60],sunDir;
 uniform vec3 candleCenters[5];
 uniform sampler2D tiles,flag;
-uniform float rowCut,night,party,neon;
+uniform float rowCut,night,party,neon,fireHeat;
 uniform float openings[3];
 #ifdef MOVING
 varying vec3 restP;
@@ -700,7 +700,7 @@ void main(){
       openSky=.35+.65*smoothstep(.06,.55,length(toCoals.xy));
       color*=openSky;
     }
-    color+=party*base*vec3(2.1,.46,.079)*exp(-3.2*length(toCoals))*openSky;
+    color+=party*(1.+.8*fireHeat)*base*vec3(2.1,.46,.079)*exp(-3.2*length(toCoals))*openSky;
   }
   #ifdef PANE
     float opacity=.084+.55*pow(1.-nv,3.);

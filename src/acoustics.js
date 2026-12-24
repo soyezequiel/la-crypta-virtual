@@ -66,7 +66,7 @@ const links=[
   ['passage','storage','annex'],['storage','checker','storage'],['passage','checker',null,.82],
   ['court','checker','court'],['courtYard','checker','patio'],['reception','checker','glass',.36],
   ['checker','lounge',null,.85],['checker','wash',null,.81],['wash','garden','wash'],['wash','service','service'],
-  ['wash','boiler','boiler'],['checker','stairs',null,.72],['stairs','hall',null,.76],
+  ['wash','boiler','boiler'],['checker','stairs','serviceTop',.45],['stairs','hall',null,.76],
   ['street','hall','main'],['hall','wc','wc'],['hall','salon','salon'],
   ['hall','dining','dining'],['hall','kitchen','kitchen'],['salon','dining',null,.85],
   ['studio','salon',null,.82],['studio','street',null,.21],['dining','garden','gardenL',.28],
@@ -75,6 +75,20 @@ const links=[
   ['upper','bathB','bathB'],['landing','office','office'],['office','garden','terraceL',.3],
   ['library','street','miniL',.29]
 ]
+
+// A handle radiates into both spaces that share the leaf. A closed door
+// should still attenuate sources behind it, including other doors.
+export function doorRoom(part,floor,listener){
+  if(links.some(([a,b,id])=>id===part.id&&(listener===a||listener===b)))return listener
+  return roomAt(part.x,part.y,floor)
+}
+
+// A collision at floor level belongs to that floor. Subtracting an object's
+// assumed height can send a dropped cup to the garage below the salon.
+export function objectRoom({x,y,z}){
+  const floor=z>=6.08?6.08:z>=3.4?3.4:0
+  return roomAt(x,y,Math.max(floor,z-.65))
+}
 
 // Short reflections and diffuse tail, mixed continuously by the listener's room.
 export function reflections(room){
@@ -105,10 +119,17 @@ export function portals(doors){
   // Strongest transmitted path. Recompute only on room change or actual leaf movement.
   let previous,revision
   const levels=new Map(),pending=new Set()
+  // The first aperture determines apparent direction, even for indirect routes.
+  const first=levels.first=new Map()
+  const apertures=new Map()
+  for(const [id,d] of byId){
+    const p=d.parts[0]
+    apertures.set(d,{x:p.x+p.dx*.5,y:p.y+p.dy*.5,z:d.floor+1.14,id})
+  }
   return function transmit(room){
     if(previous===room&&revision===doors.revision)return levels
     previous=room;revision=doors.revision
-    levels.clear();levels.set(room,1);pending.add(room)
+    levels.clear();first.clear();levels.set(room,1);pending.add(room)
     while(pending.size){
       let best
       for(const key of pending)if(!best||levels.get(key)>levels.get(best))best=key
@@ -117,7 +138,11 @@ export function portals(doors){
         const a=inverted?1-door.t:door?.t||0
         const transmission=closed+(.88-closed)*a*a*(3-2*a)
         const level=levels.get(best)*transmission
-        if(level>(levels.get(to)||0)){levels.set(to,level);pending.add(to)}
+        if(level>(levels.get(to)||0)){
+          levels.set(to,level)
+          first.set(to,first.get(best)??apertures.get(door))
+          pending.add(to)
+        }
       }
     }
     return levels

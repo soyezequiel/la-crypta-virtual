@@ -44,7 +44,7 @@ function step(balls,hit){
       const pocket=pockets.find(p=>(p.x-b.x)**2+(p.y-b.y)**2<.081**2)
       if(pocket){
         b.x=pocket.x;b.y=pocket.y;b.fall=h;b.vx=b.vy=0
-        hit('pocket',b,1)
+        hit('pocket',b,Math.max(.27,speed))
         continue
       }
       if(b.x<2.4||b.x>4.436){
@@ -114,7 +114,7 @@ export function poolTable({clock=()=>performance.now(),sync=silent,hit=silent,ro
       play=simulation(initial,shot)
       start=clock()-age
       balls=play.balls
-      if(age<100)hit(shot.rack?'rail':'cue',balls[0],shot.rack?1:1.5)
+      if(age<100)hit(shot.rack?'rail':'cue',balls[0],shot.rack?1:Math.hypot(shot.vx,shot.vy))
       play.run(age,hit,roll)
       sync(balls)
     },
@@ -191,6 +191,7 @@ export function billiards(scene,home,kit,sound){
     return new T.Quaternion()
   })
   function sync(balls){
+    sound.roll(balls)
     for(const [i,b] of balls.entries()){
       matrix.makeRotationFromQuaternion(rolls[i]).setPosition(b.x,b.y,b.z)
       mesh.setMatrixAt(i,matrix)
@@ -199,7 +200,7 @@ export function billiards(scene,home,kit,sound){
     mesh.instanceMatrix.needsUpdate=shade.instanceMatrix.needsUpdate=true
   }
   function hit(kind,b,speed){
-    if(speed>.11)sound.contact(kind,b,Math.min(1,speed*.73))
+    if(speed>.11)sound.contact(kind,b,Math.min(1,.12+speed*.43))
   }
   function roll(i,b,dt){
     const speed=Math.hypot(b.vx,b.vy)

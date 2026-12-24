@@ -50,7 +50,7 @@ export function workshop(scene,doors,night,weathering,panoramas=null){
    const supports=[]
    for(const {parent,map,finish,geos} of batches.values()){
     const mat=new T.ShaderMaterial({
-      uniforms:{art:{value:map},night,weathering,panoramas,party:doors.party||{value:1},neon:doors.neon},side:T.DoubleSide,
+      uniforms:{art:{value:map},night,weathering,panoramas,party:doors.party||{value:1},neon:doors.neon,fireHeat:doors.fireHeat||{value:0}},side:T.DoubleSide,
      defines:{PORTAL_FITTINGS:parent==='main',FURNITURE:!!panoramas,GLASS_TOP:finish==='glass'},
      vertexShader:`attribute vec4 pigment;
      varying vec4 paint; varying vec3 wp,N; varying vec2 st;
@@ -64,7 +64,7 @@ export function workshop(scene,doors,night,weathering,panoramas=null){
        paint=pigment;st=uv;N=mat3(modelMatrix)*normal;
       wp=(modelMatrix*vec4(position,1.)).xyz;
       gl_Position=projectionMatrix*viewMatrix*vec4(wp,1.);}`,
-      fragmentShader:`uniform sampler2D art,weathering,panoramas; uniform float night,party,neon;
+      fragmentShader:`uniform sampler2D art,weathering,panoramas; uniform float night,party,neon,fireHeat;
      layout(location=1) out vec4 props;
      varying vec4 paint; varying vec3 wp,N; varying vec2 st;
      #ifdef PORTAL_FITTINGS
@@ -95,7 +95,7 @@ export function workshop(scene,doors,night,weathering,panoramas=null){
        if(wp.y>24.&&wp.y<32.){
          vec3 towardFire=vec3(2.56,26.57,2.05)-wp;
          float facing=.15+.85*max(0.,dot(n,normalize(towardFire)));
-         moon+=party*vec3(2.32,.77,.26)*exp(-2.9*length(towardFire))*facing;
+         moon+=party*(1.+.8*fireHeat)*vec3(2.32,.77,.26)*exp(-2.9*length(towardFire))*facing;
          moon+=neon*vec3(.68,.84,1.)*exp(-1.85*length(wp-vec3(9.96,28.92,2.86)));
        }
        light=mix(light,mix(vec3(.41,.303,.205),moon,exterior),night);

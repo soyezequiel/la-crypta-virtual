@@ -178,9 +178,13 @@ En **Escenario del jardín**, apuntá a la tarima y usá E, clic o toque para in
 
 De noche, al explorar el jardín, después de nueve segundos de quietud aparece una armonía breve. Se extingue al caminar y no se repite mientras sigas quieto. El Obelisco de mesa al encenderse y la moneda al sostener la mirada de cerca tienen motivos propios que suenan una vez por visita. Los descansos del viento y los cantos permiten escuchar el tránsito, el fuego y los pasos.
 
-Los efectos, el ambiente y la música se generaron con Sound de OpenAI. Al activar el audio, Web Audio carga tres MP3 locales de `src/audio` una sola vez por visita. Cada JSON del mismo nombre indica el inicio y la duración en segundos de cada toma. Las pisadas alternan entre grabaciones según el piso. La tarima, la moneda y el Obelisco usan fuentes espaciales ligadas al jardín y al comedor. La armonía nocturna es difusa. El video de la laptop y las voces de los participantes se reproducen por separado.
+En **Ajustes > Mezcla de ambiente** podés regular Pasos, Objetos y juegos, Máquinas y Exterior. Probá saltar cerca del cristalero, abrir las puertas hacia el jardín o dejar el lavarropas en marcha y volver por el damero. Usá E o el botón táctil para iniciar o detener el ciclo, patear en el metegol o avivar las brasas.
 
-`src/acoustics.js` usa las cotas del recorrido, los límites aproximados de los ambientes y las huellas de las 54 lajas de jardín en `src/pavers.json`. Si cambia la planta, revisá esas zonas y las conexiones de las puertas. La oclusión estima el camino de mayor transmisión entre salas y suaviza volumen y agudos. La reverberación mezcla dos respuestas estéreo sintéticas compartidas. Los cambios de acústica se actualizan hasta 25 veces por segundo sin pedir cuadros al renderizador.
+En **Explorar a solas**, el taco suena con madera y la tronera responde con cristal. El bronce indica que un mecanismo se activó. Abrí la puerta principal, la del comedor y la salida al jardín para oír el aire al completar el paso. Probá **Ajustes > Tocar con los pasos** para jugar con los cambios de superficie y los saltos. La alfombra deja un silencio. La [guía del instrumento](docs/sonora/README.md#tocar-la-casa) explica las demás relaciones.
+
+El recorrido usa siete bancos locales de Sound. Al entrar se cargan dos. Las fuentes espaciales se escuchan a través de las aberturas y las reflexiones cambian al cruzar de ambiente. Si cambia la arquitectura, revisá los enlaces de `src/acoustics.js`, los perfiles de `src/room-audio.js` y las 54 lajas de `src/pavers.json`.
+
+Consultá el [catálogo, la auditoría y las mediciones](docs/sonora/README.md). Para comparar materiales, salas y dirección con auriculares, abrí [Escucha.html](docs/sonora/Escucha.html) en el navegador. Funciona sin servidor.
 
 ## Desarrollo y reconstrucción
 

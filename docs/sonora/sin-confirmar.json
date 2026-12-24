@@ -1,0 +1,41 @@
+{
+  "pool": {
+    "caption": {
+      "description": "Pristine close-mic realistic foley for an interactive architectural sound library. Strictly separated individual sounds with clean silence between, vary strength gradually. Respect timed sections. Dead dry studio, no ambience, no voices, no music. Real billiards table. Each window contains a series of separated events, from soft to forceful."
+    },
+    "seconds": 27,
+    "sections": [
+      {
+        "label": "cue",
+        "description": "Four clean cue tip strikes against resin cue ball.",
+        "start": 0,
+        "end": 4
+      },
+      {
+        "label": "resin",
+        "description": "Six individual snappy hard pool ball collisions of different velocities.",
+        "start": 4,
+        "end": 9
+      },
+      {
+        "label": "rail",
+        "description": "Four dull, rubbery pool cushion rebounds.",
+        "start": 9,
+        "end": 13
+      },
+      {
+        "label": "pocket",
+        "description": "Three billiard balls dropping separately into leather-lined pockets.",
+        "start": 13,
+        "end": 18
+      },
+      {
+        "label": "roll",
+        "description": "Three long smooth close recordings of a single ball rolling over tight wool felt. No hits.",
+        "start": 18,
+        "end": 27
+      }
+    ],
+    "seed": 73503
+  }
+}

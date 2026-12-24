@@ -57,7 +57,16 @@
       <label>Exposición <output id="ev">0 EV</output><input id="exposure" type="range" min="-2" max="2" step=".1" value="0"></label>
       <label>Campo visual <output id="deg">65°</output><input id="fov" type="range" min="48" max="88" step="1" value="65"></label>
       <label>Ambiente <output id="volume">48%</output><input id="ambience" type="range" min="0" max="100" value="48"></label>
+      <details id="mix">
+        <summary>Mezcla de ambiente</summary>
+        <label>Pasos <output>100%</output><input data-bus="steps" type="range" min="0" max="100" value="100"></label>
+        <label>Objetos y juegos <output>100%</output><input data-bus="objects" type="range" min="0" max="100" value="100"></label>
+        <label>Máquinas <output>85%</output><input data-bus="machines" type="range" min="0" max="100" value="85"></label>
+        <label>Exterior <output>75%</output><input data-bus="outside" type="range" min="0" max="100" value="75"></label>
+      </details>
       <label>Música <output id="musicVolume">55%</output><input id="music" type="range" min="0" max="100" value="55"></label>
+      <label><input id="musicalSteps" type="checkbox" aria-describedby="stepsHint"> Tocar con los pasos</label>
+      <small id="stepsHint">Al cambiar de superficie o aterrizar, el piso responde con música. Probá cruzar del césped a las lajas.</small>
       <label>Sensibilidad <output id="sens">1×</output><input id="speed" type="range" min=".3" max="2" step=".1" value="1"></label>
       <label><input id="bodycam" type="checkbox" checked> Movimiento de cámara</label>
       <label><input id="night" type="checkbox"> Iluminación nocturna (N)</label>

@@ -85,7 +85,12 @@ export function metegol(scene,home){
    rod([-.092,s*.692,.904],[.092,s*.692,.904],.002,chrome,steel)
    oval([s*.069,s*.692,.904],[.011,.011,.011],0xe9b318)
  }
- for(const {y,xs,side} of rows){
+ build()
+ const striker=rows[2]
+ let shaft
+ for(const row of rows){
+   const {y,xs,side}=row
+   if(row===striker)build()
    const z=.877,team=side<0?0x9e1017:0x093f9e
    const bar=(a,b,r,c,k=0)=>rod([a*side,y,z],[b*side,y,z],r,c,k,16)
    bar(-.383,.42,.007,chrome,steel)
@@ -117,7 +122,53 @@ export function metegol(scene,home){
      oval([x,shift(.918)-.014*side,.916],[.005,.004,.005],team)
      rod([x,y-.018,.877],[x,y+.018,.877],.004,chrome,steel,6)
    }
+   if(row===striker){
+     build()
+     shaft=home.clusters.at(-1).m
+   }
  }
+ build()
  oval([.106,-.159,.802],[.017,.017,.017],0xfff1c7,0,0,20)
  build()
+ const ball=home.clusters.at(-1).m
+ const rest=ball.position.clone(),pivot=new T.Vector3(0,striker.y,.877)
+ const contact=rest.clone().add(new T.Vector3(.106,-.159,.802))
+ let started=null,hit=false,finish=false,aim=1
+ return {
+   get active(){return started!==null},
+   kick(sound){
+     if(started!==null)return
+     aim=-aim;started=performance.now();hit=finish=false
+     sound.game('bar',contact,.18)
+   },
+   update(now,sound){
+     if(started===null)return false
+     const t=Math.max(0,(now-started)/1000)
+     const swing=Math.min(1,t/.46)
+     shaft.rotation.x=Math.sin(swing*Math.PI*2-Math.PI*.48)*.89*Math.sin(swing*Math.PI)
+     shaft.position.copy(rest).add(pivot).sub(pivot.clone().applyQuaternion(shaft.quaternion))
+     shaft.position.x-=.064*Math.sin(Math.PI*swing)
+     shaft.updateMatrix()
+     if(t>=.208&&!hit){
+       hit=true
+       if(t<.4)sound.game('kick',contact,.26)
+     }
+     const travel=Math.min(1,Math.max(0,(t-.208)/.53))
+     const progress=1.19*travel-.19*travel*travel
+     ball.position.copy(rest)
+     ball.position.x+=(.052*aim-.106)*progress
+     ball.position.y+=.81*progress
+     ball.position.z-=.09*Math.max(0,(travel-.96)/.04)**2
+     if(travel===1&&!finish){
+       finish=true
+       if(t<.94)sound.game('return',{x:9.72,y:19.78,z:.77},.23)
+     }
+     if(t>1.08){
+       ball.position.copy(rest);started=null
+       if(t<1.3)sound.game('buffer',contact,.1)
+     }
+     ball.updateMatrix()
+     return true
+   }
+ }
 }

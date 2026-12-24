@@ -1,0 +1,56 @@
+{
+  "hardware": {
+    "caption": {
+      "description": "Isolated high detail studio recordings of small hardware. Quiet dry microphone very near objects, no ambient background, no voices or music. Each section has spaced variations separated by silence."
+    },
+    "seconds": 23,
+    "sections": [
+      {
+        "label": "key",
+        "description": "Four isolated single brass key twists inside a door lock, distinct tiny metallic jangles.",
+        "start": 0,
+        "end": 4
+      },
+      {
+        "label": "stop",
+        "description": "Four distinct dull soft rubber doorstop impacts.",
+        "start": 4,
+        "end": 8
+      },
+      {
+        "label": "roller",
+        "description": "Four separate brief caster rolls from an office chair rolling across smooth parquet, no other sounds.",
+        "start": 8,
+        "end": 13
+      },
+      {
+        "label": "shade",
+        "description": "Three small thin glass votive candle lids lifted and set down on a jar.",
+        "start": 13,
+        "end": 18
+      },
+      {
+        "label": "steel",
+        "description": "Three short isolated gentle metal chair leg contacts on floor tile.",
+        "start": 18,
+        "end": 23
+      }
+    ],
+    "seed": 88920
+  },
+  "fabric": {
+    "caption": {
+      "description": "A heavy outdoor flag hanging loose from a balcony railing. Only close detailed woven cotton flutter and flap, no whistling wind, no voices, music or outside ambience. Vary the force and duration of each gust."
+    },
+    "seconds": 10,
+    "sections": [
+      {
+        "label": "flag",
+        "description": "Four distinct bursts of heavy cloth softly flapping in the breeze with silent gaps in between.",
+        "start": 0,
+        "end": 10
+      }
+    ],
+    "seed": 88921
+  }
+}

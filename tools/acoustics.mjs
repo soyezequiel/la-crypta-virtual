@@ -4,7 +4,7 @@ import {PerspectiveCamera,Vector2} from 'three'
 import {airCurrent,cupMotion} from '../src/cup-motion.js'
 import {Doors} from '../src/doors.js'
 import {Walker} from '../src/walk.js'
-import {roomAt,floorAt,portals} from '../src/acoustics.js'
+import {roomAt,floorAt,portals,doorRoom,objectRoom} from '../src/acoustics.js'
 
 const {openings}=JSON.parse(readFileSync('public/house.json'))
 const doors=new Doors([],openings)
@@ -26,6 +26,12 @@ for(const [name,,[x,y,z]] of JSON.parse(readFileSync('public/views.json'))){
 }
 const clear={x:0,y:0,z:20}
 const door=id=>doors.list.find(d=>d.parts[0].id===id)
+const kitchen=door('kitchen')
+for(const side of ['kitchen','hall'])assert.equal(doorRoom(kitchen.parts[0],kitchen.floor,side),side)
+assert.notEqual(doorRoom(kitchen.parts[0],kitchen.floor,'garage'),'garage')
+assert.equal(objectRoom({x:3.41,y:5,z:3.42}),'salon')
+assert.equal(objectRoom({x:4,y:2,z:6.14}),'bathA')
+assert.equal(objectRoom({x:3.41,y:5,z:.11}),'passage')
 const draft=airCurrent(doors)
 const breeze=()=>draft({x:8.28,y:14.04,z:7.32},2,1,new Vector2()).length()
 const openAir=breeze()

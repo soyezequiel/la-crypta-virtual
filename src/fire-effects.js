@@ -24,7 +24,7 @@ function billboards(seeds,uniforms,vertex,fragment){
     transparent:true,depthWrite:false,uniforms,
     vertexShader:`attribute vec4 particle; uniform float time,heat,startAt; varying vec2 st; varying float phase,age;
       void main(){st=uv;phase=particle.w;${vertex}}`,
-    fragmentShader:`uniform float time,night; varying vec2 st; varying float phase,age;
+    fragmentShader:`uniform float time,night,heat; varying vec2 st; varying float phase,age;
       layout(location=1) out vec4 props;
       ${noise}
       void main(){${fragment}
@@ -61,7 +61,7 @@ export function fireEffects(scene,camera,night,rand){
     float a=smoothstep(-.014,.070,edge)*smoothstep(.0,.10,y)*(1.-smoothstep(.78,1.,y));
     if(a<.012)discard;
     float core=smoothstep(.035,.24,edge)*(1.-y)*(.65+.5*roll);
-    gl_FragColor=vec4(mix(vec3(2.9,.29,.025),vec3(6.3,2.4,.28),core),a*(.61+.19*core));
+    gl_FragColor=vec4(mix(vec3(2.9,.29,.025),vec3(6.3,2.4,.28),core)*(1.+.65*heat),a*(.61+.19*core));
   `)
   const motes=[]
   for(let i=0;i<34;i++)motes.push(rand()-.5,rand()-.5,i/34,rand()*20)
@@ -125,6 +125,7 @@ export function fireEffects(scene,camera,night,rand){
       last=now
       return true
     },
+    get heat(){return fire.visible?uniforms.heat.value:0},
     get visible(){return fire.visible}
   }
 }

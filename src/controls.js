@@ -112,6 +112,27 @@ export function controls(walker,viewer,go,views,sound,connect){
   }
   $('#qualityHint').textContent=hints[quality.value]
   quality.onchange=applyQuality
+  const mix=[...document.querySelectorAll('#mix input')]
+  const musicalSteps=$('#musicalSteps')
+  try{musicalSteps.checked=localStorage.getItem('crypta.audio.musicalSteps')==='1'}catch{}
+  function playSteps(){
+    sound.setMusicalSteps(musicalSteps.checked)
+    try{localStorage.setItem('crypta.audio.musicalSteps',musicalSteps.checked?'1':'0')}catch{}
+  }
+  sound.setMusicalSteps(musicalSteps.checked)
+  musicalSteps.onchange=playSteps
+  function applyMix(input){
+    input.previousElementSibling.textContent=input.value+'%'
+    sound.category(input.dataset.bus,+input.value/100)
+  }
+  for(const input of mix){
+    try{input.value=localStorage.getItem('crypta.audio.'+input.dataset.bus)??input.defaultValue}catch{}
+    applyMix(input)
+  }
+  function saveMix(input){
+    applyMix(input)
+    try{localStorage.setItem('crypta.audio.'+input.dataset.bus,input.value)}catch{}
+  }
   function adjust(changeFov=false){
     const ev=+$('#exposure').value,fov=walker.exitPhoto&&!changeFov?walker.camera.fov:+$('#fov').value
     sound.setVolume(+$('#ambience').value/100)
@@ -131,7 +152,10 @@ export function controls(walker,viewer,go,views,sound,connect){
     $('#deg').textContent=$('#fov').value+'°'
     $('#sens').textContent=sensitivity+'×'
   }
-  $('#prefs').oninput=e=>{if(e.target!==quality)adjust(e.target.id==='fov')}
+  $('#prefs').oninput=e=>{
+    if(mix.includes(e.target))saveMix(e.target)
+    else if(e.target!==quality)adjust(e.target.id==='fov')
+  }
   $('#reset').onclick=()=>{
     quality.value=recommended
     applyQuality()
@@ -141,6 +165,8 @@ export function controls(walker,viewer,go,views,sound,connect){
       if($('#party').checked)$('#party').click()
     }
     for(const e of document.querySelectorAll('input[type=range]'))e.value=e.defaultValue
+    musicalSteps.checked=false;playSteps()
+    mix.forEach(saveMix)
     adjust(true)
   }
   function tip(msg){

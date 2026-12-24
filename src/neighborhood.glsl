@@ -118,6 +118,8 @@ void main(){
   day+=polish*vec3(.56,.67,.84);
   vec3 dusk=base*vec3(.041,.051,.104)*(.86+.5*n.z)+polish*vec3(.05,.07,.14);
   if(wp.y< -5.&&wp.y> -30.){
+    vec2 beam=(wp.xy-vec2(carX+4.5,-14.2))/vec2(3.8,1.75);
+    dusk+=vec3(.39,.31,.185)*exp(-dot(beam,beam))*max(0.,1.-wp.z*.6);
     vec2 lamp=vec2(mod(wp.x+16.45,21.)-10.5,wp.y+13.);
     dusk+=base*vec3(1.,.63,.27)*.76*max(0.,1.-wp.z*.115)*exp(-dot(lamp,lamp)*.031);
   }
@@ -130,4 +132,3 @@ void main(){
   gl_FragColor=vec4(color,1.);
   props=vec4(mat3(viewMatrix)*n,.65);
 }
-

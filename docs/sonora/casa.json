@@ -1,0 +1,392 @@
+{
+  "feet": {
+    "caption": {
+      "description": "Professional naturalistic footstep sound library, isolated close-miked soft rubber sole on different surfaces. Each section has SIX distinct evenly spaced single footfalls, from delicate to firm, with clean silence between impacts. Keep mic and shoe consistent. Dry dead studio, tiny sole release and detailed contact transients. No room reverb, no voices, no music, no background."
+    },
+    "seconds": 39,
+    "sections": [
+      {
+        "label": "wood",
+        "description": "Six precise heel toe contacts on polished oak parquet, warm taut short wooden knocks.",
+        "start": 0,
+        "end": 5
+      },
+      {
+        "label": "timber",
+        "description": "Six steps on old resonant solid timber staircase with mild flex.",
+        "start": 5,
+        "end": 10
+      },
+      {
+        "label": "tile",
+        "description": "Six distinct short sharp taps of the sole on hard glazed ceramic tiles.",
+        "start": 10,
+        "end": 15
+      },
+      {
+        "label": "grass",
+        "description": "Six soft damp grassy lawn steps, a subtle moist crush of grass blades.",
+        "start": 15,
+        "end": 20
+      },
+      {
+        "label": "stone",
+        "description": "Six contacts on rough flagstones, little gritty scuffs, no gravel.",
+        "start": 20,
+        "end": 25
+      },
+      {
+        "label": "concrete",
+        "description": "Six dull rubber shoe impacts on dry smooth dense cement.",
+        "start": 25,
+        "end": 30
+      },
+      {
+        "label": "rug",
+        "description": "Six soft compact steps on thick woven carpet, muffled thuds and tiny textile texture.",
+        "start": 30,
+        "end": 35
+      },
+      {
+        "label": "land",
+        "description": "Four heavier isolated double foot landing thuds, cushioned weight, no long tails.",
+        "start": 35,
+        "end": 39
+      }
+    ],
+    "seed": 71276
+  },
+  "frame": {
+    "caption": {
+      "description": "Pristine close-mic realistic foley for an interactive architectural sound library. Strictly separated individual sounds with clean silence between, vary strength gradually. Respect timed sections. Dead dry studio, no ambience, no voices, no music. Individual tension and release sounds of an old house and delicate glassware, 3 spaced sounds per section."
+    },
+    "seconds": 17,
+    "sections": [
+      {
+        "label": "load",
+        "description": "Three distinct short groaning creaks, individual wooden staircase treads flex under weight.",
+        "start": 0,
+        "end": 4
+      },
+      {
+        "label": "return",
+        "description": "Three short thin real wood squeaks releasing tension.",
+        "start": 4,
+        "end": 8
+      },
+      {
+        "label": "frame",
+        "description": "Three independent low hollow wooden frame shudders after a heavy door closes.",
+        "start": 8,
+        "end": 12
+      },
+      {
+        "label": "cabinet",
+        "description": "Three separate delicate clusters of wine glasses briefly vibrating gently against each other inside walnut cabinet. No breaking.",
+        "start": 12,
+        "end": 17
+      }
+    ],
+    "seed": 73500
+  },
+  "doors": {
+    "caption": {
+      "description": "Pristine close-mic realistic foley for an interactive architectural sound library. Strictly separated individual sounds with clean silence between, vary strength gradually. Respect timed sections. Dead dry studio, no ambience, no voices, no music. Single door sounds. Four separate closing contacts of increasing mass per material without long swings. Leave space between them."
+    },
+    "seconds": 45,
+    "sections": [
+      {
+        "label": "oak",
+        "description": "Four oak door closures, from gentle contact to a firm solid wooden thud.",
+        "start": 0,
+        "end": 5
+      },
+      {
+        "label": "pane",
+        "description": "Four light glazed door impacts against rubber stops, faint glass pane ring.",
+        "start": 5,
+        "end": 10
+      },
+      {
+        "label": "iron",
+        "description": "Four iron gates coming to rest against a metal frame, short metallic rattle.",
+        "start": 10,
+        "end": 16
+      },
+      {
+        "label": "heavy",
+        "description": "Four massive garage gates coming to a stop with weight, loose sheet metal shaking.",
+        "start": 16,
+        "end": 23
+      },
+      {
+        "label": "hinge",
+        "description": "Three distinct dry hinge friction sounds during swing only.",
+        "start": 23,
+        "end": 28
+      },
+      {
+        "label": "turn",
+        "description": "Three softer lightly oiled door swings without latches or impact.",
+        "start": 28,
+        "end": 33
+      },
+      {
+        "label": "handle",
+        "description": "Three distinct lever door handle push clicks.",
+        "start": 33,
+        "end": 36
+      },
+      {
+        "label": "catch",
+        "description": "Three bright mechanical spring latch clicks.",
+        "start": 36,
+        "end": 39
+      },
+      {
+        "label": "lock",
+        "description": "Three crisp key turns in a brass lock.",
+        "start": 39,
+        "end": 42
+      },
+      {
+        "label": "bumper",
+        "description": "Three blunt taps against a rubber doorstop.",
+        "start": 42,
+        "end": 45
+      }
+    ],
+    "seed": 73501
+  },
+  "ir": {
+    "caption": {
+      "description": "Technical stereo acoustic impulse response test library. A single extremely brief broadband impulse at the start of each window followed by the empty room reflections decaying smoothly to digital silence. Two separate impulses in each type of room. Absolutely no music, claps, voices, ringing objects, movement or background."
+    },
+    "seconds": 12,
+    "sections": [
+      {
+        "label": "room0v1",
+        "description": "One very short dry click and only its pure natural decay in a small wood panelled living room.",
+        "start": 0,
+        "end": 2
+      },
+      {
+        "label": "room0v2",
+        "description": "One very short dry click and only its pure natural decay in a small wood panelled living room.",
+        "start": 2,
+        "end": 4
+      },
+      {
+        "label": "room1v1",
+        "description": "One very short dry click and only its pure natural decay in a small bright tiled washroom.",
+        "start": 4,
+        "end": 6
+      },
+      {
+        "label": "room1v2",
+        "description": "One very short dry click and only its pure natural decay in a small bright tiled washroom.",
+        "start": 6,
+        "end": 8
+      },
+      {
+        "label": "room2v1",
+        "description": "One very short dry click and only its pure natural decay in a deep tall stairwell.",
+        "start": 8,
+        "end": 10
+      },
+      {
+        "label": "room2v2",
+        "description": "One very short dry click and only its pure natural decay in a deep tall stairwell.",
+        "start": 10,
+        "end": 12
+      }
+    ],
+    "seed": 73502
+  },
+  "cups": {
+    "caption": {
+      "description": "Pristine close-mic realistic foley for an interactive architectural sound library. Strictly separated individual sounds with clean silence between, vary strength gradually. Respect timed sections. Dead dry studio, no ambience, no voices, no music. Fine porcelain espresso cup. Four individual taps on each surface, first two empty cup then two full of coffee. Make each variation separated by silence."
+    },
+    "seconds": 27,
+    "sections": [
+      {
+        "label": "cupWood",
+        "description": "Porcelain base touching solid walnut table four separate times.",
+        "start": 0,
+        "end": 5
+      },
+      {
+        "label": "cupMetal",
+        "description": "Porcelain base touching thin steel tray four times, small tray resonance.",
+        "start": 5,
+        "end": 10
+      },
+      {
+        "label": "cupGlass",
+        "description": "Porcelain cup contacts glass tabletop four times with very delicate ring.",
+        "start": 10,
+        "end": 15
+      },
+      {
+        "label": "slosh",
+        "description": "Three gentle swirls of water sloshing inside a carried mug, no pouring.",
+        "start": 15,
+        "end": 19
+      },
+      {
+        "label": "sip",
+        "description": "Three tiny distinct natural quiet sips of coffee, no vocalisation or breath.",
+        "start": 19,
+        "end": 23
+      },
+      {
+        "label": "drop",
+        "description": "Three isolated water droplets falling into a partly filled ceramic cup.",
+        "start": 23,
+        "end": 27
+      }
+    ],
+    "seed": 73504
+  },
+  "objects": {
+    "caption": {
+      "description": "Pristine close-mic realistic foley for an interactive architectural sound library. Strictly separated individual sounds with clean silence between, vary strength gradually. Respect timed sections. Dead dry studio, no ambience, no voices, no music. Close cafe equipment and furniture foley. Separate repeated gestures."
+    },
+    "seconds": 52,
+    "sections": [
+      {
+        "label": "relay",
+        "description": "Four quiet clicks of machine relays.",
+        "start": 0,
+        "end": 3
+      },
+      {
+        "label": "pump",
+        "description": "Two separate sustained espresso pump motor sounds, starting and stopping.",
+        "start": 3,
+        "end": 9
+      },
+      {
+        "label": "steam",
+        "description": "Two short steam valve release hisses.",
+        "start": 9,
+        "end": 12
+      },
+      {
+        "label": "valve",
+        "description": "Two separate dispenser push valve on and off clicks.",
+        "start": 12,
+        "end": 15
+      },
+      {
+        "label": "stream",
+        "description": "Two clean changes of water level filling coffee cup from a fine stream.",
+        "start": 15,
+        "end": 21
+      },
+      {
+        "label": "bubble",
+        "description": "Two small single water cooler bottle bubbles.",
+        "start": 21,
+        "end": 25
+      },
+      {
+        "label": "scrape",
+        "description": "Three wooden chair legs scraping hard tile.",
+        "start": 25,
+        "end": 29
+      },
+      {
+        "label": "wheel",
+        "description": "Three short chair wheels rolling over wood.",
+        "start": 29,
+        "end": 33
+      },
+      {
+        "label": "jar",
+        "description": "Three solid glass jar contact sounds on a table.",
+        "start": 33,
+        "end": 37
+      },
+      {
+        "label": "rattle",
+        "description": "Three short glass clinks inside display case.",
+        "start": 37,
+        "end": 41
+      },
+      {
+        "label": "switch",
+        "description": "Four real rocker switch clicks.",
+        "start": 41,
+        "end": 45
+      },
+      {
+        "label": "neon",
+        "description": "Three isolated brief fluorescent light starter buzz clicks.",
+        "start": 45,
+        "end": 49
+      },
+      {
+        "label": "device",
+        "description": "Three crisp microswitches.",
+        "start": 49,
+        "end": 52
+      }
+    ],
+    "seed": 73505
+  },
+  "soft": {
+    "caption": {
+      "description": "Close Foley library of shoes on very soft ground. A regular walking pace of two separate steps per second with tiny silence between steps. Soft, realistic, audible detail without hiss or room sound. No speech, music or gear."
+    },
+    "seconds": 16,
+    "sections": [
+      {
+        "label": "felt",
+        "description": "Muffled short cushioned rubber sneakers on thick wool rug. Ten distinct steps, soft cloth brushing softly, no hard impacts.",
+        "start": 0,
+        "end": 6
+      },
+      {
+        "label": "lawn",
+        "description": "Walking in damp lawn grass, short soft scrunch texture.",
+        "start": 6,
+        "end": 11
+      },
+      {
+        "label": "paver",
+        "description": "Shoes on a stone path, tiny gritty scuff and release.",
+        "start": 11,
+        "end": 16
+      }
+    ],
+    "seed": 74333
+  },
+  "liquid": {
+    "caption": {
+      "description": "Pristine close-mic realistic foley for an interactive architectural sound library. Strictly separated individual sounds with clean silence between, vary strength gradually. Respect timed sections. Dead dry studio, no ambience, no voices, no music. Clean close water foley. No cup contacts, no breathing or speech, nothing except liquid."
+    },
+    "seconds": 17,
+    "sections": [
+      {
+        "label": "stream",
+        "description": "Two realistic steady streams of clean water filling a cup, rising pitch, pause between.",
+        "start": 0,
+        "end": 7
+      },
+      {
+        "label": "sip",
+        "description": "Four isolated quick delicate close human sips of liquid from cup, tiny suction sounds only.",
+        "start": 7,
+        "end": 12
+      },
+      {
+        "label": "drop",
+        "description": "Four discrete dripping water drops.",
+        "start": 12,
+        "end": 17
+      }
+    ],
+    "seed": 74334
+  }
+}

@@ -257,7 +257,7 @@ export function bottleControls(home,walker,sound,wake,cafe,objects){
        sound.contact(tone,b.group.position,Math.min(.38,speed*.09))
        shardDelay=.06
      }
-   }else sound.coffee('impact',b.group.position,b.surface)
+   }else sound.coffee('impact',b.group.position,b.surface,b===cup?cafe.sips/3:0,speed,b===cup)
  }
  function update(dt,active,modal,sample){
    let changing=controls.flights?.update()||false

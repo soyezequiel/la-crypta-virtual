@@ -16,7 +16,7 @@ try{
     const {samples}=await import('/src/samples.js')
     const ctx=new OfflineAudioContext(1,48000,48000)
     const result={}
-    for(const name of ['effects','outdoors','music']){
+    for(const name of ['effects','outdoors','barrio','machines','music','ensemble','instrument']){
       const path='/src/audio/'+name
       const cues=await (await fetch(path+'.json')).json()
       const buffer=await samples(ctx,path+'.mp3',cues).ready
