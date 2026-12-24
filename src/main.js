@@ -136,12 +136,19 @@ async function start(){
     ['Cocina del fondo',null,[8.12,14.82,4.96],[8.01,16.69,4.65],18],
     ['Barra y hornos',null,[7.63,16.18,4.96],[9.64,16.09,4.65],18])
   views[30]=['Baño de cortesía',null,[7.633,7.432,4.94],[9.88,7.359,4.581],15]
+  // Give the browser a chance to paint between CPU-heavy construction
+  // phases, before attaching controls or starting the simulation.
+  const advance=async value=>{
+    $('#progress').value=value
+    await new Promise(resolve=>requestAnimationFrame(resolve))
+  }
   home.bottles=[];home.taps=[]
   powderRoom(scene,home,paintings.calcos)
   passage(scene,home,paintings)
   interiors(scene,home,paintings)
   upstairs(scene,home,paintings)
   terrace(scene,home)
+  await advance(89)
   const doors=new Doors(home.clusters,home.openings,new Uint8Array(sight))
   doors.party=home.party
   doors.neon=home.neon
@@ -149,9 +156,11 @@ async function start(){
   const kit=workshop(scene,doors,home.night,home.weathering)
   entrance(kit);const ink=gallery(kit);outside(kit,new Float32Array(slope));service(kit)
   hardware(kit)
+  await advance(90)
   yard(scene,home,yardArt,kit)
   lowerCourt(scene,home,kit,woodpileMaps)
   heritage(scene,home,kit,paintings)
+  await advance(91)
   const walker=new Walker(camera,new Uint8Array(spans),doors,new Uint8Array(clearance))
   const sound=soundscape(walker,home.night,x=>{
     if(traffic(state.active?x:null)){

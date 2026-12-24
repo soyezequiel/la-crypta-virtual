@@ -68,7 +68,33 @@ try{
     assert.deepEqual([result.travel,result.full,result.swing,result.rest,result.error],[800,960,800,960,0])
     return result.moving
   }
-  if(!mobile&&initial==='performance')assert.equal(await checkMotion(),switched)
+   if(!mobile&&initial==='performance'){
+     assert.equal(await checkMotion(),switched)
+     // Cancel an upgrade during texture upload. A subsequent upgrade must
+     // still bind all original maps together, including the shared uniforms.
+     const result=await p.evaluate(async()=>{
+       const {viewer,renderer,doors}=crypta
+       const uniforms=doors.list.flatMap(d=>d.parts).flatMap(part=>part.meshes)
+         .find(({m})=>m.material.uniforms.map0).m.material.uniforms
+       const widths=()=>Array.from({length:5},(_,i)=>uniforms['map'+i].value.image.width)
+       const upload=renderer.initTexture
+       let canceled=false
+       renderer.initTexture=function(texture){
+         upload.call(this,texture)
+         if(!canceled&&texture.image.width===2048){
+           canceled=true
+           viewer.setQuality('performance')
+         }
+       }
+       try{await viewer.setQuality('high')}finally{renderer.initTexture=upload}
+       const before=[canceled,viewer.quality,widths()]
+       await Promise.all([viewer.setQuality('balanced'),viewer.setQuality('high')])
+       const after=[viewer.quality,widths()]
+       await viewer.setQuality('performance')
+       return {before,after}
+     })
+     assert.deepEqual(result,{before:[true,'performance',Array(5).fill(1024)],after:['high',Array(5).fill(2048)]})
+   }
   await p.click('#settings')
   if(process.env.QUALITY_SHOTS)await p.screenshot({path:'work/quality-'+initial+'.png',scale:'css'})
   const saved=!mobile&&initial==='performance'?'high':'balanced'

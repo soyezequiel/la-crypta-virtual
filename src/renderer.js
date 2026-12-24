@@ -28,7 +28,7 @@ const quad=(frag,uniforms)=>new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMate
 export function optics(renderer,scene,camera,{clusters,walls,sun,sky,night,setTextureQuality,loadOriginals,loadMotion,bottles,chairs},doors,quality){
  const props=[...bottles,...chairs]
  let profile=profiles[quality]
- const prime=depthPanels(scene,camera,walls)
+ const prime=depthPanels(scene,camera,walls.filter(w=>!w.nx))
  const mirrors=createMirrors(scene,camera,doors,night)
  const visibility=occlusion(walls),fixed=[]
  function addStatic(m,bounds=new T.Box3().setFromObject(m)){
@@ -168,12 +168,29 @@ export function optics(renderer,scene,camera,{clusters,walls,sun,sky,night,setTe
    world:{value:camera.matrixWorld},size:{value:new T.Vector2()},lens:{value:new T.Vector2()},
    toneMappingExposure:{value:1},bias:{value:0},adapt:{value:1},meter:{value:null},previous:{value:null}}
  const post=quad(finish.replace('// meteor shader',meteor),u),meter=quad(metering,u)
- function configureEffects(){
-   setTextureQuality(quality)
-   post.material.defines={CONTACT_SAMPLES:profile.contact,SCATTER_SAMPLES:profile.rays,REFLECTION_STEPS:profile.reflection}
-   post.material.needsUpdate=true
+ const effects=p=>({CONTACT_SAMPLES:p.contact,SCATTER_SAMPLES:p.rays,REFLECTION_STEPS:p.reflection})
+ setTextureQuality(quality)
+ post.material.defines=effects(profile)
+ const passes=new Map([[quality,Promise.resolve(post.material)]])
+ function prepareEffects(name){
+   if(passes.has(name))return passes.get(name)
+   // Compile the next profile while loading its maps. The current profile
+   // can keep rendering with its own program until both are ready.
+   const {vertexShader,fragmentShader}=post.material
+   const material=new T.ShaderMaterial({vertexShader,fragmentShader,uniforms:u,
+     depthWrite:false,depthTest:false,defines:effects(profiles[name])})
+   const previous=renderer.getRenderTarget()
+   try{
+     renderer.setRenderTarget(accumulation[0])
+     const ready=renderer.compileAsync(new T.Mesh(post.geometry,material),screen).then(()=>material,error=>{
+       passes.delete(name)
+       material.dispose()
+       throw error
+     })
+     passes.set(name,ready)
+     return ready
+   }finally{renderer.setRenderTarget(previous)}
  }
- configureEffects()
  // Integrate subpixel samples only for a stationary camera, with no ghosting when moving.
  const accumulation=[target(1,1,{depthBuffer:false}),target(1,1,{depthBuffer:false})]
  Object.assign(u,{historyTex:{value:null},frame:{value:0},finalTex:{value:null}})
@@ -209,7 +226,7 @@ export function optics(renderer,scene,camera,{clusters,walls,sun,sky,night,setTe
    resetView()
  }
  resize();window.addEventListener('resize',resize)
- let requested=quality,motionReady
+ let requested=quality,motionReady,upgrading
  function prepareMotion(){
    return motionReady??=Promise.all([loadMotion(),prepareFixtures(clusters,fixed)])
  }
@@ -217,9 +234,24 @@ export function optics(renderer,scene,camera,{clusters,walls,sun,sky,night,setTe
    if(!Object.hasOwn(profiles,name))return
    requested=name
    if(name===quality)return
+   let material
    try{
-     if(name==='performance')await prepareMotion()
-     else await loadOriginals()
+     let resources
+     if(name==='performance')resources=prepareMotion()
+     else if(quality==='performance'){
+       // Keep the compact textures bound while the full maps upload. Both
+       // desktop profiles share this work, even on rapid selection changes.
+       upgrading??=loadOriginals().then(async textures=>{
+         try{
+           await uploadImages(renderer,textures,()=>requested!=='performance')
+         }finally{
+           if(requested==='performance')for(const texture of textures)texture.dispose()
+         }
+       }).finally(()=>{upgrading=null})
+       resources=upgrading
+     }
+     const prepared=await Promise.all([prepareEffects(name),resources])
+     material=prepared[0]
    }catch(e){
      if(requested!==name)return
      requested=quality
@@ -240,7 +272,8 @@ export function optics(renderer,scene,camera,{clusters,walls,sun,sky,night,setTe
    const size=profile.shadow||1
    mask.setSize(size,size)
    local.setSize(profile.window,profile.window)
-   configureEffects()
+   setTextureQuality(quality)
+   post.material=material
    resize()
    refreshShadows()
    renderer.setRenderTarget(null)
@@ -342,14 +375,63 @@ export function optics(renderer,scene,camera,{clusters,walls,sun,sky,night,setTe
    compiling.push(renderer.compileAsync(present,screen))
    // Decode the lighter fixtures while the driver prepares the shaders.
    if(quality==='performance')compiling.push(prepareMotion())
+   compiling.push(prepareImages(renderer,scene))
    await Promise.all(compiling)
+   // Do the first program queries before any draw has queued work that
+   // would have to finish synchronously to return a shader info log.
+   for(const program of renderer.info.programs)program.getUniforms()
    refreshShadows()
    renderer.setRenderTarget(null)
    prepareScene(renderer,scene,camera)
+   await submitted(renderer.getContext())
  }
  return {render,u,mirrors,refreshShadows,resetView,addStatic,prepare,
    inView:bounds=>frustum.intersectsBox(bounds),
    setQuality,get quality(){return quality},get settled(){return frame>=profile.frames}}
+}
+
+const nextFrame=()=>new Promise(resolve=>requestAnimationFrame(resolve))
+
+function prepareImages(renderer,scene){
+ const textures=new Set()
+ scene.traverse(({material})=>{
+   if(!material?.uniforms)return
+   for(const uniform of Object.values(material.uniforms)){
+     const value=uniform?.value
+     if(value?.isTexture&&value.image instanceof HTMLImageElement)textures.add(value)
+   }
+ })
+ return uploadImages(renderer,textures)
+}
+
+async function uploadImages(renderer,textures,needed=()=>true){
+ // Decode one image ahead so a driver upload can overlap the next decode
+ // without pinning every full-resolution map in memory at once.
+ const list=Array.from(textures)
+ const decode=i=>list[i]?.image.decode?.().catch(()=>{})
+ let ready=decode(0)
+ let last=performance.now()
+ for(let i=0;i<list.length;i++){
+   await ready
+   if(!needed())break
+   ready=decode(i+1)
+   renderer.initTexture(list[i])
+   if(performance.now()-last>20){
+     await nextFrame()
+     last=performance.now()
+   }
+ }
+}
+
+// First draws can trigger native pipeline compilation after linking. Wait
+// without blocking input or the loading indicator on a synchronous GL query.
+async function submitted(gl){
+ const sync=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0)
+ if(!sync)return
+ try{
+   gl.flush()
+   do{await nextFrame()}while(gl.clientWaitSync(sync,0,0)===gl.TIMEOUT_EXPIRED)
+ }finally{gl.deleteSync(sync)}
 }
 
 // Some drivers finish building pipelines on the first actual draw. Stage a

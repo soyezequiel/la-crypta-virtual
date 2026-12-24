@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import {BufferAttribute,BufferGeometry,Mesh,PerspectiveCamera} from 'three'
-import {fixtureRuns,occlusion} from '../src/visibility.js'
+import {fixtureRuns,occlusion,panels} from '../src/visibility.js'
 
 const camera=new PerspectiveCamera(65,2,.03,120)
 const wall={mesh:{visible:true},k:2,u:0,v:1,plane:-1,x:-1,y:-1,X:1,Y:1}
@@ -24,6 +24,27 @@ assert.equal(hidden(),true)
 camera.near=.95
 camera.updateProjectionMatrix()
 assert.equal(hidden(),false)
+
+// A wall split between chunks must leave its missing half open. Exercise
+// all four orientations, including rays outside the central slope bins.
+const corners=new Uint16Array(40)
+for(let i=0;i<4;i++){
+  corners[i*10]=(i&1)*65535
+  corners[i*10+1]=(i>>1)*65535
+}
+camera.near=.03
+camera.updateProjectionMatrix()
+for(let missing=0;missing<4;missing++){
+  const triangles=[0,1,2,3].filter(i=>i!==missing),rectangles=[]
+  panels({lo:[-5,-5,-1],size:[10,10,1]},corners,triangles,wall.mesh,rectangles)
+  const partial=occlusion(rectangles)
+  partial.prepare(camera)
+  for(const i of [missing,3-missing]){
+    const x=i&1?12:-12,y=i&2?12:-12
+    assert.equal(partial.hidden({},[x-.01,y-.01,-3.01],[x+.01,y+.01,-3]),i!==missing)
+  }
+  assert.equal(partial.hidden({},lo,hi),false)
+}
 
 // Merged props can contain disjoint visible sections. Clipping must not
 // change the full geometry seen by later shadow and interaction passes.

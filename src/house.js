@@ -47,8 +47,8 @@ function lookup(materials){
 export async function loadHouse(scene,report,quality){
   const loader=new T.TextureLoader()
   const compactStart=quality==='performance'
-  const texture=async name=>{
-    const small=compactStart&&compactMaps['./compact/'+name.replace(/\.jpg$/,'.webp')]
+  const texture=async (name,compact=compactStart)=>{
+    const small=compact&&compactMaps['./compact/'+name.replace(/\.jpg$/,'.webp')]
     const t=await loader.loadAsync(small||asset(name))
     if(name.endsWith('.jpg') && name!=='probes.jpg'){
       t.wrapS=t.wrapT=T.RepeatWrapping
@@ -86,33 +86,41 @@ export async function loadHouse(scene,report,quality){
   maps.forEach((_,i)=>{u['map'+i]={value:textures[2+i*2]};u['nr'+i]={value:textures[3+i*2]}})
   // Only shrink the repeating material maps. The lighting atlas uses
   // exact texel addresses, and signs, screens and interaction art stay sharp.
-  const details=[...textures.slice(2),lawn,climbers].map((texture,i)=>{
+  const gardenMaps={map3:{value:lawn},nr3:{value:climbers}}
+  const details=[...maps.flatMap((_,i)=>[u['map'+i],u['nr'+i]]),gardenMaps.map3,gardenMaps.nr3].map((slot,i)=>{
+    const texture=slot.value
     const file=files[i+2],small=file&&compactStart
-    return {texture,file,original:small?null:texture.image,compact:small?texture.image:null}
+    return {slot,file,original:small?null:texture,compact:small?texture:null}
   })
   let loading
-  function loadOriginals(){
+  async function loadOriginals(){
     const missing=details.filter(d=>!d.original)
-    if(!missing.length)return
-    return loading??=Promise.all(missing.map(async d=>{
-      d.original=(await loader.loadAsync(asset(d.file))).image
-    })).finally(()=>{loading=null})
+    if(missing.length){
+      loading??=Promise.all(missing.map(async d=>{
+        d.original=await texture(d.file,false)
+      })).finally(()=>{loading=null})
+      await loading
+    }
+    return details.filter(d=>d.slot.value!==d.original).map(d=>d.original)
   }
   function setTextureQuality(quality){
     const compact=quality==='performance'
     for(const d of details){
-      const {texture,original}=d
+      const {slot,original}=d
       if(compact&&!d.compact){
-        const image=d.compact=document.createElement('canvas')
+        const image=document.createElement('canvas')
         image.width=image.height=1024
-        image.getContext('2d',{alpha:false}).drawImage(original,0,0,1024,1024)
+        image.getContext('2d',{alpha:false}).drawImage(original.image,0,0,1024,1024)
+        d.compact=new T.CanvasTexture(image)
+        d.compact.wrapS=original.wrapS
+        d.compact.wrapT=original.wrapT
+        d.compact.colorSpace=original.colorSpace
       }
-      const image=compact?d.compact:original
-      texture.anisotropy=compact?2:8
-      if(texture.image===image)continue
-      texture.dispose()
-      texture.image=image
-      texture.needsUpdate=true
+      const next=compact?d.compact:original
+      if(compact)next.anisotropy=2
+      if(slot.value===next)continue
+      slot.value.dispose()
+      slot.value=next
     }
   }
   const materials=[false,true].map(glass=>new T.ShaderMaterial({
@@ -121,7 +129,7 @@ export async function loadHouse(scene,report,quality){
   }))
   // Reuse the two grass sampler slots to stay within WebGL 2's 16-unit minimum.
   const garden=new T.ShaderMaterial({
-    uniforms:{...u,map3:{value:lawn},nr3:{value:climbers}},defines:{GARDEN:1},
+    uniforms:{...u,...gardenMaps},defines:{GARDEN:1},
     side:T.DoubleSide,vertexShader:vertex,fragmentShader:surface
   })
   const clusters=[],walls=[],shrubTips=[]
@@ -179,7 +187,7 @@ export async function loadHouse(scene,report,quality){
     if(hi[0]>7.2&&c.lo[0]<9.3&&hi[1]>17.50&&c.lo[1]<18.2&&hi[2]>5.94&&c.lo[2]<6.99){
       bounds.expandByVector(new T.Vector3(0,.29,.41))
     }
-    if(!c.event)panels(c,short.array,index,m,walls)
+    if(!c.event)panels(c,short.array,g.index.array,m,walls)
     const cluster={m,leaf:c.leaf,center,lo:c.lo,hi,bounds,ranges:runs(c,short.array,index,0,count)}
     clusters.push(cluster)
     // The stream reuses its scratch buffer. Retain only the vertex bitset

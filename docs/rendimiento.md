@@ -1,5 +1,30 @@
 # Rendimiento del recorrido 3D
 
+## Recorrido en Alta frente a `ca44a06`
+
+En la captura de la PC de bajos recursos, el tramo de 12,8 s después de seleccionar Alta registró 177 callbacks de animación. La mediana entre callbacks fue de 72,7 ms y la del tiempo dentro de cada callback, de 7,4 ms. Son unos 14 callbacks por segundo. La traza registra esperas del proceso gráfico, pero no mide el costo de cada pasada en la GPU.
+
+El visor ahora separa las paredes por dirección y pendiente respecto del ojo. Cuando un muro está dividido entre dos mallas, evalúa cada triángulo por separado y deja un margen en la diagonal. Sólo descarta un bloque si su caja completa queda tapada. Se mantienen el orden de los índices, las texturas, la resolución, las muestras de antialiasing y los efectos de cada perfil.
+
+Mediciones locales en Chromium 160, Windows, RTX 3080 Ti, 1280 × 900. Cada recorrido usa 48 cuadros de preparación y 96 de medición. Los triángulos y llamadas son promedios de la pasada principal; los tiempos son medianas. La columna GPU usa `EXT_disjoint_timer_query_webgl2` sobre el cuadro completo. La última columna corresponde a una corrida aparte con CPU limitada desde DevTools y lectura sincronizada de un píxel.
+
+| Trayecto | Triángulos antes → después | Llamadas | GPU (ms) | Cuadro con CPU 4× más lenta (ms) |
+| --- | ---: | ---: | ---: | ---: |
+| Salón de billar | 1.955.280 → 1.599.138 | 357 → 328 | 4,06 → 3,57 | 15,2 → 14,5 |
+| Hall | 1.788.346 → 1.637.502 | 420 → 411 | 3,43 → 3,29 | 16,4 → 14,8 |
+| Entrada al jardín | 1.107.022 → 1.077.151 | 594 → 505 | 3,13 → 3,06 | 10,3 → 10,3 |
+
+Al pasar de Rendimiento a Alta se conservan los mapas compactos hasta que terminan de subir los originales y se compila en paralelo el shader del nuevo perfil. Con `--upgrade` la tarea más larga pasó de 853 a 84 ms y el cambio completo, de 1,20 a 1,32 s. Al iniciar directamente en Alta, la tarea más larga pasó de 11,42 a 0,89 s en frío. La escena se estabilizó en 15,85 s en frío (antes 17,47 s) y en 5,91 s al recargar (antes 5,01 s). Son mediciones individuales; el tiempo de compilación de shaders y la caché varían entre corridas. La limitación de CPU conserva la tarjeta gráfica del equipo de prueba y no permite predecir los FPS en una integrada.
+
+Para repetir, usá la misma ruta de compilación y los mismos argumentos con cada versión. El modo `--upgrade` inicia en Rendimiento y cambia al perfil solicitado antes del recorrido:
+
+```sh
+node tools/bench-walk.mjs dist high 1
+node tools/bench-walk.mjs dist high 4
+node tools/bench-walk.mjs dist high 1 --upgrade
+node tools/world-compare.mjs ../CryptaWeb-base/dist dist
+```
+
 ## Perfil Rendimiento en PC
 
 Comparación puntual a 1280 × 720, Chromium 160, Windows, RTX 3080 Ti. Se inició con Rendimiento en ambas versiones. Cada giro usa 24 cuadros de preparación y 48 de medición con lectura sincronizada de WebGL. La tabla muestra triángulos medios enviados por cuadro y la mediana del tiempo por cuadro. La prueba en esta placa no permite estimar los FPS de una Radeon integrada.

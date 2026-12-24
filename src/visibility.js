@@ -48,7 +48,7 @@ export function runs(chunk, vertices, indices, start, count) {
   return groups
 }
 
-// Find solid axis-aligned rectangles in the actual quantized geometry. Never
+// Find solid axis-aligned surfaces in the actual quantized geometry. Never
 // infer a wall from its bounding box: windows, stairs and doors must stay open.
 export function panels(chunk, vertices, indices, mesh, output) {
   const {lo, size, leaf, glass} = chunk
@@ -85,6 +85,18 @@ export function panels(chunk, vertices, indices, mesh, output) {
       output.push({mesh,k,u,v,plane:at(k,plane),x:at(u,x),y:at(v,y),X:at(u,X),Y:at(v,Y)})
     }
   }
+  // A wall can cross a chunk boundary right on its diagonal. Keep each
+  // half separate: quantization may leave a gap along the seam.
+  for(const [key,mask] of pairs){
+    const [k,plane,x,y,X,Y]=key.split(',').map(Number)
+    const u=(k+1)%3,v=(k+2)%3
+    const w=(X-x)*size[u]/65535,h=(Y-y)*size[v]/65535
+    if(w*h<4)continue
+    const right=mask===14||mask===11,top=mask===14||mask===13
+    const a=lo[u]+size[u]*x/65535,b=lo[v]+size[v]*y/65535
+    output.push({mesh,k,u,v,plane:lo[k]+size[k]*plane/65535,x:a,X:a+w,y:b,Y:b+h,
+      nx:(right?-1:1)/w,ny:(top?-1:1)/h})
+  }
 }
 
 // Use only panels submitted by the normal visibility pass. Project the entire
@@ -92,7 +104,12 @@ export function panels(chunk, vertices, indices, mesh, output) {
 export function occlusion(panels) {
   // Only panels between the eye and the box can hide it. Group them by
   // axis and direction once per frame, nearest first on each side.
-  const eye = [0,0,0], active = Array.from({length:6},()=>[])
+  const eye = [0,0,0], active = Array.from({length:6},()=>({
+    panels:[],bins:Array.from({length:64},()=>({count:0,items:[]}))
+  }))
+  // An occluder covering a whole box must also cover the ray through its
+  // centre. Bucket projected slopes; the outer cells include infinity.
+  const bin=slope=>Math.max(0,Math.min(7,Math.floor(slope*2+4)))
   const nearest = (a,b)=>a.depth-b.depth
   let revision=0,near,turning=false
   function prepare(camera) {
@@ -107,7 +124,7 @@ export function occlusion(panels) {
     revision++
     near=clip
     camera.position.toArray(eye)
-    for(const list of active)list.length=0
+    for(const side of active)side.panels.length=0
     for (const panel of panels) {
       // Walking invalidates the projection every frame, so there is no
       // benefit in preparing off-screen walls until the eye stops.
@@ -123,18 +140,44 @@ export function occlusion(panels) {
       panel.right = (X-.005-eye[u])/distance
       panel.bottom = (y+.005-eye[v])/distance
       panel.top = (Y-.005-eye[v])/distance
-      active[2*k+(d<0?1:0)].push(panel)
+      if(panel.nx){
+        // The two normalized distances from the right-angle corner must
+        // sum to less than one. Inset the diagonal as well as the legs.
+        const {nx,ny}=panel
+        const a=(nx<0?X:x)-eye[u],b=(ny<0?Y:y)-eye[v]
+        panel.diagonal=(1+nx*a+ny*b-.005*(Math.abs(nx)+Math.abs(ny)))/distance
+      }
+      active[2*k+(d<0?1:0)].panels.push(panel)
     }
-    for(const list of active)list.sort(nearest)
+    for(const {panels,bins} of active){
+      if(!panels.length)continue
+      panels.sort(nearest)
+      for(const cell of bins)cell.count=0
+      for(const panel of panels){
+        const l=bin(panel.left),r=bin(panel.right),t=bin(panel.top)
+        for(let j=bin(panel.bottom);j<=t;j++)for(let i=l;i<=r;i++){
+          const cell=bins[j*8+i]
+          cell.items[cell.count++]=panel
+        }
+      }
+    }
   }
-  function behind(list,front,back,x,X,y,Y) {
-    for (const panel of list) {
+  function behind(side,front,back,x,X,y,Y) {
+    if(!side.panels.length||front<=side.panels[0].depth)return false
+    const depth=front+back
+    const {items,count}=side.bins[bin((y+Y)/depth)*8+bin((x+X)/depth)]
+    for(let i=0;i<count;i++){
+      const panel=items[i]
       if(front<=panel.depth)break
       const {left,right,bottom,top}=panel
       if (x > left*(left>0 ? back : front) &&
           X < right*(right<0 ? back : front) &&
           y > bottom*(bottom>0 ? back : front) &&
-          Y < top*(top<0 ? back : front)) return panel.mesh
+          Y < top*(top<0 ? back : front)){
+        if(!panel.nx)return panel.mesh
+        const {nx,ny,diagonal}=panel
+        if(nx*(nx<0?x:X)+ny*(ny<0?y:Y)<diagonal*(diagonal<0?back:front))return panel.mesh
+      }
     }
     return false
   }
