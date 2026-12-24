@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict'
+import jsQR from 'jsqr'
+import {PNG} from 'pngjs'
 import {launchTestBrowser} from './test-browser.mjs'
 import {WebSocket} from 'ws'
 import {generateSecretKey,getPublicKey,finalizeEvent,verifyEvent} from 'nostr-tools/pure'
+import {nsecEncode,npubEncode} from 'nostr-tools/nip19'
 import {encrypt,decrypt,getConversationKey} from 'nostr-tools/nip44'
 import {authorize,kinds,validGrant,readProfile,restoreIdentity,now} from '../src/multiplayer/identity.js'
 import {startLab} from './mp-lab.mjs'
@@ -44,12 +47,26 @@ assert.throws(()=>first.sign(kinds.change,{}))
 second.close()
 console.log('Permisos, cuenta, firmas, vencimiento, dos sesiones, homónimos y cierre OK')
 
+async function scan(page) {
+  const qr = page.locator('#phone-qr')
+  await qr.waitFor()
+  await qr.evaluate(img=>img.decode())
+  const {data,width,height} = PNG.sync.read(await qr.screenshot())
+  const result = jsQR(new Uint8ClampedArray(data),width,height)
+  assert(result,'El QR en pantalla debe poder leerse')
+  assert(result.data === await page.getAttribute('#phone-link','href'))
+  return new URL(result.data)
+}
+async function checkCleared(page) {
+  await page.waitForFunction(()=>!document.querySelector('#phone-qr[src],#phone-link[href]'))
+}
+
 // Act as a phone over the isolated relay, including encrypted NIP-46 replies.
 async function phone(page,url) {
   const app = generateSecretKey()
-  const link = page.locator('#visit a')
-  await link.waitFor({timeout:10000})
-  const uri = new URL(await link.getAttribute('href'))
+  const uri = await scan(page)
+  assert.equal(uri.protocol,'nostrconnect:')
+  assert.equal(uri.searchParams.get('perms'),'get_public_key,sign_event:'+kinds.grant)
   const socket = new WebSocket(uri.searchParams.get('relay'),{origin:new URL(url).origin})
   const send = (...args)=>socket.send(JSON.stringify(args))
   const conversation = getConversationKey(app,uri.host)
@@ -73,6 +90,8 @@ async function phone(page,url) {
   }
   try {
     await page.waitForFunction(id=>crypta.multiplayer.identity?.account === id,account,{timeout:12000})
+    await checkCleared(page)
+    return uri.host
   } finally {socket.close()}
 }
 
@@ -111,9 +130,43 @@ async function reopen(page) {
   assert.deepEqual(await identity(),previous)
   await page.click('#enter')
 }
+async function localAccess(page) {
+  await page.evaluate(()=>{delete window.nostr})
+  await page.click('#join')
+  await page.click('#nsec')
+  const field=page.locator('#key-sign input')
+  await field.fill(npubEncode(account))
+  await field.press('Enter')
+  await page.waitForSelector('#key-sign output:not(:empty)')
+  assert.equal(await field.inputValue(),'')
+  await field.press('Escape')
+  await page.click('#guest')
+  await page.waitForFunction(()=>crypta.multiplayer.identity && !document.querySelector('#visit').open)
+  assert.match(await page.evaluate(()=>crypta.multiplayer.profile.name),/^Invitado · /)
+  await reopen(page)
+  await page.tap('#pause')
+  await page.click('#join')
+  await page.click('#logout')
+  await page.click('#nsec')
+  await field.fill(nsecEncode(key))
+  await field.press('Enter')
+  await page.waitForFunction(()=>crypta.multiplayer.identity && !document.querySelector('#visit').open)
+  assert.equal(await page.evaluate(()=>crypta.multiplayer.identity.account),account)
+  assert.equal(await page.locator('#key-sign').count(),0)
+  const stored=await page.evaluate(()=>JSON.stringify([localStorage,sessionStorage]))
+  assert(!stored.includes(nsecEncode(key)) && !stored.includes(Buffer.from(key).toString('hex')))
+  await reopen(page)
+  await page.tap('#pause')
+  await page.click('#join')
+  await page.click('#logout')
+  await page.waitForFunction(()=>localStorage.getItem(crypta.multiplayer.topic+':visit')===null)
+  await page.click('#back')
+  console.log('Invitado y nsec · rechazo, cancelación, recarga y cierre sin guardar la clave principal OK')
+}
 try {
   const a = await open(key)
   await a.screenshot({path:'work/multiplayer/inicio.png'})
+  await localAccess(a)
   await a.evaluate(()=>{crypta.multiplayer.game.home.neon.value=1-crypta.multiplayer.game.home.neon.value})
   await enter(a)
   assert(await a.evaluate(()=>!!crypta.multiplayer.game.home.neon.value===crypta.multiplayer.initial.get('garden/neon')))
@@ -123,10 +176,15 @@ try {
   await a.click('#logout')
   await a.waitForFunction(()=>localStorage.getItem(crypta.multiplayer.topic+':visit')===null)
   await a.click('#byPhone')
-  await phone(a,lab.url)
+  const cancelled = await scan(a)
+  await a.click('#back')
+  await checkCleared(a)
+  await a.click('#join')
+  await a.click('#byPhone')
+  assert.notEqual(await phone(a,lab.url),cancelled.host)
   await a.waitForFunction(()=>!document.querySelector('#visit').open)
   await reopen(a)
-  console.log('Extensión y teléfono NIP-46 · sesión recuperada al recargar y borrada al cerrar sesión')
+  console.log('Extensión y QR NIP-46 · cancelación, nuevo QR, firma, recarga y cierre de sesión OK')
   const b = await open(generateSecretKey())
   await enter(b)
   await a.waitForFunction(()=>[...crypta.multiplayer.mesh.peers.values()].some(p=>p.channel?.readyState==='open' && p.pose))
@@ -140,6 +198,14 @@ try {
   await b.bringToFront()
   if (!await b.evaluate(()=>crypta.state.active)) await b.tap('#enter')
   await b.waitForFunction(()=>[...crypta.multiplayer.mesh.peers.values()].some(p=>p.pose&&crypta.camera.position.distanceTo(p.pose)<1))
+  await b.keyboard.down('x')
+  await a.waitForFunction(()=>[...crypta.multiplayer.avatars.values()].some(m=>m.root.crouch>.99))
+  assert(await a.evaluate(()=>{
+    const p=[...crypta.multiplayer.mesh.peers.values()][0]
+    return Math.abs(crypta.multiplayer.avatars.get(p.id).root.position.z-p.pose.floor)<.06
+  }))
+  await b.keyboard.up('x')
+  await a.waitForFunction(()=>[...crypta.multiplayer.avatars.values()].every(m=>m.root.crouch===0))
   await b.evaluate(()=>{
     const mode=document.querySelector('#voice')
     mode.value='push'
@@ -149,10 +215,12 @@ try {
   await b.waitForFunction(()=>[...crypta.multiplayer.mesh.peers.values()].some(p=>p.sender?.track?.enabled))
   await a.waitForFunction(()=>crypta.multiplayer.voice.sources.size===1)
   await b.keyboard.up('v')
-  await b.waitForFunction(()=>!crypta.multiplayer.voice.track.enabled && [...crypta.multiplayer.mesh.peers.values()].every(p=>!p.sender.track))
+  await b.waitForFunction(()=>!crypta.multiplayer.voice.track.enabled &&
+    [...crypta.multiplayer.mesh.peers.values()].every(p=>p.sender.track===crypta.multiplayer.voice.track))
   await b.keyboard.down('v')
   await b.evaluate(()=>window.dispatchEvent(new Event('blur')))
   assert(!await b.evaluate(()=>crypta.multiplayer.voice.track.enabled))
+  await b.waitForFunction(()=>[...crypta.multiplayer.mesh.peers.values()].every(p=>!p.sender.track))
   await b.keyboard.up('v')
   await b.tap('#enter')
   await b.keyboard.press('t')

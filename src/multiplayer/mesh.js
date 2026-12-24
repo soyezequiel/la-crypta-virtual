@@ -3,7 +3,7 @@ import {kinds,now,validGrant,readProfile} from './identity.js'
 
 // Advertise full-band mono speech in the description sent to the other
 // browser. Keep its negotiated payload number, FEC and transport settings.
-function voiceDescription({type,sdp}) {
+function voiceDescription({type,sdp},shortFrames) {
   const opus = /^a=rtpmap:(\d+) opus\/48000/im.exec(sdp)
   if (!opus) return {type,sdp}
   const prefix = 'a=fmtp:'+opus[1]+' '
@@ -17,6 +17,14 @@ function voiceDescription({type,sdp}) {
   } else {
     const mapping = lines.findIndex(line=>line.startsWith(opus[0]))
     lines.splice(mapping+1,0,prefix+'maxaveragebitrate=64000')
+  }
+  // A 10 ms frame doubles the packet rate on every incoming stream.
+  // Keep the browser default for new links once the room gets busy.
+  const audio=lines.findIndex(line=>line.startsWith('m=audio '))
+  if (shortFrames && audio>=0) {
+    let i=audio+1
+    while (lines[i] && !/^(m=|a=ptime:)/.test(lines[i])) i++
+    lines.splice(i,lines[i]?.startsWith('a=ptime:')?1:0,'a=ptime:10')
   }
   return {type,sdp:lines.join('\r\n')}
 }
@@ -100,12 +108,13 @@ export function mesh(lab, handlers) {
       pc.addEventListener('icegatheringstatechange',change)
     })
     if (peer.pc === pc && peers.has(peer.id) && pc.localDescription) {
-      direct(peer.id,{description:voiceDescription(pc.localDescription),round:peer.round,hello:lab.profile.name})
+      direct(peer.id,{description:voiceDescription(pc.localDescription,peers.size<=4),round:peer.round,hello:lab.profile.name})
     }
   }
   function dial(peer,round=crypto.randomUUID()) {
-    if (peer.stream) handlers.track?.(peer)
+    const hadStream=!!peer.stream
     closeRound(peer)
+    if (hadStream) handlers.track?.(peer)
     peer.round = round
     peer.started = Date.now()
     const pc = new RTCPeerConnection({iceServers:lab.iceServers ?? []})
@@ -113,6 +122,11 @@ export function mesh(lab, handlers) {
     if (self < peer.id) peer.sender = pc.addTransceiver('audio',{direction:'sendrecv'}).sender
     pc.ontrack = event => {
       if (pc !== peer.pc) return
+      const receiver=event.receiver
+      try {
+        if ('jitterBufferTarget' in receiver) receiver.jitterBufferTarget=0
+        else if ('playoutDelayHint' in receiver) receiver.playoutDelayHint=0
+      } catch { /* The browser can retain its adaptive buffer. */ }
       peer.stream = new MediaStream([event.track])
       handlers.track?.(peer)
     }

@@ -74,6 +74,10 @@ try {
     }
   })
   await a.waitForFunction(()=>reflected>0)
+  await a.keyboard.down('x')
+  await a.waitForFunction(()=>localMesh().skeleton.getBoneByName('Pelvis').position.y<.45)
+  await a.keyboard.up('x')
+  await a.waitForFunction(()=>localMesh().skeleton.getBoneByName('Pelvis').position.y>.7)
   await a.evaluate(async()=>{
     const context=new AudioContext()
     await context.resume()

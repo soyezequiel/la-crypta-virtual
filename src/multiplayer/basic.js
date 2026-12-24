@@ -57,7 +57,9 @@ function instance(template) {
 function pose(rig,root,distance,walking,down,yaw,now,game,audio) {
   const {camera,state}=game
   const near=distance<8 && state.active
-  if (walking || down) rig.stopAt=now+450
+  const crouch=root.crouch||0
+  if (walking || down || (rig.crouch||0)!==crouch) rig.stopAt=now+450
+  rig.crouch=crouch
   const idle=rig.near===near && now>=rig.stopAt
   if (idle && now-rig.last<(near?32:95)) return false
   const voice=state.active && distance<18 && audio && (audio.gain?.gain.value??1)>0 ? audio.level?.() || 0 : 0
@@ -71,14 +73,14 @@ function pose(rig,root,distance,walking,down,yaw,now,game,audio) {
     if (Math.abs(diff)<.82) {
       const interest=Math.min(1,(8-distance)/3,(.82-Math.abs(diff))*4)
       x=diff*interest
-      y=Math.atan2(root.position.z+1.48-camera.position.z,Math.hypot(dx,dy))*interest
+      y=Math.atan2(root.position.z+1.48-.5*crouch-camera.position.z,Math.hypot(dx,dy))*interest
     }
   }
   if (near) rig.cloth ??= garment(visitor.clothing)
   else if (rig.near) rig.cloth.reset()
   rig.near=near
   rig.last=now
-  rig.open=rig.animate(now*.001,{walking,down,voice,x,y,near,motion:rig.cloth?.motion})>.001
+  rig.open=rig.animate(now*.001,{walking,down,crouch,voice,x,y,near,motion:rig.cloth?.motion})>.001
   if (near) rig.cloth.update(now*.001,root.position,yaw,down)
   rig.model.updateMatrixWorld(true)
   rig.skeleton.update()

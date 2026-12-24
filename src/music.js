@@ -38,7 +38,12 @@ export function music(ctx,walker,rooms,spatial,night,refresh,budget,decoder=ctx,
     actions.clear()
   }
   function gesture(kind,point,strength,room){
-    if(!enabled||!exploring||player.request||video&&!video.paused)return
+    if(!enabled||!exploring||video&&!video.paused)return
+    // A tread is local to the climber, even with shared playback available.
+    if(player.request){
+      if(kind==='tread'&&!current)instrument.gesture(kind,point,strength,room)
+      return
+    }
     if(current&&['stage','coin','obelisk'].includes(current.kind))return
     const t=ctx.currentTime
     const family=instrument.gesture(kind,point,strength,room)
@@ -119,7 +124,7 @@ export function music(ctx,walker,rooms,spatial,night,refresh,budget,decoder=ctx,
   function update(now){
     const p=camera.position
     const free=enabled&&exploring&&(!video||video.paused)
-    if((!free||player.request)&&(instrument.active||actions.size))quietHouse()
+    if(!free&&(instrument.active||actions.size))quietHouse()
     instrument.update(now)
     if(!free&&!player.request&&['still','discover','transition'].includes(current?.kind))stop(.55)
     const inGarden=free&&night.value&&p.y>18.34&&p.y<38.2&&p.z<4&&walker.level>=42

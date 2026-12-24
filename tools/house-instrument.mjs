@@ -69,6 +69,26 @@ assert.equal(takes.at(-1).name,'stairVoice')
 const bow=takes.at(-1).source
 await tick(2.5)
 assert(bow.stopped)
+
+// A shared room installs the transport handler even when nothing is playing.
+// The stair sound belongs to the local climber and should still play.
+score.explore(false);score.explore(true)
+score.request=()=>assert.fail('A stair cue must not start shared playback')
+await tick(3)
+const beforeClimb=takes.length
+walker.level=108
+sound.step(2,1,0)
+walker.level=113
+sound.step(2,-1,0)
+assert.equal(takes.length,beforeClimb+1)
+assert.equal(takes.at(-1).name,'stairVoice')
+const sharedBow=takes.at(-1).source
+await tick(3.4)
+assert(!sharedBow.stopped)
+await tick(4.5)
+assert(sharedBow.stopped)
+delete score.request
+
 score.explore(false);score.explore(true)
 room.listener='salon'
 await tick(10)

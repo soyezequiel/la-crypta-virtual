@@ -50,7 +50,10 @@ export function mirrorPlayer(game,view,scene) {
     const down=lab?.fall||0
     const turned=root.rotation.z!==-walker.yaw
     root.position.copy(position)
-    root.position.z-=1.56
+    const crouch=(walker.crouch||0)*(1-down)
+    const bending=root.crouch!==crouch
+    root.crouch=crouch
+    root.position.z+=.62*crouch-1.56
     if (down) root.position.z=walker.level/25-.4+.23*down
     root.rotation.set(-down*1.5,0,down?-lab.fallYaw:-walker.yaw,'ZXY')
     bounds.center.set(0,0,.92).applyQuaternion(root.quaternion).add(root.position)
@@ -72,7 +75,7 @@ export function mirrorPlayer(game,view,scene) {
     const walking=walker.velocity.lengthSq()>.003
     const interval=lab?.voice?.track?.enabled ? 32 : 80
     if (!timer) timer=setTimeout(()=>{timer=null;wake()},interval)
-    if (!changed && !turned && !walking && !down && now-last<interval && !walker.settling && !walker.lift) return false
+    if (!changed && !turned && !bending && !walking && !down && now-last<interval && !walker.settling && !walker.lift) return false
     last=now
     const distance=view.position.distanceTo(position),audio=lab?.voice?.local
     batch.start()

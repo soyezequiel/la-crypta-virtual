@@ -187,7 +187,7 @@ export function startVisit(lab) {
   function pose() {
     if (!state.active && lastPose && !lab.fall && !lastPose.fellAt) return lastPose
     const {x,y,z} = camera.position
-    return {type:'pose',x,y,z:z+(lab.fall||0)*1.08,floor:walker.level/25-.4,yaw:walker.yaw,
+    return {type:'pose',x,y,z:z+(lab.fall||0)*1.08,floor:walker.level/25-.4,yaw:walker.yaw,crouch:walker.crouch,
       fellAt:lab.fall?lab.fellAt:undefined,fallYaw:lab.fallYaw||0}
   }
   function sendPose(force=false) {
@@ -224,8 +224,9 @@ export function startVisit(lab) {
     if (m.type !== 'pose') return lab.message?.(peer,m)
     if (![m.x,m.y,m.z,m.floor,m.yaw,m.seq].every(Number.isFinite) ||
         Math.abs(m.x)>30 || Math.abs(m.y)>60 || Math.abs(m.z)>15 || m.seq <= (peer.pose?.seq ?? 0)) return
+    m.crouch=Number.isFinite(m.crouch)?Math.max(0,Math.min(1,m.crouch)):0
     const model = avatars.get(peer.id)
-    if (peer.pose && ['x','y','z','floor','yaw','fellAt'].every(k=>peer.pose[k]===m[k])) {
+    if (peer.pose && ['x','y','z','floor','yaw','fellAt','crouch'].every(k=>peer.pose[k]===m[k])) {
       peer.pose.seq=m.seq
       return
     }
@@ -299,7 +300,11 @@ export function startVisit(lab) {
       const walking = Math.hypot(to.x-from.x,to.y-from.y)>.001
       if (samples.length>1) moving=true
       root.position.copy(from).lerp(to,fraction)
-      root.position.z-=1.56
+      // The camera already dipped. Anchor the skeleton at the feet and
+      // interpolate the knee bend on the same timeline as the eye height.
+      const crouch=(from.crouch+(to.crouch-from.crouch)*fraction)*(1-down)
+      root.crouch=crouch
+      root.position.z+=.62*crouch-1.56
       const turn=to.yaw-from.yaw
       const yaw=from.yaw+Math.atan2(Math.sin(turn),Math.cos(turn))*fraction
       root.rotation.z=down && Number.isFinite(p.fallYaw)?-p.fallYaw:-yaw
@@ -314,14 +319,16 @@ export function startVisit(lab) {
       } else if (visitors.ready()) {
         if (visitors.add(model,distance,walking,down,yaw,now,lab.voice?.sources.get(peer.id))) moving=true
       } else {
+        root.scale.z=1-.34*crouch
         const stride=walking ? .44*Math.sin(now*.012) : 0
         legs[0].rotation.x=Math.PI/2+stride+.42*down
         legs[1].rotation.x=Math.PI/2-stride-.28*down
         bodies.add(root,distance)
+        root.scale.z=1
       }
       if (!labels) continue
       point.copy(root.position)
-      point.z += 1.91
+      point.z += 1.91-.5*crouch
       point.project(camera)
       const hidden = !state.active || !root.visible || distance>9 || Math.abs(point.z)>1 ||
         Math.abs(point.x)>1.2 || Math.abs(point.y)>1.2 ||

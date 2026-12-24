@@ -129,13 +129,13 @@ export function microphone(sound) {
     let stream
     try {
       // Start Web Audio during the user gesture, before waiting for permission.
-      const ctx=sound.audio?.ctx||(privateContext=new AudioContext())
+      const ctx=sound.audio?.ctx||(privateContext=new AudioContext({latencyHint:'interactive'}))
       if (ctx.state!=='running') ctx.resume().catch(()=>{
         if (id===request) fail('No se pudo activar el audio. Volvé a probar con la pestaña abierta.')
       })
       stream=await media.getUserMedia({audio:{
         deviceId:selected?{exact:selected}:undefined,
-        sampleRate:{ideal:48000},channelCount:{ideal:1},echoCancellation:true,
+        sampleRate:{ideal:48000},channelCount:{ideal:1},latency:{ideal:.01},echoCancellation:true,
         noiseSuppression:false,autoGainControl:false
       }})
       if (id!==request) {

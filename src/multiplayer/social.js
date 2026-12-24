@@ -97,11 +97,15 @@ export function social(lab) {
   }
   let track,localMeter,pressed=false
   function update() {
-    const live=input.setLive(!!track && !document.hidden && state.active && (mode.value==='open'||pressed))
+    const active=!!track && !document.hidden && state.active
+    const live=input.setLive(active && (mode.value==='open'||pressed))
     mic.classList.toggle('live',live)
-    mic.textContent=!track?(input.error?'Revisar micrófono':'Micrófono'):mode.value==='push'?(live?'Hablando':'V · Hablar'):(live?'V · Silenciar':'V · Activar')
+    const label=!track?(input.error?'Revisar micrófono':'Micrófono'):mode.value==='push'?(live?'Hablando':'V · Hablar'):(live?'V · Silenciar':'V · Activar')
+    if (mic.textContent!==label) mic.textContent=label
     for (const p of mesh.peers.values()) {
-      const next=live && audible(p.pose) && !p.limited?track:null
+      // Keep the disabled output attached between push-to-talk turns. The
+      // microphone and its processed track remain disabled until pressed.
+      const next=(live || active && mode.value==='push') && audible(p.pose) && !p.limited?track:null
       if (p.sender && p.sender.track!==next && !p.switching) {
         const sender=p.sender
         p.switching=true
@@ -203,7 +207,7 @@ export function social(lab) {
       panel.lastChild.append(button)
     }
   }
-  lab.track=detach
+  lab.track=p=>{detach(p);listen(p)}
   lab.peerLeft=detach
   lab.voice={sources,get track(){return track},local:{
     level(){
@@ -218,6 +222,6 @@ export function social(lab) {
   })
   life.add(()=>{for (const id of sources.keys()) detach({id})})
   life.add(clearMeter)
-  const timer=setInterval(update,100)
+  const timer=setInterval(update,40)
   life.add(()=>clearInterval(timer))
 }

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
-import {Matrix4} from 'three'
+import {Matrix4,Vector3} from 'three'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {clone} from 'three/addons/utils/SkeletonUtils.js'
 import {basicRig} from '../src/multiplayer/basic-rig.js'
@@ -34,4 +34,12 @@ assert(scene.getObjectByName('Jaw').position.equals(rest))
 for(let i=12;i<35;i++) animate(i/30,{blink:0})
 assert(jaw.position.distanceTo(rest)<.0001 && eye.scale.y===1)
 assert(Math.abs(other.getObjectByName('ThighL').rotation.x)<.001)
+const point=name=>other.getObjectByName(name).getWorldPosition(new Vector3())
+const ankle=point('FootL'),head=point('Head')
+let now=2
+for (const crouch of [.25,.5,1,.5,0]) {
+  animate(now+=.05,{crouch})
+  assert(point('FootL').distanceTo(ankle)<.002)
+  assert(Math.abs(point('Head').y-head.y+.45*crouch)<.045)
+}
 console.log('OK · visitante, máscara de ropa, pesos, voz, ojos, marcha y reposo')

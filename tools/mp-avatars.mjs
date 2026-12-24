@@ -3,7 +3,7 @@ import {mirrorPlayer} from '../src/multiplayer/mirror-player.js'
 import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
 import {createHash} from 'node:crypto'
-import {Group,PerspectiveCamera} from 'three'
+import {Group,PerspectiveCamera,Vector3} from 'three'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {validateDefinition,validateMesh} from '../src/multiplayer/avatars/core/validator.js'
 import {acquireModel} from '../src/multiplayer/avatars/core/resources.js'
@@ -211,6 +211,18 @@ async function check(id,entry) {
   assert(other.image.data.every(v=>v===128) && jaw.quaternion.equals(rest))
   const samples=[pose.digest('hex'),fabric.digest('hex')]
   if(expected) assert.deepEqual(samples,fingerprints[id],id+' pose or cloth changed')
+  const point=name=>second.skeleton.getBoneByName(name).getWorldPosition(new Vector3())
+  root.position.set(0,0,0)
+  b.update(root,4,false,0,0,9000,game)
+  const ankle=point('FootL'),head=point('Head')
+  let now=9000
+  for (const amount of [.25,.5,1,.5,0]) {
+    root.crouch=amount
+    assert(b.update(root,12,false,0,0,now+=50,game))
+    assert(point('FootL').distanceTo(ankle)<.002,id+' foot slid')
+    const drop=head.z-point('Head').z
+    assert(drop>=.37*amount-.005 && drop<=.56*amount+.005,id+' head height')
+  }
   root.position.set(0,7,0)
   a.update(root,3,false,0,0,9000,game)
   assert(!a.body.visible)

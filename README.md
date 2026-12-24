@@ -4,6 +4,12 @@
 
 En Windows, abrí [Abrir La Crypta.cmd](<Abrir La Crypta.cmd>) para iniciar [La Crypta en tu computadora](http://127.0.0.1:5188/). Requiere Node.js 24 y las dependencias instaladas con `npm ci`. Dejá la consola abierta. **Entrar con Nostr** usa la misma sala y las mismas asignaciones de avatares que la web desplegada. **Explorar a solas** abre el recorrido individual.
 
+Para iniciar sesión en la computadora con tu celular, elegí **Entrar con Nostr → Conectar otra app Nostr**. Escaneá el QR desde una app de firma compatible con Nostr Connect (NIP-46) y aprobá la conexión y la firma. Si ya estás en el celular, tocá **Abrir en este dispositivo**. Si el QR vence, elegí **Conectar otra app Nostr** de nuevo.
+
+**Entrar como invitado** crea una identidad temporal para jugar con otras personas. **Entrar con nsec** permite firmar localmente en HTTPS o localhost. La aplicación descarta la clave privada de la cuenta después de firmar y vuelve a pedirla para cada decisión de moderación.
+
+Al recargar, La Crypta recupera la visita durante las cuatro horas originales. Guarda la autorización y la clave temporal de juego en `localStorage` cuando el navegador permite el almacenamiento y Web Locks. Solo una pestaña puede usar esa misma visita a la vez. En un equipo compartido, elegí **En la casa → Cerrar sesión** antes de irte.
+
 Para probar el multijugador con cuentas de ensayo, ejecutá `npm run lab` y abrí el [laboratorio local](http://127.0.0.1:5211/?multijugador=local). Elegí **Entrar con Nostr**, escribí un nombre y pulsá **Usar cuenta de ensayo**.
 
 En el laboratorio, **Top de zaps** consulta los recibos públicos del postnet por Internet. El cartel muestra **Conectando…** mientras inicia la consulta y vuelve a intentar la conexión si se corta. Los perfiles del ranking muestran la foto pública de Nostr cuando el navegador puede cargarla y una inicial en los demás casos. El muro muestra las firmas publicadas en Primal y nos.lol. Las firmas nuevas del laboratorio y sus eventos multijugador se envían a los relés locales.

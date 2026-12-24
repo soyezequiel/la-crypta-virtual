@@ -46,7 +46,7 @@ export function soundscape(walker,night,onTraffic,refresh){
     releaseDuck=t+.37
   }
   function init(){
-    ctx=new AudioContext()
+    ctx=new AudioContext({latencyHint:'interactive'})
     const mobile=matchMedia('(pointer: coarse)').matches
     budget=voiceBudget(mobile?16:28)
     // Keep high-frequency transients on desktop. Decode the diffuse beds and

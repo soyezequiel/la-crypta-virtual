@@ -49,7 +49,8 @@ function createAnimal({model:name,clothing,capabilities,dimensions:{eyes,height}
       body.visible=root.visible && distance<=32 && (frustum.intersectsSphere(bounds) || game.viewer.mirrors?.intersects(bounds))
       if (!body.visible) return wasVisible
       const near=distance<8 && state.active
-      if (walking || down) stopAt=now+450
+      const crouch=root.crouch||0
+      if (walking || down || (stateInput.crouch||0)!==crouch) stopAt=now+450
       const motion=now<stopAt
       const idle=wasVisible && wasNear===near && !motion
       if (idle && now-last<(near ? 32 : 95)) return false
@@ -72,11 +73,12 @@ function createAnimal({model:name,clothing,capabilities,dimensions:{eyes,height}
         if (Math.abs(diff)<.82) {
           const interest=Math.min(1,(8-distance)/3,(.82-Math.abs(diff))*4)
           x=diff*interest
-          y=Math.atan2(body.position.z+eyes-camera.position.z,Math.hypot(dx,dy))*interest
+          y=Math.atan2(body.position.z+eyes-.5*crouch-camera.position.z,Math.hypot(dx,dy))*interest
         }
       }
       stateInput.walking=walking
       stateInput.down=down
+      stateInput.crouch=crouch
       stateInput.voice=voice
       stateInput.x=x
       stateInput.y=y

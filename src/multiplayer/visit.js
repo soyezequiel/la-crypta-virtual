@@ -3,6 +3,7 @@ import {bytesToHex,hexToBytes} from '@noble/hashes/utils.js'
 import {phoneSigner} from '../wall-network.js'
 import {authorize,isKey,kinds,now,owner,restoreIdentity} from './identity.js'
 import {changeVisit,holdVisit,readVisit} from './visit-state.js'
+import {keySigner} from './key-sign.js'
 import './visit.css'
 import {beginSession} from './session.js'
 import {startVisit} from './people.js'
@@ -26,17 +27,22 @@ export function mount(lab) {
   dialog.id = 'visit'
   dialog.innerHTML = `<h2>La Crypta compartida</h2>
     <div id="access">
-      <button id="extension" class="primary">Entrar con Nostr</button>
+      <button id="extension" class="primary">Usar extensión Nostr</button>
       <button id="byPhone">Conectar otra app Nostr</button>
+      <button id="guest">Entrar como invitado</button>
+      <button id="nsec">Entrar con nsec</button>
       <input id="alias" placeholder="Nombre de prueba" maxlength="32" aria-label="Nombre de prueba">
       <button id="simulate">Usar cuenta de ensayo</button>
     </div>
     <div id="members" hidden></div>
-    <p role="status"></p><a hidden>Conectar con el teléfono</a>
+    <p role="status"></p>
+    <img id="phone-qr" hidden alt="Código QR de Nostr Connect para iniciar sesión en La Crypta">
+    <a id="phone-link" hidden>Abrir en este dispositivo</a>
     <button id="logout" hidden>Cerrar sesión</button>
     <button id="back">Volver</button>`
   document.body.append(dialog)
   const find = id => dialog.querySelector(id)
+  const qr = find('#phone-qr'), link = find('#phone-link')
   if (!lab.test) find('#alias').hidden=find('#simulate').hidden=true
   const notice = text => find('p').textContent = text
   const storageKey = `${lab.topic}:visit`
@@ -90,6 +96,7 @@ export function mount(lab) {
   function cancelAttempt() {
     attempt?.abort()
     attempt=null
+    clearPhone()
     find('#access').hidden=!!lab.identity
   }
   function disconnect() {
@@ -110,15 +117,15 @@ export function mount(lab) {
   lab.logout = logout
   button.onclick = () => {
     lab.game.state.microphone.stopTest()
-    notice(lab.identity ? lab.profile.name : (lab.test?'Ensayo local · ':'')+'Las firmas de juego duran cuatro horas.')
+    const stored=lab.identity && readVisit(storageKey)===activeVisit?.record
+    notice(lab.identity ? lab.profile.name+(stored?'':' · Esta visita no se recuperará al recargar.') :
+      (lab.test?'Ensayo local · ':'')+'La sesión dura cuatro horas y se recupera al volver desde este navegador.')
     dialog.showModal()
   }
   dialog.onclose = () => {
     if (dialog.open) return
     cancelAttempt()
     cancelApproval()
-    find('a').hidden = true
-    find('a').removeAttribute('href')
   }
   dialog.onkeydown = event => event.stopPropagation()
   find('#back').onclick = () => dialog.close()
@@ -127,16 +134,38 @@ export function mount(lab) {
     if (!window.nostr?.signEvent) throw Error('Usá una extensión Nostr o conectá otra app.')
     return window.nostr
   }
-  function simulated(key) {
+  function localSigner(key) {
     return {getPublicKey:()=>getPublicKey(key),signEvent:event=>finalizeEvent(event,key)}
+  }
+  function clearPhone() {
+    qr.hidden = link.hidden = true
+    qr.removeAttribute('src')
+    link.removeAttribute('href')
+  }
+  async function showQR(uri,signal) {
+    const pending = () => !signal.aborted && link.getAttribute('href') === uri
+    try {
+      const {default:encoder} = await import('qrcode')
+      const src = await encoder.toDataURL(uri,{margin:4,scale:8,errorCorrectionLevel:'M'})
+      if (!pending()) return
+      qr.src = src
+      qr.hidden = false
+      notice('Escaneá el QR con tu app de firma Nostr y autorizá la conexión desde el celular.')
+    } catch {
+      if (pending()) notice('No se pudo generar el QR. Abrí la app en este dispositivo o volvé a intentarlo.')
+    }
   }
   function phone(signal,admin=false) {
     return phoneSigner(signal,uri=>{
-      const link = find('a')
       link.href = uri
       link.hidden = false
       if (admin) link.scrollIntoView({block:'nearest'})
-    },()=>notice(admin?'Confirmá la decisión':'Confirmá la firma en la app'),{
+      else showQR(uri,signal)
+    },()=>{
+      if (signal.aborted) return
+      clearPhone()
+      notice(admin?'Confirmá la decisión':'App conectada. Confirmá la firma en tu app Nostr.')
+    },{
       name:'La Crypta',permission:admin?kinds.admin:kinds.grant,relays:lab.relays
     })
   }
@@ -147,7 +176,9 @@ export function mount(lab) {
     lab.adminSigner = () => {
       if (saved.mode === 'extension') return extension()
       if (saved.mode === 'simulate') return signer
+      if (saved.mode === 'guest') throw Error('Sin permiso')
       approval ??= new AbortController()
+      if (saved.mode === 'nsec') return keySigner(approval.signal,identity.account)
       return phone(approval.signal,true)
     }
     lab.profile = {name:typeof saved.name === 'string' && saved.name.slice(0,32) || identity.account.slice(0,10)}
@@ -158,38 +189,50 @@ export function mount(lab) {
     restoring=null
     const current=attempt=new AbortController()
     const {signal}=current
-    let identity, release, handedOff=false
+    let identity, release, localKey, record, handedOff=false
     find('#access').hidden = true
-    notice('Esperando la firma…')
+    notice(mode === 'byPhone' ? 'Preparando la conexión con Nostr…' : 'Esperando la firma…')
     try {
-      const guestKey = mode === 'simulate' ? generateSecretKey() : null
-      const signer = guestKey ? simulated(guestKey) : mode === 'byPhone' ? phone(signal) : extension()
+      if (mode === 'guest' || mode === 'simulate') localKey=generateSecretKey()
+      const signer = localKey ? localSigner(localKey) : mode === 'byPhone' ? phone(signal) :
+        mode === 'nsec' ? keySigner(signal) : extension()
       identity = await authorize(lab.topic,signer,signal)
       if (signal.aborted) return
       const saved = {mode,identity:identity.remember(),
-        name:guestKey ? find('#alias').value.trim() : '',
-        guestKey:guestKey ? bytesToHex(guestKey) : undefined}
-      const record = JSON.stringify(saved)
+        name:mode === 'simulate' ? find('#alias').value.trim() :
+          mode === 'guest' ? 'Invitado · '+identity.account.slice(0,6) : '',
+        guestKey:mode === 'simulate' ? bytesToHex(localKey) : undefined}
+      record = JSON.stringify(saved)
       release = await holdVisit(storageKey,identity.session)
       if (signal.aborted) return
-      handedOff=true
-      connect(identity,saved,record,release,signer)
-      if (release) await changeVisit(storageKey,()=>signal.aborted || lab.identity!==identity ? undefined : record)
-      if (signal.aborted || lab.identity!==identity) {
-        if (lab.identity === identity) await logout()
+      // A reload can start as soon as the identity is visible. Finish the
+      // serialized write first, without replacing a newer visit on rollback.
+      if (release) await changeVisit(storageKey,()=>signal.aborted ? undefined : record)
+      if (signal.aborted) {
+        if (!pageLeft) await forget(record)
         return
       }
+      handedOff=true
+      connect(identity,saved,record,release,mode === 'guest' || mode === 'nsec' ? null : signer)
+      if (lab.identity!==identity) return
       dialog.close()
       enter.click()
     } catch (e) {
-      if (!signal.aborted) notice(e.message || 'Se canceló la firma')
+      if (!signal.aborted) {
+        const timeout = mode === 'byPhone' && (e.name === 'TimeoutError' || /timeout after/.test(e.message))
+        notice(timeout ? 'Se agotó el tiempo. Elegí «Conectar otra app Nostr» para generar otro QR.' :
+          e.message || 'Se canceló la firma')
+      }
       if (identity && lab.identity === identity) disconnect()
+      if (record && release) await forget(record)
     } finally {
+      if (mode === 'guest') localKey?.fill(0)
       if (!handedOff) {
         identity?.close()
         release?.()
       }
       if (attempt===current) {
+        clearPhone()
         attempt=null
         find('#access').hidden=!!lab.identity
       }
@@ -206,9 +249,9 @@ export function mount(lab) {
       if (!identity) throw Error('Sesión vencida o inválida')
       let signer = saved.mode === 'extension' ? window.nostr : null
       if (lab.test && saved.mode === 'simulate' && isKey(saved.guestKey)) {
-        signer = simulated(hexToBytes(saved.guestKey))
+        signer = localSigner(hexToBytes(saved.guestKey))
         if (signer.getPublicKey() !== identity.account) throw Error('La cuenta cambió')
-      } else if (!['extension','byPhone'].includes(saved.mode)) throw Error('Sesión inválida')
+      } else if (!['extension','byPhone','guest','nsec'].includes(saved.mode)) throw Error('Sesión inválida')
       // A persisted page can return before the lock callback has settled.
       if (previousLock) await previousLock
       if (restoring!==current) return
@@ -227,7 +270,7 @@ export function mount(lab) {
       }
     }
   }
-  for (const id of ['extension','byPhone']) find('#'+id).onclick = () => login(id)
+  for (const id of ['extension','byPhone','guest','nsec']) find('#'+id).onclick = () => login(id)
   if (lab.test) find('#simulate').onclick=()=>login('simulate')
   update()
   window.addEventListener('pagehide',()=>{

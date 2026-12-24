@@ -3,18 +3,39 @@
   color:#ffdfab; background:#16120de0; border-color:#ffce8b77;
 }
 #menu:has(#join) #enter {width:auto; padding:0 16px; gap:9px}
-#visit {
+#visit, #key-sign {
   width:min(390px,94vw); max-height:86dvh; color:#fff7e9; background:#211b16;
   padding:24px; border:1px solid #ffce8b55; border-radius:18px;
 }
-#visit::backdrop {background:#09070199; backdrop-filter:blur(4px)}
-#visit h2 {font:normal 28px Georgia; margin:0 0 16px}
-#visit button, #visit a {display:flex; align-items:center; justify-content:center;
+:is(#visit,#key-sign)::backdrop {background:#09070199; backdrop-filter:blur(4px)}
+:is(#visit,#key-sign) h2 {font:normal 28px Georgia; margin:0 0 16px}
+:is(#visit,#key-sign) button, #visit a {display:flex; align-items:center; justify-content:center;
   width:100%; border:1px solid #ffce8b55; padding:11px; margin:9px 0; border-radius:20px; color:#fff7e9}
-#visit button:hover, #visit a:hover {background:#ffce8b25}
-#visit .primary {color:#211b16; background:#ffce8b}
-#visit p {font-size:14px; line-height:1.45; color:#eacba0}
-#visit input, #visit select {background:#130f0d; border:1px solid #fff4; border-radius:8px;
+:is(#visit,#key-sign) button:hover, #visit a:hover {background:#ffce8b25}
+:is(#visit,#key-sign) .primary {color:#211b16; background:#ffce8b}
+:is(#visit,#key-sign) .primary:hover {background:#ffdda9}
+:is(#visit,#key-sign) p {font-size:14px; line-height:1.45; color:#eacba0}
+#key-sign output {font-size:14px; color:#ffb69f}
+#key-sign input {user-select:text}
+#phone-qr {
+  display:block; width:min(100%,300px); height:auto; aspect-ratio:1;
+  margin:16px auto; border-radius:12px; image-rendering:pixelated;
+}
+#visit #phone-link {color:#ffce8b; text-decoration:none}
+@media (max-width:639px) and (max-height:680px) {
+  #visit:has(#phone-qr:not([hidden])) {max-height:96dvh; padding:14px}
+  #visit:has(#phone-qr:not([hidden])) h2 {font-size:24px; margin-bottom:8px}
+  #phone-qr {width:min(100%,45dvh); margin:10px auto}
+}
+@media (min-width:640px) and (max-height:650px) {
+  #visit[open]:has(#phone-qr:not([hidden])) {
+    display:grid; width:min(640px,94vw); max-height:96dvh; padding:16px;
+    grid-template-columns:min(75dvh,280px) 1fr; column-gap:20px; align-items:center;
+  }
+  #phone-qr {grid-column:1; grid-row:1/5; margin:0}
+  #visit:has(#phone-qr:not([hidden])) :is(h2,p) {margin:0}
+}
+:is(#visit,#key-sign) input, #visit select {background:#130f0d; border:1px solid #fff4; border-radius:8px;
   color:inherit; padding:10px; width:100%; margin:4px 0; font-size:16px}
 #visit button:disabled {opacity:.55}
 #visit select {width:100%;color:inherit;background:#302620;padding:9px;border:1px solid #fff4;border-radius:9px;margin:6px 0}

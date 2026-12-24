@@ -56,6 +56,11 @@ try{
   console.log('visible',await b.evaluate(()=>[remoteBody.position.toArray(),lab.game.camera.position.toArray(),lab.game.camera.rotation.toArray()]))
   await b.waitForTimeout(600)
   await b.screenshot({path:'work/'+prefix+'-visit.png'})
+  await a.keyboard.down('x')
+  await b.waitForFunction(()=>[...lab.avatars.values()][0].root.crouch===1)
+  await b.screenshot({path:'work/'+prefix+'-crouch.png'})
+  await a.keyboard.up('x')
+  await b.waitForFunction(()=>[...lab.avatars.values()][0].root.crouch===0)
   if (id!=='tigre') {
     await b.evaluate(()=>{
       lab.game.walker.place(['test',0,[7.33,5.43,4.94],[7.33,6.65,4.92]])

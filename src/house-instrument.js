@@ -51,7 +51,7 @@ export function houseInstrument(ctx,rooms,spatial,budget,decoder,cross){
     const part={bus,level:strength}
     live.set(key,part)
     part.cancel=bank.play(key,bus,levels[key],{
-      delay:sustained?.04:.135,priority:sustained?3:5,
+      delay:sustained?.04:.135,priority:sustained?3:5,sync:key==='stairVoice',
       end(){
         if(live.get(key)===part)live.delete(key)
         bus.disconnect()
@@ -71,7 +71,9 @@ export function houseInstrument(ctx,rooms,spatial,budget,decoder,cross){
       if(t-lastStep>1.25)steps=0
       if(steps&&Math.abs(height-point.z)<.075)return
       height=point.z;lastStep=t;steps++
-      if(steps===2&&enter('stairVoice',point,.68,'stairs'))return 'stairVoice'
+      // Load on the first tread so the second can play on the audio clock.
+      if(steps===1)void bank.ready
+      if(steps>=2&&enter('stairVoice',point,.68,'stairs'))return 'stairVoice'
       return
     }
     if(kind==='open'){
