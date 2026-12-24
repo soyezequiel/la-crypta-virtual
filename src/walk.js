@@ -105,6 +105,19 @@ export class Walker {
     this.keys.clear();this.stick.set(0,0);this.velocity.set(0,0)
     this.crouchLocked=false
   }
+  // Slow frames still represent real walking time. Keep movement and door
+  // sweeps interleaved, with a bounded catch-up after a long stall.
+  advance(elapsed){
+    if(elapsed<=0)return false
+    const duration=Math.min(elapsed,.2)
+    const steps=Math.ceil(duration*30),dt=duration/steps
+    let changed=false
+    for(let i=0;i<steps;i++){
+      this.tick(dt)
+      if(this.doors?.step(dt,this.camera.position))changed=true
+    }
+    return changed
+  }
   tick(dt){
     const k=this.keys
     const x=+k.has('KeyD')-k.has('KeyA')+this.stick.x

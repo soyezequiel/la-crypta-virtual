@@ -2,13 +2,14 @@ import assert from 'node:assert/strict'
 import {preview} from 'vite'
 import {launchTestBrowser} from './test-browser.mjs'
 
-// Fixed paths through the billiards room, the hall and the garden entrance.
+// Fixed paths through the billiards room, the hall, the garden and the dining room.
 // CPU throttling applies only to the renderer process, not the GPU.
 const [dir='dist',quality='high',slow='1']=process.argv.slice(2)
 const server=await preview({build:{outDir:dir},preview:{host:'127.0.0.1',port:0}})
 const browser=await launchTestBrowser(['--enable-webgl-developer-extensions'])
 try{
- const page=await browser.newPage({viewport:{width:1280,height:900}})
+ const viewport=process.argv.includes('--wide')?{width:1316,height:993}:{width:1280,height:900}
+ const page=await browser.newPage({viewport})
  const errors=[]
  page.on('pageerror',e=>errors.push(e.message))
  page.on('console',m=>{if(/GL_INVALID|Shader Error|FRAMEBUFFER_INCOMPLETE|CONTEXT_LOST/.test(m.text()))errors.push(m.text())})
@@ -48,7 +49,7 @@ try{
    await page.click('#settings')
  }
  await cdp.send('Emulation.setCPUThrottlingRate',{rate:Number(slow)})
- const result=await page.evaluate(async measureGpu=>{
+ const result=await page.evaluate(async ({measureGpu,dt})=>{
    const {viewer:v,renderer:r,camera:c,go}=crypta
    const gl=r.getContext(),pixel=new Uint8Array(4)
    const timer=measureGpu&&gl.getExtension('EXT_disjoint_timer_query_webgl2')
@@ -61,7 +62,8 @@ try{
    for(const [id,start,end,turn] of [
      [4,[3.31,8.42,4.96],[5.3,8.54,4.96],1.45],
      [8,[7.1,8.5,4.96],[7.15,12.3,4.96],.4],
-     [47,[7.6,17.5,2.92],[7.7,21,2.92],-.35]
+     [47,[7.6,17.5,2.92],[7.7,21,2.92],-.35],
+     [61,[3.35,8.6,4.96],[3.35,11.8,4.96],.22]
    ]){
      go(id)
      const from=c.position.clone().fromArray(start),to=c.position.clone().fromArray(end)
@@ -69,7 +71,7 @@ try{
        const t=(i%48)/47
        c.position.lerpVectors(from,to,t)
        c.rotation.set(Math.PI/2-.08,0,(1-t)*turn,'ZXY')
-       return v.render(1/60,false,true)
+       return v.render(dt,false,true)
      }
      const measure=(n,fn,queries)=>{
        const times=[],submit=[]
@@ -125,7 +127,7 @@ try{
      out.push(row)
    }
    return {rows:out,error:gl.getError()}
- },Number(slow)===1)
+ },{measureGpu:Number(slow)===1,dt:process.argv.includes('--slow-frames')?.08:1/60})
  console.table(result.rows)
  assert.equal(result.error,0)
  assert.deepEqual(errors,[])

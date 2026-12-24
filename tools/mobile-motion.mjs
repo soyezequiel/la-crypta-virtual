@@ -62,6 +62,11 @@ try{
  await finger('touchEnd')
  await p.waitForFunction(()=>widths.includes(800)&&crypta.viewer.settled)
  assert.equal(await p.evaluate(()=>widths.at(-1)),1000)
+ // Continuous rotation keeps the meter running even if a wall blocks walking.
+ await p.waitForFunction(()=>{
+   crypta.walker.look(3,0)
+   return /FPS .*Rendimiento 800×360/.test(document.querySelector('#fps').textContent)
+ },null,{timeout:5000})
  assert.deepEqual(errors,[])
  console.log('Touch and full resolution recovery OK')
 }finally{await browser.close();await server.close()}

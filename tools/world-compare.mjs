@@ -5,6 +5,7 @@ import {PNG} from 'pngjs'
 import {writeFileSync} from 'node:fs'
 
 const [, ,before,after='dist']=process.argv
+const slow=process.argv.includes('--slow-frames')
 assert(before,'Uso: node tools/world-compare.mjs ruta/al/dist/anterior [dist]')
 // Use one rasterization path for procedural canvas textures. The gravel
 // alone draws 39k ellipses and Chromium can switch backends between loads.
@@ -39,14 +40,22 @@ async function capture(outDir,visit){
     })
     const ids=process.env.WORLD_VIEWS?.split(',').map(Number)??Array.from({length:count},(_,i)=>i+1)
     for(const night of [0,1])for(const id of ids){
-      const png=await p.evaluate(({id,night})=>{
-        const {viewer,renderer,go}=crypta
+      const png=await p.evaluate(({id,night,slow})=>{
+        const {viewer,renderer,go,camera}=crypta
         viewer.u.night.value=night
         go(id)
         window.step()
         viewer.render(1/60,true)
+        if(slow){
+          // Return to the same pose in motion, after several slow frames.
+          const yaw=camera.rotation.z
+          for(const offset of [.02,.015,.01,.005,0]){
+            camera.rotation.z=yaw+offset
+            viewer.render(.08,false,true)
+          }
+        }
         return renderer.domElement.toDataURL().split(',')[1]
-      },{id,night})
+      },{id,night,slow})
       visit(`${night}:${id}`,Buffer.from(png,'base64'))
     }
   }finally{await p.close();await server.close()}

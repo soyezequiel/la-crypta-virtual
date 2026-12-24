@@ -55,7 +55,8 @@ function frameMeter(){
   label.hidden=true
   document.body.append(label)
   let start=0,count=0,previous=0,peak=0
-  return (now,drew,running)=>{
+  const profiles={performance:'Rendimiento',balanced:'Equilibrada',high:'Alta'}
+  return (now,drew,running,viewer)=>{
     if(!running){
       start=0
       label.hidden=true
@@ -69,7 +70,8 @@ function frameMeter(){
         previous=now
       }
       if(now-start>=1000){
-        label.textContent=Math.round(1000*count/(now-start))+' FPS · pico '+Math.round(peak)+' ms'
+        const {width,height}=viewer.u.imageTex.value.image
+        label.textContent=Math.round(1000*count/(now-start))+' FPS · pico '+Math.round(peak)+' ms · '+profiles[viewer.quality]+' '+width+'×'+height
         label.hidden=false
         count=peak=0
         start=now
@@ -270,7 +272,7 @@ async function start(){
     window.addEventListener(type,wake)
   document.addEventListener('pointerlockchange',wake)
   $('#prefs').addEventListener('input',wake)
-  document.addEventListener('visibilitychange',()=>{if(!document.hidden){viewer.resetView();wake()}})
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden){last=performance.now();viewer.resetView();wake()}})
   for(const type of ['play','playing','pause','ended','seeked','error'])pc.video.addEventListener(type,wake)
   window.crypta={sound,table,play,bottles,mural,skyShow,cafe,pay,monument,doors,walker,go,views,viewer,camera,renderer,state,pc,layout,frames:0}
   const multiplayerTest=import.meta.env.MODE==='multiplayer-test' || import.meta.env.MODE==='multiplayer-local'
@@ -292,8 +294,7 @@ async function start(){
     let doorChanged=false
     if(state.active){
       // The first rAF timestamp may precede the input that woke us.
-      if(delta>0)walker.tick(delta)
-      if(doors.step(delta,camera.position)){
+      if(walker.advance(elapsed)){
         doorChanged=true
         refreshPending=true
       }
@@ -335,7 +336,7 @@ async function start(){
     const moving=state.active&&(walker.walking||walker.velocity.lengthSq()||
       walker.lift||walker.vz||walker.settling||refreshPending||doors.list.some(d=>!d.blocked&&d.t!==Number(d.open)))
     scheduled=Boolean(visitors||kicking||table.moving||streak||writing||brewing||bottlesMoving||moving||!viewer.settled||smoke.visible||pc.visible)
-    measure?.(now,renderer.info.render.frame!==before,state.active&&scheduled)
+    measure?.(now,renderer.info.render.frame!==before,state.active&&scheduled,viewer)
     if(scheduled)requestAnimationFrame(draw)
     else if(pendingTextures.size)flushTextures()
   }

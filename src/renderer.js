@@ -278,7 +278,7 @@ export function optics(renderer,scene,camera,{clusters,walls,sun,sky,night,setTe
    refreshShadows()
    renderer.setRenderTarget(null)
  }
- let index=0,doorRevision
+ let index=0,doorRevision,slowFrames=0,submitMs=0
  function render(dt,cut=false,dynamic=false,plume=false,holdVideo=false){
    if(plume)frame=Math.min(frame,4)
    if(dynamic)u.lens.value.set(1/camera.projectionMatrix.elements[0],1/camera.projectionMatrix.elements[5])
@@ -291,6 +291,12 @@ export function optics(renderer,scene,camera,{clusters,walls,sun,sky,night,setTe
    }
    // While watching video, the next decoded frame replaces the history entirely.
    if(frame>=profile.frames||(holdVideo&&frame>0))return stats
+   // Spend extra CPU on culling only during sustained low frame rates
+   // with time left after draw submission. Ignore idle frames and cuts.
+   const start=performance.now()
+   if(!moved||cut||dt<.025)slowFrames=0
+   else if(submitMs>dt*500)slowFrames=Math.max(0,slowFrames-1)
+   else if(dt>=.04)slowFrames=Math.min(4,slowFrames+1)
    u.frame.value=frame
    if(!frame){
      chairShadows()
@@ -325,7 +331,7 @@ export function optics(renderer,scene,camera,{clusters,walls,sun,sky,night,setTe
        center.distanceToSquared(camera.position)<(inside?38:68)**2 &&
        frustum.intersectsBox(doorBox||bounds)
    }
-   visibility.prepare(camera)
+   visibility.prepare(camera,slowFrames>=3)
    for(const cluster of clusters){
      const {m,min,max,ranges}=cluster
      if(!m.visible)continue
@@ -363,6 +369,7 @@ export function optics(renderer,scene,camera,{clusters,walls,sun,sky,night,setTe
    renderer.setRenderTarget(null);renderer.render(present,screen)
    // The first still frame starts a new full-resolution history.
    if(!travel)frame++
+   submitMs=performance.now()-start
    return stats
  }
  async function prepare(){

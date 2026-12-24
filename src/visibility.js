@@ -23,27 +23,71 @@ export function fixtureRuns(m){
   return groups
 }
 
+// Ivy can wrap around several walls within one range. Bound its parts
+// separately without sorting indices: overlapping leaves can tie in depth.
+function plantCells(chunk,vertices,indices,groups){
+  const cells=new Map()
+  const scale=new Vector3(...chunk.size).multiplyScalar(1/65535),origin=new Vector3(...chunk.lo)
+  const {x:sx,y:sy,z:sz}=scale
+  const point=new Vector3()
+  for(const range of groups){
+    if(!range.plants)continue
+    const parts=[]
+    cells.clear()
+    for(let j=range.start;j<range.end;j+=3){
+      const p=indices[j]*10
+      // The first vertex chooses the cell; all three extend its bounds.
+      const key=Math.floor(vertices[p]*sx)+Math.floor(vertices[p+1]*sy)*1024+Math.floor(vertices[p+2]*sz)*1048576
+      let part=cells.get(key)
+      if(!part){
+        part={box:new Box3(),count:0}
+        cells.set(key,part)
+        parts.push(part)
+      }
+      part.count++
+      for(let i=j;i<j+3;i++)part.box.expandByPoint(point.fromArray(vertices,indices[i]*10))
+    }
+    if(parts.length<=1||parts.length>16)continue
+    range.parts=parts.sort((a,b)=>b.count-a.count)
+    for(const part of parts){
+      part.box.min.multiply(scale).add(origin)
+      part.box.max.multiply(scale).add(origin)
+      part.box.expandByScalar(.002)
+      part.lo=part.box.min.toArray()
+      part.hi=part.box.max.toArray()
+    }
+  }
+}
+
 // Meshopt puts neighboring triangles next to each other. Keep the original
 // index order, vertex buffers and material, and bound consecutive runs.
-export function runs(chunk, vertices, indices, start, count) {
+export function runs(chunk, vertices, indices, start, count, fine=false) {
   if (chunk.leaf || chunk.glass || count < 3*4096) return
-  const groups = [], step = 3*1024
+  const groups = [], step = 3*(fine?512:1024)
   const at = (k,n) => chunk.lo[k]+chunk.size[k]*n/65535
   for (let i = start; i < start+count; i += step) {
     const end = Math.min(i+step,start+count)
-    let x=65535,y=65535,z=65535,X=0,Y=0,Z=0,grass=false,flag=false
+    let x=65535,y=65535,z=65535,X=0,Y=0,Z=0,grass=false,flag=false,plants=false,path=false
     for (let j = i; j < end; j++) {
       const p=indices[j]*10, a=vertices[p], b=vertices[p+1], c=vertices[p+2], id=vertices[p+3]
       x=Math.min(x,a);y=Math.min(y,b);z=Math.min(z,c)
       X=Math.max(X,a);Y=Math.max(Y,b);Z=Math.max(Z,c)
       if(id>=29&&id<=36)grass=true
       if(id===2)flag=true
+      if(id>=153&&id<=157)path=true
+      if(id===26||id>=59&&id<=71)plants=true
     }
     const box = new Box3(new Vector3(at(0,x),at(1,y),at(2,z)),new Vector3(at(0,X),at(1,Y),at(2,Z)))
     if(grass)box.min.z=Math.min(box.min.z,1.347)
     if(flag)box.expandByVector(new Vector3(0,.3,.42))
     box.expandByScalar(.002)
-    groups.push({box,lo:box.min.toArray(),hi:box.max.toArray(),start:i,end})
+    groups.push({box,lo:box.min.toArray(),hi:box.max.toArray(),start:i,end,plants:plants&&!grass&&!flag&&!path})
+  }
+  // Keep the original coarse ranges for fast frames and shadows. Both sets
+  // address the same index buffer, including the motion variant.
+  if(fine)plantCells(chunk,vertices,indices,groups)
+  else if(chunk.lo[1]+chunk.size[1]>13&&chunk.lo[1]<38&&groups.some(r=>r.plants)){
+    groups.detail=runs(chunk,vertices,indices,start,count,true)
   }
   return groups
 }
@@ -111,8 +155,9 @@ export function occlusion(panels) {
   // centre. Bucket projected slopes; the outer cells include infinity.
   const bin=slope=>Math.max(0,Math.min(7,Math.floor(slope*2+4)))
   const nearest = (a,b)=>a.depth-b.depth
-  let revision=0,near,turning=false
-  function prepare(camera) {
+  let revision=0,near,turning=false,detailed=false
+  function prepare(camera,slow=false) {
+    detailed=slow
     const p = camera.projectionMatrix.elements
     const clip = camera.near * Math.hypot(1, 1.01/p[0], 1.01/p[5])
     const {x,y,z}=camera.position
@@ -192,10 +237,22 @@ export function occlusion(panels) {
     return blocker&&(!turning||blocker.visible)
   }
   const changed = []
+  function covered(parts,frustum){
+    for(let i=0;i<parts.length;i++){
+      const part=parts[i]
+      if(frustum.intersectsBox(part.box)&&!hidden(part,part.lo,part.hi)){
+        // Try the last visible part first on the next frame.
+        parts[i]=parts[0];parts[0]=part
+        return false
+      }
+    }
+    return true
+  }
   function trim(cluster,frustum,travel,shadow=false) {
     const {m,fast} = cluster
     const g = m.geometry
-    const ranges=travel&&fast?fast.ranges:cluster.ranges
+    const base=travel&&fast?fast.ranges:cluster.ranges
+    const ranges=detailed&&!shadow&&base?.detail?base.detail:base
     cluster.fullCount=g.drawRange.count
     cluster.fullStart=g.drawRange.start
     if(travel&&fast)g.setDrawRange(fast.start,fast.count)
@@ -203,8 +260,9 @@ export function occlusion(panels) {
     if(!ranges)return
     let group
     for(const range of ranges){
-      if(!frustum.intersectsBox(range.box)||!shadow&&hidden(range,range.lo,range.hi))continue
-      if(!group||range.start-group.start-group.count>=3*(shadow?1024:2048)){
+      if(!frustum.intersectsBox(range.box))continue
+      if(!shadow&&(range.parts?covered(range.parts,frustum):hidden(range,range.lo,range.hi)))continue
+      if(!group||range.start-group.start-group.count>=3*(shadow||ranges!==base?1024:2048)){
         group=range.group??={start:range.start,count:0,materialIndex:0}
         g.groups.push(group)
       }

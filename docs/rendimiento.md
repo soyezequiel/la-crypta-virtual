@@ -1,5 +1,36 @@
 # Rendimiento del recorrido 3D
 
+## Segunda captura de la PC de bajos recursos (`020a5fa`)
+
+Chrome registró 108 cuadros dibujados durante unos 10,9 segundos de exploración, cerca de 10 FPS. Entre callbacks de animación pasaron 97,3 ms de mediana y 147,3 ms en el percentil 95. Cada callback ocupó una mediana de 8,6 ms. La ventana era de 1316 × 993, frente a 890 × 993 en la captura anterior. Cambiaron el recorrido y el área de la ventana (+48 %); tampoco se ve el perfil elegido. Para la próxima medición, `?fps=1` muestra el perfil y la resolución interna del último cuadro junto al contador.
+
+En 100 de 108 intervalos se superaron los 80 ms que admitía la simulación de caminata. Al aplicar ese límite a los tiempos registrados, se computaban 8,52 s de 10,93 s. Ahora la caminata y las puertas avanzan en pasos de hasta 1/30 s, con un máximo de 200 ms por cuadro para evitar desplazamientos bruscos tras un bloqueo. `tools/motion.mjs` reproduce los intervalos redondeados y comprueba la distancia en terreno plano, el tiempo de las puertas y la colisión con una pared.
+
+Al mover la cámara, si se acumulan tres cuadros de al menos 40 ms y el envío del dibujo anterior ocupó a lo sumo la mitad del intervalo, el visor comprueba en grupos más pequeños qué partes de la vegetación están ocultas. Si una sola parte puede verse, se dibuja el grupo completo en el orden original. La prueba adicional se desactiva al detener la cámara, saltar a otra vista, volver a intervalos menores de 25 ms o acumular suficiente carga de CPU. Se conservan la resolución, las muestras, las sombras y los materiales de cada perfil.
+
+Medición local en Chromium con una RTX 3080 Ti. `--wide` usa el tamaño de ventana de esta captura. `--slow-frames` le pasa al visor el intervalo de 80 ms que recibe el renderizador en un cuadro lento. El argumento sólo simula la cadencia de entrada. Los tiempos son medianas de 96 cuadros por recorrido; el tiempo total incluye una lectura sincronizada de un píxel.
+
+| Perfil y trayecto | Triángulos antes → después | GPU (ms) | Cuadro sincronizado (ms) |
+| --- | ---: | ---: | ---: |
+| Alta, comedor | 2.431.195 → 2.081.192 | 4,85 → 4,51 | 8,1 → 9,3 |
+| Alta, billar | 1.543.041 → 1.294.357 | 3,70 → 3,41 | 6,6 → 7,5 |
+| Alta, hall | 1.619.242 → 1.443.264 | 3,42 → 3,22 | 6,5 → 7,3 |
+| Alta, entrada al jardín | 1.058.123 → 1.035.593 | 3,20 → 2,84 | 5,5 → 5,5 |
+| Rendimiento, comedor | 847.418 → 793.483 | 1,72 → 1,53 | 4,4 → 4,3 |
+| Rendimiento, billar | 555.883 → 526.517 | 1,27 → 1,32 | 3,6 → 3,9 |
+| Rendimiento, hall | 708.181 → 674.733 | 1,30 → 1,22 | 3,9 → 4,0 |
+| Rendimiento, entrada al jardín | 497.807 → 486.670 | 1,00 → 1,00 | 3,2 → 3,3 |
+
+En el comedor en Alta, la preparación en CPU pasó de 1,18 a 2,39 ms y las llamadas de dibujo de 441 a 516. Ese costo explica por qué la prueba adicional se reserva para cuadros lentos con margen de CPU. A una cadencia de entrada de 60 Hz se mantuvieron los conteos originales de triángulos y llamadas en los cuatro recorridos de Alta. Falta medir el efecto neto en la PC de la captura.
+
+Para repetir la prueba, usá la misma versión de las herramientas con las dos compilaciones:
+
+```sh
+node tools/bench-walk.mjs dist high 1 --wide --slow-frames
+node tools/bench-walk.mjs dist performance 1 --wide --slow-frames
+node tools/world-compare.mjs ../CryptaWeb-base/dist dist --slow-frames
+```
+
 ## Recorrido en Alta frente a `ca44a06`
 
 En la captura de la PC de bajos recursos, el tramo de 12,8 s después de seleccionar Alta registró 177 callbacks de animación. La mediana entre callbacks fue de 72,7 ms y la del tiempo dentro de cada callback, de 7,4 ms. Son unos 14 callbacks por segundo. La traza registra esperas del proceso gráfico, pero no mide el costo de cada pasada en la GPU.

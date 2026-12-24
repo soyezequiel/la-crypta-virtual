@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import {BufferAttribute,BufferGeometry,Mesh,PerspectiveCamera} from 'three'
-import {fixtureRuns,occlusion,panels} from '../src/visibility.js'
+import {fixtureRuns,occlusion,panels,runs} from '../src/visibility.js'
 
 const camera=new PerspectiveCamera(65,2,.03,120)
 const wall={mesh:{visible:true},k:2,u:0,v:1,plane:-1,x:-1,y:-1,X:1,Y:1}
@@ -45,6 +45,42 @@ for(let missing=0;missing<4;missing++){
   }
   assert.equal(partial.hidden({},lo,hi),false)
 }
+
+// The two clusters of leaves are hidden by different walls. The gap
+// between them is open, so the coarse bounds alone cannot be rejected.
+const foliage=new Uint16Array(60)
+for(let i=0;i<6;i++){
+  foliage[i*10]=(i<3?0:65000)+(i%3)*100
+  foliage[i*10+1]=i%3===1?100:0
+  foliage[i*10+3]=59
+}
+const start=12,length=4096*3
+const indices=Uint16Array.from({length:start+length},(_,i)=>i%6)
+const chunk={lo:[-3,14,-3],size:[6,1,1]}
+const leaves=new Mesh(new BufferGeometry())
+const range=runs(chunk,foliage,indices,start,length)
+const other={visible:true}
+const gardenWall={...wall,y:13,Y:15}
+const view=occlusion([{...gardenWall,x:-1.3,X:-.7},{...gardenWall,mesh:other,x:.7,X:1.3}])
+const all={intersectsBox:()=>true}
+camera.position.y=14
+const plant={m:leaves,fast:{ranges:range,start,count:length}}
+for(const [slow,visible,shadow,culled] of [[false,true,false,false],[true,true,false,true],
+  [true,false,false,false],[true,true,true,false],[true,true,false,true]]){
+  other.visible=visible
+  view.prepare(camera,slow)
+  view.trim(plant,all,true,shadow)
+  if(culled){
+    assert(Array.isArray(leaves.material))
+    assert.equal(leaves.geometry.groups.length,0)
+  }else{
+    assert(!Array.isArray(leaves.material))
+    assert.deepEqual(leaves.geometry.drawRange,{start,count:length})
+  }
+  view.restore()
+  assert.deepEqual(leaves.geometry.drawRange,{start:0,count:Infinity})
+}
+camera.position.y=0
 
 // Merged props can contain disjoint visible sections. Clipping must not
 // change the full geometry seen by later shadow and interaction passes.
