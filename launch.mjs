@@ -7,7 +7,7 @@ import {fileURLToPath} from 'node:url'
 import {spawn} from 'node:child_process'
 const base=join(dirname(fileURLToPath(import.meta.url)),'dist')
 const files=new Map()
-const types={mp4:'video/mp4',html:'text/html; charset=utf-8',js:'text/javascript',css:'text/css',jpg:'image/jpeg',png:'image/png',webp:'image/webp',json:'application/json',svg:'image/svg+xml'}
+const types={mp3:'audio/mpeg',mp4:'video/mp4',html:'text/html; charset=utf-8',js:'text/javascript',css:'text/css',jpg:'image/jpeg',png:'image/png',webp:'image/webp',json:'application/json',svg:'image/svg+xml'}
 for(const key of readdirSync(base,{recursive:true})){
   const path=join(base,key)
   const info=statSync(path)

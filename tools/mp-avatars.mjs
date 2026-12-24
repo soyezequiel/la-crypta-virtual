@@ -197,6 +197,12 @@ async function check(id,entry) {
   }
   Math.random=random
   assert(blink)
+  if(entry.capabilities.wings) {
+    for(const name of ['WingL','WingR','WingTipL','WingTipR']) {
+      const wing=first.skeleton.getBoneByName(name),idle=second.skeleton.getBoneByName(name)
+      assert(wing.quaternion.angleTo(idle.quaternion)>.001,name+' should move independently')
+    }
+  }
   if(id===fixture.id) {
     const rotationChanged=name=>!first.skeleton.getBoneByName(name).quaternion.equals(second.skeleton.getBoneByName(name).quaternion)
     assert(rotationChanged('Neck') && rotationChanged('Tail2'))
@@ -246,6 +252,7 @@ for(const invalid of [
   {...fixture,dimensions:{height:1,eyes:2}},{...fixture,clothing:{}},
   {...fixture,clothing:{...fixture.clothing,type:'hoodie'}},
   variant({tailBones:-1}),variant({tailBones:1.5}),variant({locomotion:{armSwing:NaN}}),
+  variant({wings:{amplitude:NaN}}),variant({wings:null}),
   variant({neck:{type:'partial',pitch:1.1,yaw:.1}}),variant({neck:{type:'fixed',pitch:.5}}),
   variant({facial:{...fixture.capabilities.facial,lids:'unknown'}})
 ]) assert.throws(()=>createCatalog([invalid]),/Avatar/)
@@ -255,6 +262,7 @@ const loadVariant=d=>createCatalog([d]).get(d.id).load()
 await assert.rejects(loadVariant({...fixture,asset:missing}),/ENOENT/)
 await assert.rejects(loadVariant({...fixture,model:'Missing'}),/mesh Missing/)
 await assert.rejects(loadVariant(variant({tailBones:10})),/Tail9/)
+await assert.rejects(loadVariant(variant({wings:{amplitude:.3}})),/WingL/)
 await assert.rejects(loadVariant(variant({neck:{type:'segmented'}})),/Nape/)
 // A bad capability must not poison the compatible template another caller awaits.
 const [invalid,valid]=await Promise.allSettled([loadVariant(variant({tailBones:10})),tiger.load()])

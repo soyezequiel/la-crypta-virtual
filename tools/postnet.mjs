@@ -1,3 +1,4 @@
+import {monitorSamples} from './sample-monitor.mjs'
 // Local integration test. Intercept discovery, invoices and relays, never broadcast or pay.
 import {launchTestBrowser} from './test-browser.mjs'
 import assert from 'node:assert/strict'
@@ -24,6 +25,7 @@ try{
  const events=[],errors=[],listeners=[],profileListeners=[],profileRelayRequests=[]
  p.on('pageerror',e=>errors.push(e.message))
  await p.exposeFunction('signTest',e=>finalizeEvent(e,keys[0]))
+ await monitorSamples(p,'effects')
  await p.addInitScript(()=>{
   if(matchMedia('(pointer:coarse)').matches)return
   window.nostr={signEvent:window.signTest}
@@ -32,9 +34,6 @@ try{
    if(!window.proof)throw Error('cancel')
    return {preimage:window.proof}
   }}
-  window.sounds=[]
-  const start=OscillatorNode.prototype.start
-  OscillatorNode.prototype.start=function(...args){sounds.push(args[0]);start.apply(this,args)}
   const image=CanvasRenderingContext2D.prototype.drawImage
   CanvasRenderingContext2D.prototype.drawImage=function(...args){
    if(this.canvas.width===660&&args[0].src==='https://local.test/avatar')window.avatar=true
@@ -152,7 +151,7 @@ try{
  await p.evaluate(proof=>window.proof=proof,Buffer.alloc(32,serial+1).toString('hex'))
  await p.click('.direct')
  await p.waitForFunction(()=>crypta.cafe.state==='brew')
- assert(await p.evaluate(()=>enabled&&sounds.length>=10))
+ assert(await p.evaluate(()=>enabled&&samplesPlayed.includes('paid')&&samplesPlayed.includes('brew')))
  assert.equal(await p.evaluate(()=>sent),events[3].tags[2][1])
  broadcast(events[3]);broadcast(events[3]);broadcast(events[1])
  await p.waitForFunction(()=>window.avatar&&written.filter(t=>t==='21').length>=2)

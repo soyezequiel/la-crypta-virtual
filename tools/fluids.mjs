@@ -58,4 +58,20 @@ function sample(hz){
 }
 assert(Math.abs(sample(30))>1e-4)
 assert(Math.abs(sample(30)-sample(120))<1e-8)
+// A full cup of cold water sloshes after braking, then settles completely.
+for(const hz of [30,60,90,120,144,240]){
+ const field=waves(),depth=depthAt(1)
+ let moving,peak=0
+ for(let i=0;i<Math.round(2.3*hz);i++){
+  moving=field.step(1/hz,depth,true,0,i/hz<.12?1.55:0,0,0)
+  const rim=field.modes.reduce((sum,m)=>sum+m.z*m.rim,0)
+  peak=Math.max(peak,Math.abs(rim))
+  if(i===hz)assert(moving,'Water stopped too early at '+hz+' Hz')
+ }
+ assert(peak>.007&&peak<.0085)
+ assert.equal(moving,false,'Water still moving at '+hz+' Hz')
+ assert(field.modes.every(m=>m.z===0&&m.v===0))
+ // A new impulse must wake the liquid from rest.
+ assert(field.step(1/hz,depth,true,1,0,0,0))
+}
 console.log('Liquid quality, volume, jet flight, impacts, damping and frame independence OK')

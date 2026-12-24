@@ -12,6 +12,32 @@ try{
   await page.route('**/audio-test',r=>r.fulfill({contentType:'text/html',body:'<title>Audio</title>'}))
   const url=server.resolvedUrls.local[0]
   await page.goto(url+'audio-test')
+  const banks=await page.evaluate(async()=>{
+    const {samples}=await import('/src/samples.js')
+    const ctx=new OfflineAudioContext(1,48000,48000)
+    const result={}
+    for(const name of ['effects','outdoors','music']){
+      const path='/src/audio/'+name
+      const cues=await (await fetch(path+'.json')).json()
+      const buffer=await samples(ctx,path+'.mp3',cues).ready
+      const pcm=buffer.getChannelData(0)
+      let end=0,count=0
+      for(const [clip,variants] of Object.entries(cues)){
+        for(const [offset,duration] of variants){
+          if(offset<end||duration<=0||offset+duration>buffer.duration)throw Error(clip+' timing')
+          end=offset+duration
+          let peak=0
+          for(let i=Math.round(offset*48000);i<Math.round(end*48000);i++)
+            peak=Math.max(peak,Math.abs(pcm[i]))
+          if(!(peak>.08&&peak<1))throw Error(clip+' peak '+peak)
+          ++count
+        }
+      }
+      result[name]=count
+    }
+    return result
+  })
+  console.log('Decoded samples',banks)
   const data=await page.evaluate(async()=>{
     const {seed}=await import('/src/artwork.js')
     Math.random=seed(313)

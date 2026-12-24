@@ -108,7 +108,7 @@ export function waves(){
  function step(dt,depth,cold,ax,ay,az,impact){
   const radius=wallRadius(depth),height=depth-.012
   const surfaceTension=cold?.000073:.000048 // surface tension / density
-  let moving=false
+  let meanSquare=0
   for(const a of modes){
    const k=a.root/radius
    const g=gravity+surfaceTension*k*k
@@ -131,8 +131,11 @@ export function waves(){
    const d=a.z-target,e=Math.exp(-decay*dt),c=Math.cos(w*dt),s=Math.sin(w*dt)/w
    a.z=target+e*(d*c+(a.v+decay*d)*s)
    a.v=e*(a.v*c-(w2*d+decay*a.v)*s)
-   if(Math.abs(a.z)>1e-6||Math.abs(a.v)>3e-5)moving=true
+   // Convert kinetic energy to equivalent height, including at zero crossings.
+   // Orthogonal modes contribute in proportion to their area on the surface.
+   meanSquare+=a.norm*(a.z*a.z+a.v*a.v/w2)
   }
+  const moving=meanSquare>1e-6**2 // one micrometre RMS
   if(!moving)reset()
   return moving
  }

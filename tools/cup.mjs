@@ -1,3 +1,4 @@
+import {monitorSamples} from './sample-monitor.mjs'
 import {preview} from 'vite'
 import {launchTestBrowser} from './test-browser.mjs'
 import assert from 'node:assert/strict'
@@ -20,19 +21,15 @@ try{
   p.on('pageerror',e=>{errors.push(e.message);console.log(e.stack)})
   p.on('console',m=>{if(m.type()==='error'){errors.push(m.text());console.log(m.text().slice(-650))}})
   await p.addInitScript(()=>{
-    window.positions=[];window.tones=[]
+    window.positions=[]
     const panner=AudioContext.prototype.createPanner
     AudioContext.prototype.createPanner=function(){
       const node=panner.call(this)
       positions.push(node)
       return node
     }
-    const osc=OscillatorNode.prototype.start
-    OscillatorNode.prototype.start=function(...args){
-      tones.push(this)
-      return osc.apply(this,args)
-    }
   })
+  await monitorSamples(p,'effects')
   await p.goto(server.resolvedUrls.local[0])
   await p.waitForSelector('#enter',{timeout:60000})
   const go=async id=>p.evaluate(async i=>{crypta.go(i);await new Promise(requestAnimationFrame)},id)
@@ -109,7 +106,7 @@ try{
   await snap('fill')
   await state('rest')
   assert.deepEqual(await p.evaluate(()=>[crypta.cafe.sips,crypta.cafe.steaming,liquid.material.uniforms.cold.value]),[3,false,true])
-  assert(await p.evaluate(()=>tones.some(o=>Math.abs(o.frequency.value-1276)<1)&&positions.some(p=>Math.abs(p.positionZ.value-6.701)<.0001)))
+  assert(await p.evaluate(()=>samplesPlayed.includes('cupMetal')&&samplesPlayed.includes('water')&&positions.some(p=>Math.abs(p.positionZ.value-6.701)<.0001)))
   await act('grab','e')
   await state('held')
   await snap('water')
@@ -161,7 +158,7 @@ try{
     console.log('Displacement in metres, jump / turn / walk / rest',motion)
     assert(motion.slice(0,3).every(n=>n>.0006&&n<=.008501))
     assert.equal(motion[3],0)
-    for(const [id,hz,kind] of [[62,3844,'glass'],[84,99,'wood']]){
+    for(const [id,clip,kind] of [[62,'cupGlass','glass'],[84,'cupWood','wood']]){
       await go(id)
       // The default garden view centres on the press and notebook. Aim at clear glass.
       if(id===62)await p.evaluate(()=>{
@@ -169,19 +166,19 @@ try{
         const d=c.position.clone().set(3.04,29.49,1.768).sub(c.position)
         w.yaw=Math.atan2(d.x,d.y);w.pitch=Math.atan2(d.z,Math.hypot(d.x,d.y));w.aim()
       })
-      await p.evaluate(()=>{tones.length=0;positions.length=0})
+      await p.evaluate(()=>{samplesPlayed.length=0;positions.length=0})
       await act('put','g')
       await p.waitForTimeout(590)
       await snap(kind)
       const data=await p.evaluate(()=>({
         state:crypta.cafe.state,pos:cup.position.toArray(),
         audio:positions.map(n=>[n.positionX.value,n.positionY.value,n.positionZ.value]),
-        tones:tones.map(o=>o.frequency.value)
+        samplesPlayed
       }))
       console.log(kind,data)
       assert.equal(data.state,'rest')
       assert(data.audio.some(coords=>coords.every((x,i)=>Math.abs(x-data.pos[i])<.00001)))
-      assert(data.tones.some(x=>Math.abs(x-hz)<2))
+      assert(data.samplesPlayed.includes(clip))
       if(id===84)await go(66)
       await p.evaluate(()=>{
         const {walker:w,camera:c}=crypta

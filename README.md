@@ -178,9 +178,9 @@ En **Escenario del jardín**, apuntá a la tarima y usá E, clic o toque para in
 
 De noche, al explorar el jardín, después de nueve segundos de quietud aparece una armonía breve. Se extingue al caminar y no se repite mientras sigas quieto. El Obelisco de mesa al encenderse y la moneda al sostener la mirada de cerca tienen motivos propios que suenan una vez por visita. Los descansos del viento y los cantos permiten escuchar el tránsito, el fuego y los pasos.
 
-La partitura de `src/music.js` se programa con el reloj de Web Audio, con 240 ms de anticipación. La tarima, la moneda y el Obelisco usan fuentes espaciales ligadas al jardín y al comedor. La armonía nocturna es difusa. Las notas se generan localmente, sin descargar pistas ni modificar la intro.
+Los efectos, el ambiente y la música se generaron con Sound de OpenAI. Al activar el audio, Web Audio carga tres MP3 locales de `src/audio` una sola vez por visita. Cada JSON del mismo nombre indica el inicio y la duración en segundos de cada toma. Las pisadas alternan entre grabaciones según el piso. La tarima, la moneda y el Obelisco usan fuentes espaciales ligadas al jardín y al comedor. La armonía nocturna es difusa. El video de la laptop y las voces de los participantes se reproducen por separado.
 
-El audio se sintetiza localmente con Web Audio. `src/acoustics.js` usa las cotas del recorrido, los límites aproximados de los ambientes y las huellas de las 54 lajas de jardín en `src/pavers.json`. Si cambia la planta, revisá esas zonas y las conexiones de las puertas. La oclusión estima el camino de mayor transmisión entre salas y suaviza volumen y agudos. La reverberación mezcla dos respuestas estéreo sintéticas compartidas. Los cambios de acústica se actualizan hasta 25 veces por segundo sin pedir cuadros al renderizador.
+`src/acoustics.js` usa las cotas del recorrido, los límites aproximados de los ambientes y las huellas de las 54 lajas de jardín en `src/pavers.json`. Si cambia la planta, revisá esas zonas y las conexiones de las puertas. La oclusión estima el camino de mayor transmisión entre salas y suaviza volumen y agudos. La reverberación mezcla dos respuestas estéreo sintéticas compartidas. Los cambios de acústica se actualizan hasta 25 veces por segundo sin pedir cuadros al renderizador.
 
 ## Desarrollo y reconstrucción
 

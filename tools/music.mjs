@@ -1,3 +1,4 @@
+import {monitorSamples} from './sample-monitor.mjs'
 import assert from 'node:assert/strict'
 import {preview} from 'vite'
 import {launchTestBrowser} from './test-browser.mjs'
@@ -9,13 +10,9 @@ try{
   async function open(mobile=false){
     const p=await browser.newPage({viewport:mobile?{width:412,height:870}:{width:960,height:540},hasTouch:mobile})
     p.on('pageerror',e=>{errors.push(e.message);console.log(e.stack)})
+    await monitorSamples(p,'music')
     await p.addInitScript(()=>{
-      window.events=[];window.panners=[]
-      const wave=OscillatorNode.prototype.setPeriodicWave
-      OscillatorNode.prototype.setPeriodicWave=function(w){
-        events.push({time:this.context.currentTime})
-        return wave.call(this,w)
-      }
+      window.panners=[]
       const connect=AudioNode.prototype.connect
       AudioNode.prototype.connect=function(target,...args){
         if(this instanceof PannerNode)panners.push(this)
@@ -44,7 +41,7 @@ try{
   const go=async id=>{
     await page.evaluate(async id=>{crypta.go(id);await new Promise(requestAnimationFrame)},id)
   }
-  const count=()=>page.evaluate(()=>events.length)
+  const count=()=>page.evaluate(()=>samplesPlayed.length)
   const wait=ms=>page.waitForTimeout(ms)
   const use=()=>page.keyboard.press('e')
   const label=async text=>page.waitForFunction(text=>!document.querySelector('#use').hidden&&document.querySelector('#use span').textContent===text,text,{timeout:3000})
@@ -77,28 +74,30 @@ try{
   const prior=await count()
   await use()
   await wait(3200)
-  assert.equal(await count(),prior+3)
+  assert.equal(await count(),prior+1)
   await use();await use()
   await wait(750)
-  assert.equal(await count(),prior+3)
+  assert.equal(await count(),prior+1)
   await go(81)
   await wait(2300)
-  assert.equal(await count(),prior+6)
+  assert.equal(await count(),prior+2)
+  assert.deepEqual(await page.evaluate(()=>samplesPlayed.slice(-2)),['obelisk','coin'])
   await go(23)
   await wait(300)
   await go(81)
   await wait(1800)
-  assert.equal(await count(),prior+6)
+  assert.equal(await count(),prior+2)
   console.log('Single discovery per object OK')
 
   await go(53)
   await page.keyboard.press('n')
   await wait(7000)
-  assert.equal(await count(),prior+6)
+  assert.equal(await count(),prior+2)
   await page.keyboard.press('Space')
   await wait(4200)
-  assert.equal(await count(),prior+6)
-  await page.waitForFunction(n=>events.length>n,prior+6,{timeout:8500})
+  assert.equal(await count(),prior+2)
+  await page.waitForFunction(n=>samplesPlayed.length>n,prior+2,{timeout:8500})
+  assert.equal(await page.evaluate(()=>samplesPlayed.at(-1)),'night')
   await wait(1700)
   assert(await page.evaluate(()=>peak()>.001))
   await page.keyboard.down('a')

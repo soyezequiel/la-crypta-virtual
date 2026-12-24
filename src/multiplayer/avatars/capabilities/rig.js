@@ -1,5 +1,5 @@
 import {Euler,Quaternion} from 'three'
-import {bindFace,bindNeck,bindTail} from './anatomy.js'
+import {bindFace,bindNeck,bindTail,bindWings} from './anatomy.js'
 
 const smooth=(a,b,dt,rate)=>a+(b-a)*(1-Math.exp(-dt*rate))
 const clamp=(a,limit)=>Math.max(-limit,Math.min(limit,a))
@@ -20,7 +20,7 @@ function bindStride(bones,turn,side,sign,{armSwing}) {
 }
 
 // Capture the rest orientation before the factory rotates the GLB into game axes.
-export function animalRig(model,{locomotion,facial,neck,tailBones}) {
+export function animalRig(model,{locomotion,facial,neck,tailBones,wings}) {
   const bones=Object.create(null),e=new Euler(),q=new Quaternion()
   model.updateMatrixWorld(true)
   model.traverse(node=>{
@@ -42,6 +42,7 @@ export function animalRig(model,{locomotion,facial,neck,tailBones}) {
     return {face:bindFace(bones,turn,side,sign,facial),stride:bindStride(bones,turn,side,sign,locomotion)}
   })
   const tail=bindTail(bones,turn,tailBones)
+  const flap=wings && bindWings(bones,turn,wings)
   let last,phase=0,walk=0,jaw=0,ex=0,ey=0,hx=0,hy=0
   let nextLook=0,sx=0,sy=0,nextBlink=0
   return function animate(now,{walking=false,down=0,voice=0,x=0,y=0,near=true,blink,motion}={}) {
@@ -77,6 +78,7 @@ export function animalRig(model,{locomotion,facial,neck,tailBones}) {
       side.face(now,ex,ey,lid)
       side.stride(walk,swing,phase,down)
     }
+    flap?.(now,walk,phase,jaw,down)
     tail(now,walk,swing)
     return jaw
   }

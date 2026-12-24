@@ -9,7 +9,7 @@
  * @property {string} asset
  * @property {string} portrait
  * @property {{eyes:number,height:number}} dimensions Metres above the feet
- * @property {{locomotion:{armSwing:number},facial:{jawAngle:number,lidAngle:number,lids:'pitch'|'lateral',ears:boolean},neck:Neck,tailBones:number}} capabilities
+ * @property {{locomotion:{armSwing:number},facial:{jawAngle:number,lidAngle:number,lids:'pitch'|'lateral',ears:boolean},neck:Neck,tailBones:number,wings?:{amplitude:number}}} capabilities
  * @property {Shirt} clothing
  */
 
@@ -38,9 +38,10 @@ export function validateDefinition(definition) {
   check(label(name) && label(model),'name/model')
   check(localResource(asset) && localResource(portrait),'asset/portrait')
   check(positive(dimensions?.eyes) && positive(dimensions.height) && dimensions.eyes<dimensions.height,'dimensions')
-  const {locomotion,facial,neck,tailBones}=capabilities??{}
+  const {locomotion,facial,neck,tailBones,wings}=capabilities??{}
   check(capabilities && Object.keys(capabilities).every(key=>
-    ['locomotion','facial','neck','tailBones'].includes(key)),'capabilities')
+    ['locomotion','facial','neck','tailBones','wings'].includes(key)),'capabilities')
+  if(wings!==undefined) check(angle(wings?.amplitude),'wings')
   check(angle(locomotion?.armSwing),'locomotion')
   check(angle(facial?.jawAngle) && angle(facial.lidAngle) && ['pitch','lateral'].includes(facial.lids)
     && typeof facial.ears==='boolean','facial')
@@ -71,6 +72,10 @@ export function validateSkeleton({id,capabilities},skeleton) {
   for(const side of ['L','R']) {
     for(const part of ['Eye','Lid','Arm','Forearm','Hand','Thigh','Shin','Foot','Toe']) need(part+side)
     if(facial.ears) need('Ear'+side)
+    if(capabilities.wings) {
+      need('Wing'+side)
+      need('WingTip'+side)
+    }
   }
   for(let i=0;i<tailBones;i++) need('Tail'+i)
 }

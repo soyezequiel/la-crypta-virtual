@@ -48,3 +48,18 @@ export function bindTail(bones,turn,count) {
       turn(tail[i],.038*Math.sin(now*2.1-i*.42)+.018*walk,.092*Math.sin(now*1.73-i*.37)+.026*swing)
   }
 }
+
+// The feather tips trail the stroke. Mirror yaw and roll across the spine.
+export function bindWings({WingL,WingR,WingTipL,WingTipR},turn,{amplitude}) {
+  return (now,walk,phase,voice,down)=>{
+    const beat=now*3.9
+    const strength=amplitude*(1-down)
+    const lift=strength*(.35+.28*walk+.14*voice)
+    const stroke=lift+strength*(.32*Math.sin(beat)+.47*walk*Math.sin(phase))
+    const tip=strength*(.21*Math.sin(beat-.62)+.34*walk*Math.sin(phase-.72))
+    turn(WingL,-.18*stroke,-stroke,.48*stroke)
+    turn(WingR,-.18*stroke,stroke,-.48*stroke)
+    turn(WingTipL,0,-tip,.65*tip)
+    turn(WingTipR,0,tip,-.65*tip)
+  }
+}

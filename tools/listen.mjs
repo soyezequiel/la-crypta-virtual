@@ -17,6 +17,7 @@ try{
     const rate=44100,ctx=new OfflineAudioContext(1,rate*43,rate)
     const camera=new PerspectiveCamera()
     const score=music(ctx,{camera},{stage:ctx.destination},()=>ctx.createGain(),{value:0},()=>{})
+    await score.ready
     score.toggleStage()
     for(let i=1;i<43*20;i++)score.update(i/20)
     const audio=await ctx.startRendering()
