@@ -54,7 +54,10 @@ async function sample(){
       for (const element of document.querySelectorAll('*')) targets.add(element)
       for (const item of targets) {
         for (const [type,list] of Object.entries(getEventListeners(item))) {
-          const key=item.constructor.name+'.'+type
+          // Ambient loops survive logout. Keep them in the listener census
+          // and its stability checks, separate from sounds expected to end.
+          const loop=item instanceof AudioBufferSourceNode && item.loop
+          const key=item.constructor.name+(loop?'.loop':'')+'.'+type
           counts[key]=(counts[key]||0)+list.length
         }
       }

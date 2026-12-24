@@ -109,6 +109,7 @@ export function mount(lab) {
   }
   lab.logout = logout
   button.onclick = () => {
+    lab.game.state.microphone.stopTest()
     notice(lab.identity ? lab.profile.name : (lab.test?'Ensayo local · ':'')+'Las firmas de juego duran cuatro horas.')
     dialog.showModal()
   }

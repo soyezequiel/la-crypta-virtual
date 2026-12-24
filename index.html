@@ -47,6 +47,28 @@
           <dt>Esc</dt><dd>Pausar</dd>
         </dl>
       </details>
+      <details id="microphone">
+        <summary>Micrófono</summary>
+        <label hidden>Voz por proximidad
+          <select id="micMode">
+            <option value="off">Micrófono apagado</option>
+            <option value="push">Pulsar para hablar · V</option>
+            <option value="open">Micrófono abierto</option>
+            <option value="muted" hidden>Silenciado</option>
+          </select>
+        </label>
+        <label>Dispositivo de entrada
+          <select id="micDevice"><option value="">Predeterminado del sistema</option></select>
+        </label>
+        <small id="micSource"></small>
+        <label>Ganancia <output id="micPercent" for="micGain">100%</output>
+          <input id="micGain" type="range" min="0" max="300" step="5" value="100">
+        </label>
+        <div>Nivel de entrada <span id="micPeak">— dB</span></div>
+        <div id="micMeter" role="meter" aria-label="Nivel de entrada en dB" aria-valuemin="-60" aria-valuemax="0" aria-valuenow="-60"></div>
+        <button type="button" id="micTest">Probar micrófono</button>
+        <small id="micHint" role="status"></small>
+      </details>
       <label for="quality">Calidad gráfica</label>
       <select id="quality" aria-describedby="qualityHint">
         <option value="performance">Rendimiento</option>

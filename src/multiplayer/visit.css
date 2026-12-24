@@ -35,6 +35,7 @@ body:has(#menu:not([hidden])) #presence {display:none}
 #talk button.live {background:#237359}
 #talk [hidden],body:has(#menu:not([hidden])) #talk {display:none}
 #members section {margin:10px 0 16px;border-bottom:1px solid #ffffff27;padding-bottom:8px}
+#voice + small {display:block;color:#ffdfab;line-height:1.4;overflow-wrap:anywhere}
 #visit :is(#open-models,#open-appearance) {color:#ffce8b;justify-content:space-between;padding-inline:16px}
 :is(#open-models,#open-appearance)::after {content:'›';font:22px/16px Arial}
 #visit.models-open {width:min(768px,94vw);max-height:94dvh}

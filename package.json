@@ -23,6 +23,7 @@
     "bench:sonora": "node tools/sonora-bench.mjs",
     "test:sonora": "node tools/sonora.mjs",
     "test:audio": "node tools/audio.mjs",
+    "test:microphone": "node tools/microphone.mjs",
     "test:music": "node tools/house-instrument.mjs && node tools/listen.mjs && node tools/music.mjs",
     "test:bottles": "node tools/bottles.mjs",
     "test:candles": "node tools/candles.mjs",

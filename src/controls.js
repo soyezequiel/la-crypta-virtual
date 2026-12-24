@@ -1,5 +1,6 @@
 import {recommended,rememberQuality} from './quality'
 import {photoStart,detailView} from './photo-view'
+import {microphone} from './microphone.js'
 const stops=[
   [4,'Salón de billar','Piso 1'],[30,'Estudio','Piso 1'],[3,'Comedor','Piso 1'],
   [8,'Hall de entrada','Piso 1'],[9,'Escalera principal','Piso 1'],[10,'Descanso','Piso 2'],[32,'Cocina','Piso 1'],
@@ -33,7 +34,7 @@ const stops=[
 const $=s=>document.querySelector(s)
 export function controls(walker,viewer,go,views,sound,connect){
   const canvas=$('#world'), menu=$('#menu'),touch=$('#touch')
-  const state={active:false}
+  const state={active:false,microphone:microphone(sound)}
   const motion=$('#bodycam')
   motion.defaultChecked=motion.checked=walker.bodycam=!matchMedia('(prefers-reduced-motion: reduce)').matches
   const action=$('#use'),hud=$('#interaction')
@@ -47,6 +48,10 @@ export function controls(walker,viewer,go,views,sound,connect){
   function toggle(id,open){
     const button=$(id),panel=$('#'+button.getAttribute('aria-controls'))
     panel.hidden=!(open??panel.hidden)
+    if(id==='#settings'&&panel.hidden){
+      state.microphone.stopTest()
+      $('#microphone').open=false
+    }
     button.setAttribute('aria-expanded',String(!panel.hidden))
   }
   function close(){toggle('#settings',false);toggle('#places',false)}
@@ -153,6 +158,7 @@ export function controls(walker,viewer,go,views,sound,connect){
     $('#sens').textContent=sensitivity+'×'
   }
   $('#prefs').oninput=e=>{
+    if(e.target.closest('#microphone'))return
     if(mix.includes(e.target))saveMix(e.target)
     else if(e.target!==quality)adjust(e.target.id==='fov')
   }
@@ -165,6 +171,7 @@ export function controls(walker,viewer,go,views,sound,connect){
       if($('#party').checked)$('#party').click()
     }
     for(const e of document.querySelectorAll('input[type=range]'))e.value=e.defaultValue
+    state.microphone.reset()
     musicalSteps.checked=false;playSteps()
     mix.forEach(saveMix)
     adjust(true)

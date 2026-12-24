@@ -11,11 +11,21 @@ export function social(lab) {
   life.add(()=>panel.remove())
   life.add(()=>bar.remove())
   lab.dialog.querySelector('#members').prepend(panel)
+  const input=state.microphone
   panel.innerHTML=`<strong>Voz por proximidad</strong>
-    <select id="voice" aria-label="Micrófono">
-    <option value="off">Micrófono apagado</option><option value="push">Pulsar para hablar · V</option>
-    <option value="open">Micrófono abierto</option><option value="muted" hidden>Silenciado</option></select><div></div>`
-  const mode=panel.querySelector('select')
+    <small role="status"></small><button type="button">Ajustes de micrófono</button><div></div>`
+  const mode=document.querySelector('#micMode').cloneNode(true)
+  mode.id='voice'
+  mode.setAttribute('aria-label','Micrófono')
+  const info=panel.querySelector('small')
+  info.before(mode)
+  panel.querySelector('button').onclick=()=>{
+    lab.dialog.close()
+    if (document.querySelector('#prefs').hidden) document.querySelector('#settings').click()
+    const settings=document.querySelector('#microphone')
+    settings.open=true
+    settings.querySelector('summary').focus()
+  }
   bar.id='talk'
   bar.innerHTML=`<button type="button">Micrófono</button>
     <button type="button">T · Escribir</button>
@@ -85,12 +95,11 @@ export function social(lab) {
       nodes.pan['position'+axis].setTargetAtTime(p.pose[axis.toLowerCase()],ctx.currentTime,.035)
     }
   }
-  let track,localMeter,pressed=false,request=0
+  let track,localMeter,pressed=false
   function update() {
-    const live=!!track && !document.hidden && state.active && (mode.value==='open'||pressed)
-    if (track) track.enabled=live
+    const live=input.setLive(!!track && !document.hidden && state.active && (mode.value==='open'||pressed))
     mic.classList.toggle('live',live)
-    mic.textContent=!track?'Micrófono':mode.value==='push'?(live?'Hablando':'V · Hablar'):(live?'V · Silenciar':'V · Activar')
+    mic.textContent=!track?(input.error?'Revisar micrófono':'Micrófono'):mode.value==='push'?(live?'Hablando':'V · Hablar'):(live?'V · Silenciar':'V · Activar')
     for (const p of mesh.peers.values()) {
       const next=live && audible(p.pose) && !p.limited?track:null
       if (p.sender && p.sender.track!==next && !p.switching) {
@@ -103,40 +112,21 @@ export function social(lab) {
       if (bubble && (!visible(p.pose) || p.bubbleUntil<performance.now())) bubble.hidden=true
     }
   }
-  function off() {
-    request++
+  function clearMeter() {
     life.run(()=>localMeter?.dispose())
     localMeter=null
     pressed=false
-    if (track) {
-      track.onended=null
-      life.run(()=>track.stop())
-      track=null
-    }
-    if (!signal.aborted) update()
+    track=null
   }
-  mode.onchange=async()=>{
-    off()
-    if (signal.aborted || mode.value==='off') return
-    const current=request
-    try {
-      const stream=await navigator.mediaDevices.getUserMedia({audio:{
-        sampleRate:{ideal:48000},channelCount:{ideal:1},echoCancellation:true,
-        noiseSuppression:false,autoGainControl:true
-      }})
-      if (signal.aborted || current!==request) {
-        for (const t of stream.getTracks()) life.run(()=>t.stop())
-        return
-      }
-      track=stream.getAudioTracks()[0]
-      track.onended=()=>{mode.value='off';off()}
-      update()
-    } catch {
-      if (signal.aborted || current!==request) return
-      mode.value='off'
-      lab.dialog.querySelector('p').textContent='Sin micrófono. Podés escuchar y escribir.'
-    }
-  }
+  life.add(input.attach(()=>{
+    if (signal.aborted) return
+    mode.value=input.mode
+    info.textContent=input.info
+    if (track!==input.track) clearMeter()
+    track=input.track
+    update()
+  }))
+  mode.onchange=()=>{if (!signal.aborted) return input.setMode(mode.value)}
   function speak() {
     if (!track) {
       document.querySelector('#pause').click()
@@ -145,7 +135,7 @@ export function social(lab) {
       return
     }
     if (mode.value==='push') pressed=true
-    else mode.value=mode.value==='open'?'muted':'open'
+    else return input.toggleMute()
     update()
   }
   function release() {pressed=false;update()}
@@ -227,7 +217,7 @@ export function social(lab) {
     lab.voice=lab.track=lab.other=lab.peerLeft=null
   })
   life.add(()=>{for (const id of sources.keys()) detach({id})})
-  life.add(off)
+  life.add(clearMeter)
   const timer=setInterval(update,100)
   life.add(()=>clearInterval(timer))
 }
