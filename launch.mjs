@@ -2,16 +2,30 @@ import {networkInterfaces} from 'node:os'
 import {wallServer} from './wall-bundle.mjs'
 import {createServer} from 'node:http'
 import {createReadStream, readdirSync, statSync} from 'node:fs'
+import {readFile} from 'node:fs/promises'
+import {gzip} from 'node:zlib'
+import {promisify} from 'node:util'
 import {join,dirname} from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {spawn} from 'node:child_process'
 const base=join(dirname(fileURLToPath(import.meta.url)),'dist')
 const files=new Map()
+const compress=promisify(gzip)
+function acceptsGzip(value=''){
+  return value.split(',').some(part=>{
+    const [name,q='1']=part.trim().split(/\s*;\s*q=/i)
+    return name.toLowerCase()==='gzip'&&Number(q)>0
+  })
+}
 const types={mp3:'audio/mpeg',mp4:'video/mp4',html:'text/html; charset=utf-8',js:'text/javascript',css:'text/css',jpg:'image/jpeg',png:'image/png',webp:'image/webp',json:'application/json',svg:'image/svg+xml'}
 for(const key of readdirSync(base,{recursive:true})){
   const path=join(base,key)
   const info=statSync(path)
-  if(info.isFile())files.set('/'+key.replaceAll('\\','/'),{path,size:info.size,type:types[key.split('.').pop()]||'application/octet-stream'})
+  if(info.isFile())files.set('/'+key.replaceAll('\\','/'),{
+    path,size:info.size,type:types[key.split('.').pop()]||'application/octet-stream',
+    etag:`W/"${info.size}-${info.mtimeMs}"`,
+    compressible:info.size>1024&&/\.(js|css|json|svg|html)$|^(walk|sight|slope|clearance)\.bin$/.test(key)
+  })
 }
 const lan=()=>process.env.CRYPTA_LAN_IP||Object.entries(networkInterfaces())
  .filter(([name])=>!/virtual|vEthernet|VMware|loopback/i.test(name))
@@ -21,12 +35,29 @@ let publicURL=''
 const host=internet||process.env.CRYPTA_PRIVATE?'127.0.0.1':'0.0.0.0'
 const share=()=>publicURL||process.env.CRYPTA_PUBLIC_URL||(host==='0.0.0.0'&&lan()?'http://'+lan()+':'+(server.address()?.port||port)+'/':'')
 const wall=wallServer(dirname(base),share)
-const server=createServer((req,res)=>{
+const server=createServer(async(req,res)=>{
   let key=req.url.split('?')[0]
   if(key.startsWith('/wall/'))return wall(req,res,key)
   const file=files.get(key==='/'?'/index.html':key)
   if(!file||!['HEAD','GET'].includes(req.method)){res.writeHead(404);res.end();return}
-  const headers={'Content-Type':file.type,'Cache-Control':'no-cache','X-Content-Type-Options':'nosniff'}
+  const hashed=/^\/assets\/(?:.+-[\w-]{8}|house-[a-f0-9]{16})\.\w+$/.test(key)
+  const headers={'Content-Type':file.type,'Cache-Control':hashed?'public, max-age=31536000, immutable':'no-cache','X-Content-Type-Options':'nosniff',ETag:file.etag}
+  if(file.compressible)headers.Vary='Accept-Encoding'
+  if(req.headers['if-none-match']?.split(/\s*,\s*/).includes(file.etag)){
+    res.writeHead(304,headers);res.end();return
+  }
+  if(file.compressible&&acceptsGzip(req.headers['accept-encoding'])){
+    // Share in-flight compression between clients. Keep large media streaming.
+    try{
+      const data=await (file.encoded??=readFile(file.path).then(data=>compress(data)))
+      res.writeHead(200,{...headers,'Content-Encoding':'gzip','Content-Length':data.length})
+      res.end(req.method==='HEAD'?undefined:data)
+    }catch{
+      file.encoded=null
+      res.destroy()
+    }
+    return
+  }
   let start=0,end=file.size-1,status=200
   if(file.type==='video/mp4'){
     headers['Accept-Ranges']='bytes'

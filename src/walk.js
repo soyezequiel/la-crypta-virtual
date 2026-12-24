@@ -1,5 +1,11 @@
 import * as T from 'three'
 export const acceleration=11
+// Horizontal cost is a lower bound even on stairs. Keep the original
+// row/column tie break when equally good cells have different heights.
+const offsets=[]
+for(let i=-28;i<=28;i++)for(let j=-28;j<=28;j++)
+  offsets.push({i,j,d:i*i+j*j})
+offsets.sort((a,b)=>a.d-b.d)
 export class Walker {
   constructor(camera,spans,doors,clearance){
     this.clearance=clearance
@@ -59,15 +65,18 @@ export class Walker {
     }
   }
   place([name,time,[x,y,z],look]){
-    let best=Infinity,p
+    let best=Infinity,p,row,col
     // The last shot was recorded sitting on the garden couch. Start on the path.
     if(time===340){ y=29.2;z=2.92 }
     const floor=Math.round((z-1.56+.4)*25)
-    for(let i=-28;i<=28;i++)for(let j=-28;j<=28;j++){
+    for(const {i,j,d} of offsets){
+      if(d>best)break
       const level=this.height(x+i/25,y+j/25,floor)
       if(level===null)continue
-      const score=i*i+j*j+(level-floor)**2*2
-      if(score<best){best=score;p=[x+i/25,y+j/25,level]}
+      const score=d+(level-floor)**2*2
+      if(score<best||score===best&&(i<row||i===row&&j<col)){
+        best=score;row=i;col=j;p=[x+i/25,y+j/25,level]
+      }
     }
     if(!p)throw Error('Sin piso para '+name)
     this.lift=this.vz=0

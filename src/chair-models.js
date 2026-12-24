@@ -6,7 +6,7 @@ import {chairBody,stackFrame} from './chairs.js'
 // Detach the original meshes while the house is decoded. Keep both index
 // buffers free of stationary copies, including during reduced-detail travel.
 export function chairModels(meta){
- if(meta.bytes!==data.bytes)throw Error('Regenerá las sillas con node tools/chair-data.mjs')
+ if((meta.sourceBytes??meta.bytes)!==data.bytes)throw Error('Regenerá las sillas con node tools/chair-data.mjs')
  const models=data.list.map(()=>new Map())
  function detach(id,c,v,index){
    const runs=data.chunks[id]

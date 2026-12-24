@@ -3,6 +3,9 @@
   "version": "1.0.0",
   "description": "La Crypta en Three.js",
   "scripts": {
+    "bench:world": "node tools/world-bench.mjs",
+    "test:assets": "node tools/check-house.mjs && node tools/static-http.mjs",
+    "test:shadows": "node tools/shadow-regions.mjs && node tools/shadow-check.mjs",
     "lab": "node tools/mp-lab.mjs",
     "build:candidate": "vite build --mode multiplayer-private --base=./ --outDir work/multiplayer/candidate",
     "test:rules": "node tools/mp-history.mjs && node tools/mp-leases.mjs && node tools/mp-pool.mjs && node tools/mp-flights.mjs && node tools/mp-admin.mjs && node tools/mp-falls.mjs && node tools/mp-time.mjs",

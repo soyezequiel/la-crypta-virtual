@@ -1,6 +1,7 @@
 import {launchTestBrowser} from './test-browser.mjs'
 import assert from 'node:assert/strict'
 import {resolve,sep} from 'node:path'
+import {readFileSync} from 'node:fs'
 
 // Serve the built application from disk, including in offline environments.
 // No relay, wallet, account or local signature archive is contacted.
@@ -22,7 +23,26 @@ try{
       assert(path.startsWith(root+sep))
       await route.fulfill({path})
     })
+    const first=JSON.parse(readFileSync('dist/house.json')).streams[0]
+    if(mobile){
+      // Browsers can deny persistent storage even on a secure origin.
+      await p.addInitScript(()=>Object.defineProperty(window,'caches',{
+        get(){throw new DOMException('Storage blocked','SecurityError')}
+      }))
+    }else{
+      // A bad cached gzip must be discarded before the visitor retries.
+      await p.goto(origin+'/house.json')
+      await p.evaluate(async file=>{
+        const cache=await caches.open('crypta-geometry:/')
+        await cache.put(file,new Response('truncated'))
+      },first)
+    }
     await p.goto(origin+'/')
+    if(!mobile){
+      await p.waitForSelector('#retry',{timeout:90000})
+      assert(await p.evaluate(async file=>!(await caches.match(file)),first))
+      await p.click('#retry')
+    }
     await p.waitForSelector('#enter',{timeout:90000})
     p.setDefaultTimeout(7000)
     const go=i=>p.evaluate(id=>crypta.go(id),i)

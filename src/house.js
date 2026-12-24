@@ -62,11 +62,11 @@ export async function loadHouse(scene,report){
   }
   const files=['radiance.png','probes.jpg',...maps.flatMap(m=>[m+'.jpg',m+'-nr.jpg'])]
   let loaded=0
-  const [meta,boxes,sky,textures,geometry,flag,lawn,climbers,motion]=await Promise.all([
-    get('house.json').then(r=>r.json()),get('probes.json').then(r=>r.json()),
+  const [meta,boxes,sky,textures,flag,lawn,climbers,motion]=await Promise.all([
+    get('house.json').then(r=>r.json()).then(meta=>({...meta,geometry:geometryStreams(meta.streams)})),
+    get('probes.json').then(r=>r.json()),
     new HDRLoader().loadAsync(asset('sky.hdr')),
     Promise.all(files.map(async f=>{let t=await texture(f);report(++loaded*4);return t})),
-    get('house.bin').then(r=>r.body.pipeThrough(new DecompressionStream('gzip'))),
     texture('gadsden.svg'),loader.loadAsync(lawnURL),loader.loadAsync(climbersURL),
     compactStart?motionIndices().catch(e=>{console.warn(e);return null}):null,decoder.ready
   ])
@@ -127,17 +127,23 @@ export async function loadHouse(scene,report){
   const clusters=[],walls=[],shrubTips=[]
   let trimmedLeaves=0
   let pos=0,last=performance.now()
-  const table=motion&&new Uint32Array(motion,0,1)[0]===meta.bytes?
+  const table=motion&&new Uint32Array(motion,0,1)[0]===(meta.sourceBytes??meta.bytes)?
     new Uint32Array(motion,4,meta.chunks.length*2):null
   let cursor=table?4+table.byteLength:0
   const chairs=chairModels(meta)
-  for await (const [c,bytes] of readChunks(geometry,meta)) {
+  for await (const [id,c,bytes] of readChunks(meta)) {
+    const slot=id*2,length=table?.[slot]
+    if(!c.count){
+      if(length)cursor+=table[slot+1]
+      continue
+    }
     const buffer=new ArrayBuffer(c.n*20)
     decoder.decodeVertexBuffer(new Uint8Array(buffer),c.n,20,bytes.subarray(0,c.v))
     // WebGL reserves the maximum index for primitive restart.
     let index=c.n<=65535?new Uint16Array(c.count):new Uint32Array(c.count)
-    decoder.decodeIndexBuffer(new Uint8Array(index.buffer),c.count,index.BYTES_PER_ELEMENT,bytes.subarray(c.v,c.v+c.i))
-    pos+=c.v+c.i
+    const decode=c.mask?decoder.decodeIndexSequence:decoder.decodeIndexBuffer
+    decode(new Uint8Array(index.buffer),c.count,index.BYTES_PER_ELEMENT,bytes.subarray(c.v,c.v+c.i))
+    pos+=c.v+c.i+(c.mask||0)
     const g=new T.BufferGeometry()
     const short=new T.InterleavedBuffer(new Uint16Array(buffer),10)
     // A second byte view would upload the entire interleaved stream twice.
@@ -158,19 +164,28 @@ export async function loadHouse(scene,report){
       }
     }
     clearCloth(c,short.array)
-    const filter=chairs.detach(clusters.length,c,short.array,index)
+    const filter=chairs.detach(id,c,short.array,index)
     if(filter)index=filter(index)
-    const count=trimPlants(c,short.array,index,p=>{if(trimmedLeaves++%7===0)shrubTips.push(p)})
+    const count=c.mask?c.count:trimPlants(c,short.array,index,p=>{if(trimmedLeaves++%7===0)shrubTips.push(p)})
     g.setDrawRange(0,count)
     // Keep both levels in one GPU buffer so switching never uploads geometry.
-    const slot=clusters.length*2,length=table?.[slot]
     let indices=index,fast
     if(length){
       const size=table[slot+1]
       indices=new index.constructor(count+length)
       indices.set(index.subarray(0,count))
-      const dst=new Uint8Array(indices.buffer,count*index.BYTES_PER_ELEMENT)
-      decoder.decodeIndexBuffer(dst,length,index.BYTES_PER_ELEMENT,new Uint8Array(motion,cursor,size))
+      const reducedIndex=c.mask?new Uint32Array(length):indices.subarray(count)
+      decoder.decodeIndexBuffer(new Uint8Array(reducedIndex.buffer,reducedIndex.byteOffset),length,reducedIndex.BYTES_PER_ELEMENT,new Uint8Array(motion,cursor,size))
+      if(c.mask){
+        const live=bytes.subarray(c.v+c.i),map=new Uint32Array(c.sourceN)
+        let next=0
+        for(let j=0;j<c.sourceN;j++)if(live[j>>3]&(1<<(j&7)))map[j]=next++
+        for(let j=0;j<length;j++){
+          const old=reducedIndex[j]
+          if(!(live[old>>3]&(1<<(old&7))))throw Error('Regenerá motion.bin con npm run compact')
+          indices[count+j]=map[old]
+        }
+      }
       cursor+=size
       const reduced=filter?filter(indices.subarray(count)).length:length
       fast={start:count,count:reduced,ranges:runs(c,short.array,indices,count,reduced)}
@@ -206,19 +221,73 @@ export async function loadHouse(scene,report){
   return home
 }
 
+function geometryStreams(files){
+  // Chromium may evict the entire model from the HTTP cache between visits.
+  // Only persist content-addressed chunks. A blocked cache or quota failure
+  // leaves the network path available, including on HTTP over the LAN.
+  const cache=async()=>{
+    if(!files||!window.isSecureContext)return
+    try{
+      const store=await caches.open('crypta-geometry:'+new URL('.',location.href).pathname)
+      const keep=new Set(files.map(f=>new URL(asset(f),location.href).href))
+      for(const key of await store.keys())if(!keep.has(key.url))store.delete(key).catch(()=>{})
+      return store
+    }catch{}
+  }
+  const store=cache()
+  async function open(file){
+    const saved=await store,url=asset(file)
+    const hit=await saved?.match(url).catch(()=>null)
+    if(hit)return {response:hit,discard:()=>saved.delete(url).catch(()=>{})}
+    const response=await get(file)
+    if(!saved)return {response}
+    const write=saved.put(url,response.clone()).catch(()=>{})
+    return {response,discard:()=>write.then(()=>saved.delete(url)).catch(()=>{})}
+  }
+  // Start the first requests while textures load. Bound the number of
+  // unread response bodies so they cannot monopolize HTTP/1 connections.
+  const names=files??['house.bin']
+  const request=i=>open(names[i]).catch(error=>({error}))
+  const pending=names.slice(0,2).map((_,i)=>request(i))
+  return (async function*(){
+    for(let i=0;i<names.length;i++){
+      const chunk=await pending.shift()
+      if(chunk.error)throw chunk.error
+      yield chunk
+      if(i+2<names.length)pending.push(request(i+2))
+    }
+  })()
+}
+async function* inflate(responses){
+  for await(const {response,discard} of responses){
+    const reader=response.body.pipeThrough(new DecompressionStream('gzip')).getReader()
+    let complete=false
+    try{
+      for(;;){
+        const {done,value}=await reader.read()
+        if(done){complete=true;break}
+        yield value
+      }
+    }finally{
+      if(!complete)await discard?.()
+      reader.releaseLock()
+    }
+  }
+}
 // A gzip block may end anywhere inside a mesh. Reuse one scratch buffer and
 // consume the trailer as well, so truncated or oversized streams still fail.
-async function* readChunks(stream,{chunks,bytes}){
-  const reader=stream.getReader()
-  const scratch=new Uint8Array(Math.max(...chunks.map(c=>c.v+c.i)))
+async function* readChunks({geometry,chunks,bytes}){
+  const reader=inflate(geometry)
+  const chunkSize=c=>c.v+c.i+(c.mask||0)
+  const scratch=new Uint8Array(Math.max(...chunks.map(chunkSize)))
   let block=new Uint8Array(0),offset=0,total=0
   try{
-    for(const c of chunks){
-      const length=c.v+c.i
+    for(const [id,c] of chunks.entries()){
+      const length=chunkSize(c)
       let copied=0
       while(copied<length){
         if(offset===block.length){
-          const next=await reader.read()
+          const next=await reader.next()
           if(next.done)throw Error('Archivo de geometría incompleto')
           block=next.value
           offset=0
@@ -229,11 +298,11 @@ async function* readChunks(stream,{chunks,bytes}){
         copied+=n
       }
       total+=length
-      yield [c,scratch]
+      yield [id,c,scratch]
     }
-    if(total!==bytes||offset!==block.length||!(await reader.read()).done)
+    if(total!==bytes||offset!==block.length||!(await reader.next()).done)
       throw Error('Tamaño de geometría incorrecto')
   }finally{
-    reader.releaseLock()
+    await reader.return()
   }
 }

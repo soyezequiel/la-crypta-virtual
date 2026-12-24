@@ -9,6 +9,25 @@ const doors=new Doors([],JSON.parse(fs.readFileSync('public/house.json')).openin
 doors.list[0].open=false
 doors.step(1,{x:7,y:10,z:4.95})
 const walker = new Walker(new PerspectiveCamera(), fs.readFileSync('public/walk.bin'),doors)
+function checkPlacement(view){
+  let [,time,[x,y,z]]=view
+  if(time===340){y=29.2;z=2.92}
+  const floor=Math.round((z-1.56+.4)*25)
+  let best=Infinity,point
+  for(let i=-28;i<=28;i++)for(let j=-28;j<=28;j++){
+    const level=walker.height(x+i/25,y+j/25,floor)
+    if(level===null)continue
+    const cost=i*i+j*j+2*(level-floor)**2
+    if(cost<best){best=cost;point=[x+i/25,y+j/25,level]}
+  }
+  walker.place(view)
+  assert.deepEqual([walker.camera.position.x,walker.camera.position.y,walker.level],point)
+}
+for(const view of views)checkPlacement(view)
+const height=walker.height
+walker.height=(x,y,floor)=>x===0&&y===0?floor+1:x===-.04&&y===-.04?floor:null
+checkPlacement(['Tie',null,[0,0,1.56],[1,1,1.56]])
+walker.height=height
 const id=(x,y,z)=>z*375000+y*300+x
 const pt=k=>[k%300,Math.floor(k/300)%1250,Math.floor(k/375000)]
 function at(i){

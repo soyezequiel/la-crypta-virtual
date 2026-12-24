@@ -1,6 +1,7 @@
 import * as T from 'three'
 import {occlusion,fixtureRuns} from './visibility'
 import {createMirrors} from './mirrors'
+import {shadowRegions} from './shadow-regions.js'
 import {initialQuality,profiles} from './quality'
 import meteor from './meteor.glsl?raw'
 import finish from './finish.glsl?raw'
@@ -30,7 +31,9 @@ export function optics(renderer,scene,camera,{clusters,walls,sun,sky,night,setTe
  const mirrors=createMirrors(scene,camera,doors,night)
  const visibility=occlusion(walls),fixed=[]
  function addStatic(m,bounds=new T.Box3().setFromObject(m)){
-   fixed.push({m,bounds,lo:bounds.min.toArray(),hi:bounds.max.toArray(),ranges:fixtureRuns(m)})
+   const item={m,bounds,lo:bounds.min.toArray(),hi:bounds.max.toArray(),ranges:fixtureRuns(m)}
+   fixed.push(item)
+   regions.register(item)
  }
  for(const c of clusters){
    if(c.leaf){
@@ -57,6 +60,9 @@ export function optics(renderer,scene,camera,{clusters,walls,sun,sky,night,setTe
  windowCam.position.copy(windowCenter).addScaledVector(sun,8)
  windowCam.lookAt(windowCenter)
  const local=shadowTarget(profile.window)
+ const regions=shadowRegions(renderer,scene,[{target:mask,camera:shadow},{target:local,camera:windowCam}],visibility)
+ for(const cluster of clusters)regions.register(cluster)
+ renderer.domElement.addEventListener('webglcontextrestored',regions.reset)
  const moving=new T.Scene()
  const lightFrustum=new T.Frustum(),lightBox=new T.Box3()
  windowCam.updateMatrixWorld()
@@ -106,8 +112,7 @@ export function optics(renderer,scene,camera,{clusters,walls,sun,sky,night,setTe
    scene.overrideMaterial=depthOnly
    try{
      if(profile.shadow){
-       renderer.setRenderTarget(mask);renderer.render(scene,shadow)
-       renderer.setRenderTarget(local);renderer.render(scene,windowCam)
+       regions.update()
      }else{
        baked=shadowTarget(profile.window)
        for(const {m} of leaves)m.visible=false
@@ -220,6 +225,7 @@ export function optics(renderer,scene,camera,{clusters,walls,sun,sky,night,setTe
    renderer.setRenderTarget(null)
    baked?.dispose()
    baked=null
+   regions.reset()
    // Sample count can change even when both profiles fit at native size.
    if(hdr.samples!==profile.samples){
      hdr.dispose()

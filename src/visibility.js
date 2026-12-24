@@ -149,7 +149,7 @@ export function occlusion(panels) {
     return blocker&&(!turning||blocker.visible)
   }
   const changed = []
-  function trim(cluster,frustum,travel) {
+  function trim(cluster,frustum,travel,shadow=false) {
     const {m,fast} = cluster
     const g = m.geometry
     const ranges=travel&&fast?fast.ranges:cluster.ranges
@@ -160,8 +160,8 @@ export function occlusion(panels) {
     if(!ranges)return
     let group
     for(const range of ranges){
-      if(!frustum.intersectsBox(range.box)||hidden(range,range.lo,range.hi))continue
-      if(!group||range.start-group.start-group.count>=3*2048){
+      if(!frustum.intersectsBox(range.box)||!shadow&&hidden(range,range.lo,range.hi))continue
+      if(!group||range.start-group.start-group.count>=3*(shadow?1024:2048)){
         group=range.group??={start:range.start,count:0,materialIndex:0}
         g.groups.push(group)
       }
@@ -173,8 +173,8 @@ export function occlusion(panels) {
       g.groups.length=0
       return
     }
-    // Scope temporary draw groups to the main pass. Shadow cameras, the
-    // reflection probe and interaction raycasts must see the complete mesh.
+    // Temporary groups belong to one pass. Restore before another camera
+    // or an interaction raycast uses this geometry.
     cluster.material??=[m.material]
     m.material=cluster.material
   }

@@ -64,6 +64,8 @@ Con el lanzador principal en marcha podés [ver el balcón desde el jardín](htt
 
 ## Calidad gráfica
 
+[Rendimiento: mediciones, límites y reproducción](docs/rendimiento.md). Después de `npm run build`, usá `npm run bench:world` para medir la entrada, la recarga y cinco recorridos en calidad Alta. `npm run test:assets` verifica la geometría compilada, los índices de movimiento y el servidor HTTP.
+
 Abrí **Ajustes → Calidad gráfica** desde el menú o al pausar el recorrido. El cambio se aplica en el momento y se guarda en ese navegador. **Restablecer** recupera el perfil recomendado y los demás ajustes iniciales.
 
 | Perfil | Uso | Resolución interna máxima | Efectos |
@@ -84,7 +86,7 @@ Para buscar tirones, girá dos veces en el salón de billar y después abrí y c
 
 La cámara omite bloques de triángulos fuera de cuadro o completamente tapados por superficies opacas, incluidos los muebles y herrajes. Al girar desde el mismo punto se reutiliza la proyección sobre las paredes. Al caminar o mover una puerta se actualizan las comprobaciones afectadas. La pasada de profundidad conserva los vértices de las paredes en la GPU y actualiza únicamente los índices que necesita. Se mantienen los perfiles de resolución, texturas y efectos.
 
-Si cambiás `house.bin`, `house.json`, el recorte de plantas o los materiales repetidos de `public`, ejecutá `npm run compact` antes de `npm run build`. El generador usa Chrome y meshoptimizer para actualizar `src/compact`. Con la versión compilada, `npm run test:mobile-motion` comprueba el giro táctil, los niveles de detalle y la recuperación de la resolución en Chrome emulado. `npm run test:mobile` mide el costo de renderizado en la GPU de la PC.
+Si cambiás `house.bin`, `house.json`, el recorte de plantas o los materiales repetidos de `public`, ejecutá `npm run compact` antes de `npm run build`. El generador usa Chrome y meshoptimizer para actualizar `src/compact`. La compilación genera `dist/house.json` y las partes de la geometría en `dist/assets/`. Publicá el directorio completo, sin reemplazar esos archivos con los de `public`. Con la versión compilada, `npm run test:mobile-motion` comprueba el giro táctil, los niveles de detalle y la recuperación de la resolución en Chrome emulado. `npm run test:mobile` mide el costo de renderizado en la GPU de la PC.
 
 - `npm run build` y luego `npm run test:mobile` miden ocho giros en Chrome con pantalla táctil emulada. El tiempo medido corresponde a la GPU y CPU de la PC.
 - `npm run test:quality` comprueba los valores iniciales, el cambio de perfil, la rotación, la persistencia y el botón Restablecer.

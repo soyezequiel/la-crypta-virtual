@@ -1,7 +1,12 @@
 import {defineConfig} from 'vite'
 import {publicRelays,zapProfileRelay} from './src/local-relays.js'
+import {packHouse} from './tools/pack-house.mjs'
 export default defineConfig(({mode})=>({
  plugins: [{
+   name:'pack-house',
+   apply:'build',
+   writeBundle({dir}){return packHouse(dir)}
+ },{
    name: 'local-multiplayer-network',
    apply: () => ['multiplayer-local','multiplayer-test'].includes(mode),
    config() {
