@@ -70,13 +70,15 @@ Abrí **Ajustes → Calidad gráfica** desde el menú o al pausar el recorrido. 
 
 | Perfil | Uso | Resolución interna máxima | Efectos |
 | --- | --- | --- | --- |
-| Rendimiento | Predeterminado en celulares | 0,6 megapíxeles | Texturas de materiales a 1024 px, sombras locales y reflejos del entorno. Se omiten los reflejos en pantalla y los rayos volumétricos. |
+| Rendimiento | Predeterminado en celulares, Radeon integradas reconocidas y renderizado por software | 0,36 megapíxeles en movimiento y 0,6 al frenar | Texturas de materiales a 1024 px, sombras locales y reflejos del entorno. Se omiten los reflejos en pantalla y los rayos volumétricos. |
 | Equilibrada | Intermedio para ambos dispositivos | 1,35 megapíxeles | Texturas completas, reflejos en pantalla y luz volumétrica con menos muestras. |
-| Alta | Predeterminado en computadoras | 3 megapíxeles | Calidad original con suavizado MSAA 4× y todos los efectos. |
+| Alta | Predeterminado en las demás computadoras | 3 megapíxeles | Calidad original con suavizado MSAA 4× y todos los efectos. |
 
 Al iniciar en **Rendimiento**, el visor descarga las texturas de materiales en WebP de 1024 px. Si elegís Equilibrada o Alta, carga las originales antes de cambiar de perfil. Los tres perfiles requieren WebGL 2 y el mismo atlas de iluminación.
 
-Durante los giros y las caminatas, Rendimiento limita la resolución interna a un píxel por píxel CSS. Cuando se inicia en este perfil, también prepara una versión simplificada de las superficies y la vegetación. Al frenar, recupera la geometría completa y suaviza la imagen en seis cuadros. Los controles y los textos de la interfaz mantienen su resolución.
+Al caminar, girar o mover una puerta, **Rendimiento** simplifica la geometría y limita la resolución interna a 360.000 píxeles y un píxel por píxel CSS. Al frenar, recupera el detalle y suaviza la imagen en seis cuadros. Los controles y los textos mantienen su resolución. También funciona si cambiás a Rendimiento desde Ajustes, sin recargar. La primera vez puede tardar un momento en preparar los modelos.
+
+La selección inicial usa el nombre de la gráfica que informa WebGL. Si el navegador oculta ese dato, podés elegir el perfil manualmente. Para medir en tu PC, agregá `?fps=1` a la dirección y girá en el salón de billar o caminá por el jardín. El contador se oculta cuando el visor deja de dibujar.
 
 ## Probar en el celular
 
@@ -100,6 +102,8 @@ Si cambiás `house.bin`, `house.json`, el recorte de plantas o los materiales re
 [Guía de presentación, QR y moderación](CC.md) · [Muro en vivo](review/cc-signed.jpg) · [Firma desde el celular](review/cc-phone.jpg) · [Estrella de 10.000 sats simulados](review/cc-meteor.jpg)
 
 El recorrido individual permite compartir la visita en la red. Para la transmisión, [CC por Internet.cmd](<tools/windows/CC por Internet.cmd>) genera un enlace público temporal. En el recorrido elegí **Muro de firmas** y **Cielo de zaps**. El QR de las capturas es de prueba. Usá el que aparece al abrir la web.
+
+Al explorar, acercate a 2 metros o menos del muro y apuntá a la pared. Mantené **E** durante 0,6 segundos o tocá **Interactuar con el muro** en el celular. Elegí **Dejar mi firma** para dibujar, **Ver firmas** para consultar el archivo o **Salir** para retomar el recorrido. También podés abrir el muro y su QR desde el selector de ambientes.
 
 ## Recorrido
 

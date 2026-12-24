@@ -6,8 +6,9 @@ import {trimPlants,maps} from '../src/house-data.js'
 
 const dir='src/compact'
 mkdirSync(dir,{recursive:true})
-const browser=await chromium.launch({channel:'chrome'})
-try{
+if(!process.argv.includes('--motion-only')){
+ const browser=await chromium.launch({channel:'chrome'})
+ try{
   const page=await browser.newPage()
   for(const map of maps)for(const suffix of ['','-nr']){
     const name=map+suffix
@@ -23,7 +24,8 @@ try{
     },'data:image/jpeg;base64,'+src.toString('base64'))
     writeFileSync(dir+'/'+name+'.webp',Buffer.from(data,'base64'))
   }
-}finally{await browser.close()}
+ }finally{await browser.close()}
+}
 
 // Only store alternate triangle indices. Reuse the full-resolution vertices,
 // normals, UV seams and baked lighting, including the same plant cutouts.
@@ -68,11 +70,11 @@ for(const [id,c] of chunks.entries()){
       attrs[k+6]=v[d+9]/65535
     }
     return MeshoptSimplifier.simplifyWithAttributes(Uint32Array.from(solid),xyz,3,
-      attrs,7,[.05,.05,.05,1,1,.5,.5],null,Math.floor(solid.length/18)*3,.005,['ErrorAbsolute'])[0]
+      attrs,7,[.05,.05,.05,1,1,.5,.5],null,Math.floor(solid.length/24)*3,.009,['ErrorAbsolute','Prune'])[0]
   }
   const base=simplifySolid()
   const green=plants.length<300?plants:MeshoptSimplifier.simplify(Uint32Array.from(plants),xyz,3,
-    Math.floor(plants.length/18)*3,.017,['ErrorAbsolute','Prune'])[0]
+    Math.floor(plants.length/30)*3,.028,['ErrorAbsolute','Prune'])[0]
   const lod=new Uint32Array(base.length+green.length)
   lod.set(base)
   lod.set(green,base.length)

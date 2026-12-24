@@ -11,7 +11,7 @@ import {panels,runs} from './visibility'
 import lawnURL from './lawn.webp'
 import climbersURL from './climbers.webp'
 import {maps,trimPlants} from './house-data'
-import {initialQuality} from './quality'
+import {appendDetail} from './motion-detail.js'
 import motionURL from './compact/motion.bin?url'
 
 const surface=chairShadow+houseSurface
@@ -44,9 +44,9 @@ function lookup(materials){
   t.needsUpdate=true
   return t
 }
-export async function loadHouse(scene,report){
+export async function loadHouse(scene,report,quality){
   const loader=new T.TextureLoader()
-  const compactStart=initialQuality()==='performance'
+  const compactStart=quality==='performance'
   const texture=async name=>{
     const small=compactStart&&compactMaps['./compact/'+name.replace(/\.jpg$/,'.webp')]
     const t=await loader.loadAsync(small||asset(name))
@@ -127,16 +127,10 @@ export async function loadHouse(scene,report){
   const clusters=[],walls=[],shrubTips=[]
   let trimmedLeaves=0
   let pos=0,last=performance.now()
-  const table=motion&&new Uint32Array(motion,0,1)[0]===(meta.sourceBytes??meta.bytes)?
-    new Uint32Array(motion,4,meta.chunks.length*2):null
-  let cursor=table?4+table.byteLength:0
+  const pending=new Map()
   const chairs=chairModels(meta)
   for await (const [id,c,bytes] of readChunks(meta)) {
-    const slot=id*2,length=table?.[slot]
-    if(!c.count){
-      if(length)cursor+=table[slot+1]
-      continue
-    }
+    if(!c.count)continue
     const buffer=new ArrayBuffer(c.n*20)
     decoder.decodeVertexBuffer(new Uint8Array(buffer),c.n,20,bytes.subarray(0,c.v))
     // WebGL reserves the maximum index for primitive restart.
@@ -168,29 +162,7 @@ export async function loadHouse(scene,report){
     if(filter)index=filter(index)
     const count=c.mask?c.count:trimPlants(c,short.array,index,p=>{if(trimmedLeaves++%7===0)shrubTips.push(p)})
     g.setDrawRange(0,count)
-    // Keep both levels in one GPU buffer so switching never uploads geometry.
-    let indices=index,fast
-    if(length){
-      const size=table[slot+1]
-      indices=new index.constructor(count+length)
-      indices.set(index.subarray(0,count))
-      const reducedIndex=c.mask?new Uint32Array(length):indices.subarray(count)
-      decoder.decodeIndexBuffer(new Uint8Array(reducedIndex.buffer,reducedIndex.byteOffset),length,reducedIndex.BYTES_PER_ELEMENT,new Uint8Array(motion,cursor,size))
-      if(c.mask){
-        const live=bytes.subarray(c.v+c.i),map=new Uint32Array(c.sourceN)
-        let next=0
-        for(let j=0;j<c.sourceN;j++)if(live[j>>3]&(1<<(j&7)))map[j]=next++
-        for(let j=0;j<length;j++){
-          const old=reducedIndex[j]
-          if(!(live[old>>3]&(1<<(old&7))))throw Error('Regenerá motion.bin con npm run compact')
-          indices[count+j]=map[old]
-        }
-      }
-      cursor+=size
-      const reduced=filter?filter(indices.subarray(count)).length:length
-      fast={start:count,count:reduced,ranges:runs(c,short.array,indices,count,reduced)}
-    }
-    g.setIndex(new T.BufferAttribute(indices,1))
+    g.setIndex(new T.BufferAttribute(index.subarray(0,count),1))
     g.boundingSphere=new T.Sphere(new T.Vector3(.5,.5,.5),.867)
     const opaque=hi[1]>13.18&&c.lo[0]<10.42&&hi[2]>1.30?garden:materials[0]
     const material=c.leaf?new T.ShaderMaterial({
@@ -208,7 +180,11 @@ export async function loadHouse(scene,report){
       bounds.expandByVector(new T.Vector3(0,.29,.41))
     }
     if(!c.event)panels(c,short.array,index,m,walls)
-    clusters.push({m,leaf:c.leaf,center,lo:c.lo,hi,bounds,fast,ranges:runs(c,short.array,index,0,count)})
+    const cluster={m,leaf:c.leaf,center,lo:c.lo,hi,bounds,ranges:runs(c,short.array,index,0,count)}
+    clusters.push(cluster)
+    // The stream reuses its scratch buffer. Retain only the vertex bitset
+    // needed if the visitor switches to Performance after the initial load.
+    if(!c.leaf&&!c.glass&&c.count>=3000)pending.set(id,{cluster,filter,live:c.mask?bytes.slice(c.v+c.i,c.v+c.i+c.mask):null})
     scene.add(m)
     if(performance.now()-last>44){
       report(49+Math.floor(40*pos/meta.bytes))
@@ -216,7 +192,38 @@ export async function loadHouse(scene,report){
       last=performance.now()
     }
   }
-  const home={fireHeat:u.fireHeat,breeze:u.breeze,clusters,walls,shrubTips,setTextureQuality,loadOriginals,materials:meta.materials,probes:boxes,night:u.night,party:u.party,neon:u.neon,weathering:u.map1,brick:u.map4,grass:u.map3,panoramas:u.panos,openings:meta.openings,sky,sun:u.sunDir.value,chairs:[]}
+  function applyMotion(data){
+    if(!data||new Uint32Array(data,0,1)[0]!==(meta.sourceBytes??meta.bytes))return
+    const table=new Uint32Array(data,4,meta.chunks.length*2)
+    let cursor=4+table.byteLength
+    for(const [id,c] of meta.chunks.entries()){
+      const length=table[id*2],size=table[id*2+1]
+      const offset=cursor
+      cursor+=size
+      if(!length||!pending.has(id))continue
+      const {cluster,filter,live}=pending.get(id),g=cluster.m.geometry
+      const indices=new Uint32Array(length)
+      decoder.decodeIndexBuffer(new Uint8Array(indices.buffer),length,4,new Uint8Array(data,offset,size))
+      if(live){
+        const map=new Uint32Array(c.sourceN)
+        let next=0
+        for(let j=0;j<c.sourceN;j++)if(live[j>>3]&(1<<(j&7)))map[j]=next++
+        for(let j=0;j<length;j++){
+          const old=indices[j]
+          if(!(live[old>>3]&(1<<(old&7))))throw Error('Regenerá motion.bin con npm run compact')
+          indices[j]=map[old]
+        }
+      }
+      const fast=cluster.fast=appendDetail(g,filter?filter(indices):indices)
+      fast.ranges=runs(c,g.attributes.position.array,g.index.array,fast.start,fast.count)
+    }
+    pending.clear()
+  }
+  if(compactStart)applyMotion(motion)
+  function loadMotion(){
+    if(!compactStart)return motionIndices().then(applyMotion,e=>console.warn(e))
+  }
+  const home={fireHeat:u.fireHeat,breeze:u.breeze,clusters,walls,shrubTips,setTextureQuality,loadOriginals,loadMotion,materials:meta.materials,probes:boxes,night:u.night,party:u.party,neon:u.neon,weathering:u.map1,brick:u.map4,grass:u.map3,panoramas:u.panos,openings:meta.openings,sky,sun:u.sunDir.value,chairs:[]}
   chairs.build(scene,home)
   return home
 }

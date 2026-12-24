@@ -5,10 +5,22 @@ import assert from 'node:assert/strict'
 const server=await preview({build:{outDir:process.argv[2]||'dist'},preview:{host:'127.0.0.1',port:5195,strictPort:true}})
 const browser=await launchTestBrowser()
 try{
- for(const mobile of [true,false]){
+ let switched
+ for(const [mobile,gpu,initial] of [
+   [true,'Adreno (TM) 640','performance'],
+   [false,'ANGLE (AMD, AMD Radeon RX 6600 Direct3D11)','high'],
+   [false,'ANGLE (AMD, AMD Radeon(TM) Graphics (0x00001638) Direct3D11 vs_5_0 ps_5_0, D3D11)','performance']
+ ]){
   // The desktop viewport also exercises switching MSAA at unchanged resolution.
   const viewport=mobile?{width:390,height:844}:{width:960,height:540}
   const p=await browser.newPage({viewport,isMobile:mobile,hasTouch:mobile,deviceScaleFactor:mobile?3:1})
+  // Only substitute the adapter name. Rendering still runs on the host GPU.
+  await p.addInitScript(name=>{
+    const proto=WebGL2RenderingContext.prototype,read=proto.getParameter
+    proto.getParameter=function(key){
+      return key===0x9246?name:read.call(this,key)
+    }
+  },gpu)
   const errors=[]
   p.on('pageerror',e=>errors.push(e.message))
   p.on('console',m=>{if(/GL_INVALID|Shader Error|FRAMEBUFFER_INCOMPLETE|CONTEXT_LOST/.test(m.text()))errors.push(m.text())})
@@ -28,14 +40,42 @@ try{
    assert.deepEqual(status,[name,name,Math.floor(width*d),Math.floor(height*d),shadow,frame,name==='performance'?1024:2048,0])
    assert.deepEqual(errors,[])
   }
-  const initial=mobile?'performance':'high'
   await p.goto(server.resolvedUrls.local[0])
   await check(initial)
+  async function checkMotion(){
+    const result=await p.evaluate(()=>{
+      const {viewer,camera,go,doors,renderer}=crypta
+      const width=()=>viewer.u.imageTex.value.image.width
+      go(4)
+      viewer.render(1/60,true)
+      camera.rotateY(.01)
+      const moving=viewer.render(1/60),travel=width()
+      const still=viewer.render(1/60),full=width()
+      const door=doors.list.find(d=>d.parts[0].id==='main')
+      door.open=!door.open
+      doors.step(.12,{x:-100,y:-100,z:0})
+      viewer.refreshShadows()
+      viewer.render(1/60,false,true)
+      const swing=width()
+      viewer.render(1/60)
+      const files=performance.getEntriesByType('resource').map(e=>e.name.split('/').pop())
+      return {moving,still,travel,full,swing,rest:width(),error:renderer.getContext().getError(),
+        compact:files.some(f=>f.startsWith('motion-')),original:files.includes('dark_wood.jpg')}
+    })
+    console.log('Desktop motion',result)
+    assert(result.compact&&result.moving<result.still)
+    assert.equal(result.original,initial==='high')
+    assert.deepEqual([result.travel,result.full,result.swing,result.rest,result.error],[800,960,800,960,0])
+    return result.moving
+  }
+  if(!mobile&&initial==='performance')assert.equal(await checkMotion(),switched)
   await p.click('#settings')
   if(process.env.QUALITY_SHOTS)await p.screenshot({path:'work/quality-'+initial+'.png',scale:'css'})
-  for(const name of ['balanced','high','performance','balanced']){
-   await p.selectOption('#quality',name)
-   await check(name)
+  const saved=!mobile&&initial==='performance'?'high':'balanced'
+  for(const name of ['balanced','high','performance',saved]){
+    await p.selectOption('#quality',name)
+    await check(name)
+    if(!mobile&&initial==='high'&&name==='performance')switched=await checkMotion()
   }
   if(mobile){
    await p.setViewportSize({width:844,height:390})
@@ -44,10 +84,11 @@ try{
    if(process.env.QUALITY_SHOTS)await p.screenshot({path:'work/quality-landscape.png',scale:'css'})
   }
   await p.reload()
-  await check('balanced')
+  await check(saved)
   await p.click('#settings')
   await p.click('#reset')
   await check(initial)
+  assert.equal(await p.evaluate(key=>localStorage.getItem(key),'crypta.graphics.'+(mobile?'mobile':'desktop')),null)
   await p.close()
  }
 }finally{await browser.close();await server.close()}

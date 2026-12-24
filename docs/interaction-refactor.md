@@ -103,7 +103,7 @@ main → interactions/index → registry (rutas por intención) ← registro de 
 |---|---|---|
 |10|held|Centro usa carrying. Punto con held consume. La taza en mano admite apuntar.|
 |20|pickup|Un único aim arbitra props, sillas y reposición de bidón.|
-|30|wall|Firma o área vacía.|
+|30|wall|Al explorar, alcance de 2 m. E sostenida 600 ms o botón táctil. Un clic o toque directo se consume. En la vista del menú se pueden seleccionar firmas hasta 3,9 m.|
 |40|coffee|Panel antes que llenado y toma. Los últimos usan la barra de taza.|
 |50|postnet|Terminal antes que TV.|
 |60|play|Selector remoto, brasero, neón y mesa con sus reglas internas.|

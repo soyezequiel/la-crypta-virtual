@@ -1,5 +1,29 @@
 # Rendimiento del recorrido 3D
 
+## Perfil Rendimiento en PC
+
+Comparación puntual a 1280 × 720, Chromium 160, Windows, RTX 3080 Ti. Se inició con Rendimiento en ambas versiones. Cada giro usa 24 cuadros de preparación y 48 de medición con lectura sincronizada de WebGL. La tabla muestra triángulos medios enviados por cuadro y la mediana del tiempo por cuadro. La prueba en esta placa no permite estimar los FPS de una Radeon integrada.
+
+| Vista | Triángulos antes → después | Tiempo antes → después |
+| --- | ---: | ---: |
+| Salón de billar (4) | 949.758 → 724.063 | 4,7 → 4,2 ms |
+| Cochera (40) | 560.845 → 453.128 | 3,2 → 3,0 ms |
+| Jardín (47) | 1.129.319 → 890.129 | 3,5 → 3,4 ms |
+| Fachada (49) | 816.646 → 643.674 | 2,6 → 2,4 ms |
+| Postnet (82) | 873.600 → 687.814 | 4,1 → 3,8 ms |
+
+En movimiento, las pasadas de escena y posprocesado bajaron de 1032 × 580 a 800 × 450. La presentación final conserva el tamaño del lienzo. Los siete hashes de vistas en reposo coincidieron. La animación de la puerta dejó de forzar el detalle completo: al medir la puerta principal con actualización de sombras se pasó de 1.791.808 a 1.091.573 triángulos por cuadro.
+
+La preparación de los objetos fijos requiere tiempo de CPU. En esta corrida el menú apareció a los 15,8 s en frío (antes 16,1 s) y a los 5,4 s al recargar (antes 4,7 s). Los datos enviados mediante `bufferData` subieron de 339,6 a 341,3 MB. Son muestras individuales y pueden variar. Para repetir la prueba después de compilar, en PowerShell:
+
+```powershell
+$env:WORLD_QUALITY='performance'
+npm run bench:world
+Remove-Item Env:WORLD_QUALITY
+```
+
+`npm run test:quality` simula los nombres de adaptador y verifica el perfil inicial, la preferencia manual, la carga de geometría al cambiar de perfil y la recuperación del detalle al detener la cámara y las puertas. `npm run compact -- --motion-only` regenera únicamente los índices simplificados de la casa.
+
 ## Resultados frente a `b512876`
 
 Medianas de tres corridas por versión, Windows, Chromium Headless Shell 160.0.8195.19, GeForce RTX 3080 Ti, ANGLE D3D11, WebGL 2, Alta, 1280 × 720. MB en base decimal. La mejora supera 10× en la búsqueda de posiciones y en algunas transferencias. **No se alcanzó una aceleración general de 10×.**

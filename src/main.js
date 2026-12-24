@@ -41,6 +41,7 @@ import { Walker } from './walk'
 import {fleet,reflection} from './vehicles'
 import { neighborhood } from './neighborhood'
 import { optics } from './renderer'
+import { graphicsSettings } from './quality'
 import './style.css'
 import { reception } from './reception'
 import {interactions} from './interactions/index.js'
@@ -82,9 +83,10 @@ async function start(){
   // The root transform never moves. Children still update their own dirty matrices.
   scene.matrixAutoUpdate=false
   const renderer=new T.WebGLRenderer({canvas:$('#world'),powerPreference:'high-performance'})
+  const {initial,recommended,software}=graphicsSettings(renderer.getContext())
   const camera=new T.PerspectiveCamera(65,innerWidth/innerHeight,.03,120)
   const [home,views,spans,sight,clearance,slope,models,woodpileMaps,kitchenArt,paintings,yardArt]=await Promise.all([
-    loadHouse(scene,p=>$('#progress').value=p),
+    loadHouse(scene,p=>$('#progress').value=p,initial),
     get('views.json').then(r=>r.json()),get('walk.bin').then(r=>r.arrayBuffer()),
     ...['sight.bin','clearance.bin','slope.bin'].map(name=>get(name).then(r=>r.arrayBuffer())),fleet(),gardenTextures(),kitchenTexture(),decorationMaps(),gardenArt()
   ])
@@ -181,8 +183,6 @@ async function start(){
   if(flightKey())collectSetup(scene,doors,'flight',()=>flightSetup(scene,home))
   const futbol=metegol(scene,home)
   const monument=obelisk(scene,home,camera)
-  const gl=renderer.getContext(),info=gl.getExtension('WEBGL_debug_renderer_info')
-  const software=info&&/swiftshader|llvmpipe|software|basic render/i.test(gl.getParameter(info.UNMASKED_RENDERER_WEBGL))
   const simulate=fluidQuality(navigator,software)
   const cafe=coffee(scene,home,walker,sound,wake,furniture)
   const bottles=bottleControls(home,walker,sound,wake,cafe,[...home.clusters,...furniture,...fittings])
@@ -214,7 +214,7 @@ async function start(){
   },item=>{
     if(skyShow.zap(item)&&item.wallCoffee)cafe.paid(item.sats,item.payment)
   })
-  const viewer=optics(renderer,scene,camera,home,doors)
+  const viewer=optics(renderer,scene,camera,home,doors,initial)
   Object.assign(viewer.u,skyShow.uniforms)
   const environment=new T.WebGLCubeRenderTarget(256,{type:T.HalfFloatType,generateMipmaps:true,minFilter:T.LinearMipmapLinearFilter})
   const traffic=neighborhood(scene,camera,home,environment.texture,models)
@@ -251,10 +251,10 @@ async function start(){
   }
   walker.onInput=wake
   const wallBounds=fittings.find(({m})=>m.material.uniforms.art.value===ink)?.bounds
-  const mural=wall(ink,walker,sound,()=>surfaceChanged(wallBounds,ink),pay,()=>state.wallView())
+  const mural=wall(ink,walker,sound,()=>surfaceChanged(wallBounds,ink),pay,()=>state.wallView(),()=>state.wallVisible())
   const play=playthings(camera,table,smoke,home,layout,sound,viewer,wake,cafe,futbol)
   const connect=interactions({walker,viewer,pc,sound,monument,pay,cafe,wall:mural,bottles,play})
-  const state=controls(walker,viewer,go,views,sound,connect)
+  const state=controls(walker,viewer,go,views,sound,connect,recommended)
   const observer={camera,viewer,walker,state,wake}
   skyShow.alert.onclick=()=>state.skyView()
   for(const type of ['resize','keydown','keyup','pointerdown','pointerup','pointercancel','click'])
@@ -280,19 +280,23 @@ async function start(){
     const elapsed=(now-last)*.001
     const delta=Math.max(0,Math.min(.08,elapsed))
     last=now
+    let doorChanged=false
     if(state.active){
       // The first rAF timestamp may precede the input that woke us.
       if(delta>0)walker.tick(delta)
       if(doors.step(delta,camera.position)){
-        cut=true
+        doorChanged=true
         refreshPending=true
       }
       if(refreshPending && (now-shadowTime>175||doors.list.every(d=>d.blocked||d.t===Number(d.open)))){
         viewer.refreshShadows()
         shadowTime=now
         refreshPending=false
-        cut=true
+        doorChanged=true
       }
+      // A door animation is continuous motion. Keep the cheaper camera
+      // pass active until it stops, even when the shadow map is refreshed.
+      if(doorChanged&&viewer.quality!=='performance')cut=true
     }
     const pos=camera.position
     details.visible=pos.z<3.16 && pos.y<13.38 && pos.x<4.75
@@ -315,7 +319,7 @@ async function start(){
     const before=renderer.info.render.frame
     const changed=smoke.update(now,layout.active)
     home.fireHeat.value=smoke.heat
-    window.crypta.tris=viewer.render(delta,cut,dynamic||trafficChanged,changed,pc.visible||cafe.steaming)
+    window.crypta.tris=viewer.render(delta,cut,dynamic||trafficChanged||doorChanged,changed,pc.visible||cafe.steaming)
     trafficChanged=false
     cut=false
     if(++window.crypta.frames===2){$('#loading').hidden=true;$('#menu').hidden=false;document.body.classList.add('ready')}

@@ -5,7 +5,7 @@ import {slots,width,height,inaugural,year} from './wall-event'
 import {editor,pendingDrawing} from './wall-editor'
 import {contacts} from './contacts'
 
-export function wall(texture,walker,sound,invalidate,pay,focus){
+export function wall(texture,walker,sound,invalidate,pay,focus,selected){
  const {camera}=walker
  const request=new URLSearchParams(location.search).get('muro')
  let wanted=request,highlight=request,groups,index=0,ui,follow=true
@@ -20,8 +20,16 @@ export function wall(texture,walker,sound,invalidate,pay,focus){
  dock.hidden=true
  dock.innerHTML=`<button class="show-qr" title="Ampliar QR"><img hidden alt="QR para firmar desde el celular"></button>
  <strong>Firmá desde tu celu</strong><small></small>
- <button class="here">Firmar acá</button><button class="archive">Ver firmas</button>`
- document.body.append(panel,pad,dock)
+ <button class="here">Dejar mi firma</button><button class="archive">Ver firmas</button>`
+ const bar=document.createElement('dialog')
+ bar.className='wall-actions'
+ bar.setAttribute('aria-label','Muro de firmas')
+ bar.innerHTML=`<div>
+ <button class="here"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m4 16 13-13 4 4-13 13-5 1zM14 6l4 4"/></svg>Dejar mi firma</button>
+ <button class="archive"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>Ver firmas</button>
+ <button class="exit" autofocus><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></svg>Salir</button>
+ </div>`
+ document.body.append(panel,pad,dock,bar)
  const status=dock.querySelector('small')
  let share='',local=false
  net.ready.then(async url=>{
@@ -67,7 +75,7 @@ export function wall(texture,walker,sound,invalidate,pay,focus){
  refresh()
  if(groups[index].length)render(performance.now())
  function update(now,show){
-  if(highlight&&show){
+  if(highlight&&(show||bar.open)){
    const i=groups[index].findIndex(r=>r?.event.id===highlight)
    if(i>=0){
     const [x,y]=slots[i]
@@ -87,14 +95,16 @@ export function wall(texture,walker,sound,invalidate,pay,focus){
  }
  const plane=new Plane(new Vector3(1,0,0),-.352)
  const ray=new Raycaster(),hit=new Vector3()
- function target(e){
+ function target(e,exploring=false){
+  if(!exploring&&!bar.open&&!selected())return
   const p=camera.position
   if(p.x<.35||p.x>3.55||p.z<3.6||p.z>5.98||p.y<7.95||p.y>11.94)return
   camera.updateMatrixWorld()
   ray.setFromCamera(e?{x:e.clientX/innerWidth*2-1,y:1-e.clientY/innerHeight*2}:{x:0,y:0},camera)
-  if(!ray.ray.intersectPlane(plane,hit)||p.distanceTo(hit)>3.9)return
+  if(!ray.ray.intersectPlane(plane,hit)||p.distanceTo(hit)>(exploring?2:3.9))return
   const u=((hit.y-10.06)/3.35+.5)*2048,v=(.5-(hit.z-4.76)/1.96)*1200
   if(u<0||u>2048||v<0||v>1200)return
+  if(exploring)return true
   return groups[index][slotAt(u,v)]||true
  }
  function closeButton(el){
@@ -104,7 +114,14 @@ export function wall(texture,walker,sound,invalidate,pay,focus){
  function write(){
   panel.close()
   if(!ui){
-   ui=editor(pad,net,{see(id){wanted=highlight=id;refresh();render(performance.now());pad.close();focus()},
+   ui=editor(pad,net,{
+    see(id){
+     wanted=highlight=id
+     refresh()
+     render(performance.now())
+     pad.close()
+     if(!bar.open)focus()
+    },
     pay(c){sound.enable();pay.open(c)}})
    closeButton(pad)
    pad.onclose=()=>ui.cancel()
@@ -161,7 +178,7 @@ export function wall(texture,walker,sound,invalidate,pay,focus){
   focus()
   if(item!==true){card(item);return}
   display(`<small>MURO DE FIRMAS</small><h2>Dejá tu huella</h2>
-   <div></div><p></p><button class="primary">Firmar acá</button><button class="history">Archivo del muro</button>`)
+   <div></div><p></p><button class="primary">Dejar mi firma</button><button class="history">Archivo del muro</button>`)
   if(share){
    const a=document.createElement('a')
    a.href=share;a.target='_blank';a.rel='noopener';a.textContent=share
@@ -171,9 +188,32 @@ export function wall(texture,walker,sound,invalidate,pay,focus){
   panel.querySelector('.primary').onclick=write
   panel.querySelector('.history').onclick=archive
  }
+ // Leave the walker in place. Even a shared visit must not move the player
+ // to the menu's wall camera just to read or draw a signature.
+ function explore(resume){
+  const {yaw,pitch}=walker
+  function exit(e){
+   e.preventDefault()
+   bar.close()
+   bar.oncancel=bar.querySelector('.exit').onclick=null
+   walker.yaw=yaw
+   walker.pitch=pitch
+   walker.aim()
+   resume()
+  }
+  bar.oncancel=bar.querySelector('.exit').onclick=exit
+  bar.showModal()
+ }
+ bar.onclick=e=>{
+  if(e.target!==bar)return
+  const item=target(e)
+  if(item&&item!==true)card(item)
+ }
+ bar.querySelector('.here').onclick=write
+ bar.querySelector('.archive').onclick=archive
  dock.querySelector('.show-qr').onclick=()=>open(true)
  dock.querySelector('.here').onclick=()=>{sound.enable();write()}
  dock.querySelector('.archive').onclick=archive
  if(pendingDrawing())queueMicrotask(()=>{focus();write()})
- return {open,target,update,request,get active(){return panel.open||pad.open},get page(){return groups[index]}}
+ return {open,explore,target,update,request,get active(){return bar.open||panel.open||pad.open},get page(){return groups[index]}}
 }

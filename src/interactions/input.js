@@ -1,5 +1,5 @@
 // The tour still owns movement and pointer capture. Only actions enter here.
-export function bindInput({canvas,button,walker,state,send,modal,carrying,chargeSource,buttons}){
+export function bindInput({canvas,button,walker,state,send,modal,carrying,chargeSource,buttons,releaseInteract}){
   const {pick,toss,place,inspect,drop,restore,grab,fill,sip,put}=buttons
   const keys=new Map([['KeyE','interact'],['KeyR','return'],['KeyF','charge'],['KeyG','drop']])
   let throwing=false
@@ -53,6 +53,9 @@ export function bindInput({canvas,button,walker,state,send,modal,carrying,charge
       send(intent,'keyboard','key')
       return true
     },
-    keyUp(code){if(code==='KeyF')send('throw','keyboard','key')}
+    keyUp(code){
+      if(code==='KeyE')releaseInteract()
+      if(code==='KeyF')send('throw','keyboard','key')
+    }
   }
 }

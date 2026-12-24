@@ -71,8 +71,9 @@ try{
  await p.tap('#places')
  await p.locator('#rooms button').filter({hasText:'Muro de firmas'}).tap()
  await p.tap('#enter')
+ await p.evaluate(()=>crypta.walker.place(['Muro',null,[1.91,9.8,4.96],[.352,10.06,4.76]]))
  await p.tap('#use')
- await p.tap('.wall-panel .primary')
+ await p.tap('.wall-actions .here')
  const status=p.locator('.ink output')
  async function draw(){
   await p.tap('.sheet canvas')

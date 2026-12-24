@@ -1,10 +1,20 @@
-export function sceneActions({pc,sound,tip,viewer,monument,walker,play,pay,pause,close,wall}){
+export function sceneActions({pc,sound,tip,viewer,monument,walker,play,pay,pause,close,wall,wallInput}){
   const {doors,camera}=walker
   return [
     {id:'wall',priority:30,
-      detect:({pointer})=>wall.target(pointer),
-      describe:(_,item)=>item===true?'Dejar mi firma':'Ver firma',
-      execute(_,item){pause();close();wall.open(item)}},
+      detect:({pointer,active})=>wall.target(pointer,active),
+      describe:({inputType})=>inputType==='touch'?'Interactuar con el muro':'Mantené para interactuar con el muro',
+      execute({active,inputType,pointer},item){
+        if(!active){
+          if(pointer&&item===true)return 'consumed'
+          wall.open(item)
+          return
+        }
+        if(inputType==='ui'&&!pointer)return wallInput.open()
+        if(inputType==='keyboard'&&!pointer)wallInput.hold()
+        return 'consumed'
+      },
+      cancel:wallInput?.cancel},
     {id:'postnet',priority:50,
       detect:({pointer})=>pay.target(pointer),
       describe:(_,target)=>target==='tv'?'Ver top de zaps':'Usar postnet',

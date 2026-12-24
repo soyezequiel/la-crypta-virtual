@@ -14,7 +14,7 @@ Usá una sola ventana de servidor. Abrí el recorrido en Chrome con aceleración
 
 ## Durante la demo
 
-1. Elegí **Muro de firmas** en el selector. Dejá el QR lateral visible para ver cómo se dibujan las firmas. Con E o clic en la pared se amplía. Mostrá el QR actual del recorrido, porque las capturas de ensayo tienen una dirección de prueba.
+1. Elegí **Muro de firmas** en el selector. Dejá el QR lateral visible para ver cómo se dibujan las firmas. Tocá el propio QR para ampliarlo. Mostrá el QR actual del recorrido, porque las capturas de ensayo tienen una dirección de prueba.
 2. El invitado abre `firma.html` sin cargar la casa, dibuja con el dedo, elige un lugar y confirma. Puede usar una extensión NIP-07, una app compatible con Nostr Connect o una identidad de invitado creada en ese navegador. Nadie necesita ingresar una clave privada. El dibujo, el alias y la clave pública serán públicos. El alias es de libre elección y la identidad se distingue por su clave. Cada clave tiene una firma. El modo invitado depende del almacenamiento del navegador y no evita que una persona use varias claves.
 3. Al terminar, el visitante puede ver su firma o apoyar a Naranja o a La Crypta en el postnet. La invitación a café para Naranja activa la cafetera cuando llega el recibo del muro. En una firma nueva podés abrir la ficha, el perfil y la opción de zap. Para visitantes se abre Primal y el pago depende de que tengan una dirección Lightning configurada.
 4. Para el cielo seleccioná **Cielo de zaps**. Activa la noche y mira hacia arriba desde el jardín. Con N podés cambiar la hora durante la visita. Si entra un zap de día o bajo techo, pulsá **Ver el cielo** o elegí ese ambiente más tarde en la misma sesión. Las estrellas pendientes esperan hasta que estés al aire libre de noche.
@@ -22,7 +22,9 @@ Usá una sola ventana de servidor. Abrí el recorrido en Chrome con aceleración
 
 ## Firmar desde el celular
 
-En el recorrido tocá la pared y elegí **Firmar acá**. También podés entrar desde el QR. Dibujá, elegí un lugar y tocá **Firmar con Nostr**. Si el navegador ya tiene un firmante, podés usarlo o elegir **Conectar otra app Nostr**.
+Durante la exploración, acercate a 2 metros o menos y apuntá al muro. Tocá **Interactuar con el muro** y elegí **Dejar mi firma**. También podés entrar desde el QR o elegir **Muro de firmas** en el menú. Dibujá, elegí un lugar y tocá **Firmar con Nostr**. Si el navegador ya tiene un firmante, podés usarlo o elegir **Conectar otra app Nostr**.
+
+En la computadora, mantené **E** durante 0,6 segundos para abrir la barra. Si soltás la tecla o dejás de apuntar, se cancela. Con la barra abierta podés tocar una firma para ver su ficha. **Salir** te devuelve al recorrido donde estabas.
 
 Tocá **Abrir Primal o Amethyst**. Si el teléfono no abre tu app, copiá el enlace Nostr Connect y pegalo en la sección de firma remota de una app compatible. Aprobá la conexión y la firma solicitada para el muro. Volvé a la pestaña del recorrido y esperá a ver tu dibujo en la pared. Si cancelás o se vence el enlace, podés iniciar otro intento con el mismo dibujo.
 

@@ -1,6 +1,7 @@
 import {courtyardBlock} from './courtyard-block'
 import {streetFronts,sidewalk} from './villanueva'
 import {vehicles} from './vehicles'
+import {appendDetail} from './motion-detail.js'
 import * as T from 'three'
 import {seed} from './artwork'
 import fragmentShader from './neighborhood.glsl?raw'
@@ -73,9 +74,14 @@ export function neighborhood(scene,camera,{night,weathering,brick,grass},environ
   function flush(name,parent=scene){
     for(const [shape,items] of batches){
       const g=shape.clone()
-      // The ends of the distant wires, fronds and posts are almost always
-      // embedded in another piece. Keep the full cylinder for still views.
-      if(shape===post)g.userData.sides=g.groups[0].count
+      // Wires, fronds and branches: connect alternate vertices of the
+      // two eight-sided rings. Keep the full cylinder for still views.
+      if(shape.type==='CylinderGeometry'&&shape.parameters.radialSegments===8&&shape.parameters.heightSegments===1){
+        const sides=[]
+        for(let i=0;i<8;i+=2)sides.push(i,i+9,i+2,i+9,i+11,i+2)
+        g.userData.fast=appendDetail(g,sides)
+        g.clearGroups()
+      }
       g.setAttribute('surface',new T.InstancedBufferAttribute(Float32Array.from(items,i=>i[2]),1))
       const mesh=new T.InstancedMesh(g,material,items.length)
       items.forEach(([matrix,color],i)=>{mesh.setMatrixAt(i,matrix);mesh.setColorAt(i,color)})

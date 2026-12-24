@@ -2,7 +2,8 @@ import * as T from 'three'
 import {occlusion,fixtureRuns} from './visibility'
 import {createMirrors} from './mirrors'
 import {shadowRegions} from './shadow-regions.js'
-import {initialQuality,profiles} from './quality'
+import {profiles} from './quality'
+import {prepareFixtures} from './motion-detail.js'
 import meteor from './meteor.glsl?raw'
 import finish from './finish.glsl?raw'
 const vs=`varying vec2 st;void main(){st=uv;gl_Position=vec4(position.xy,0.,1.);}`
@@ -24,14 +25,14 @@ const target=(w,h,opts={})=>new T.WebGLRenderTarget(w,h,{type:T.HalfFloatType,..
 const quad=(frag,uniforms)=>new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({
  vertexShader:vs,fragmentShader:frag,uniforms,depthWrite:false,depthTest:false
 }))
-export function optics(renderer,scene,camera,{clusters,walls,sun,sky,night,setTextureQuality,loadOriginals,bottles,chairs},doors){
+export function optics(renderer,scene,camera,{clusters,walls,sun,sky,night,setTextureQuality,loadOriginals,loadMotion,bottles,chairs},doors,quality){
  const props=[...bottles,...chairs]
- let quality=initialQuality(),profile=profiles[quality]
+ let profile=profiles[quality]
  const prime=depthPanels(scene,camera,walls)
  const mirrors=createMirrors(scene,camera,doors,night)
  const visibility=occlusion(walls),fixed=[]
  function addStatic(m,bounds=new T.Box3().setFromObject(m)){
-   const item={m,bounds,lo:bounds.min.toArray(),hi:bounds.max.toArray(),ranges:fixtureRuns(m)}
+   const item={m,bounds,lo:bounds.min.toArray(),hi:bounds.max.toArray(),ranges:fixtureRuns(m),fast:m.geometry.userData.fast}
    fixed.push(item)
    regions.register(item)
  }
@@ -198,28 +199,33 @@ export function optics(renderer,scene,camera,{clusters,walls,sun,sky,night,setTe
    hdr.setSize(u.size.value.x,u.size.value.y)
    for(const rt of accumulation)rt.setSize(u.size.value.x,u.size.value.y)
    // Never resize the canvas or allocate a new framebuffer during a gesture.
-   const scale=quality==='performance'&&ratio>1?1:0
+   const scale=profile.motionPixels?Math.min(1,Math.sqrt(profile.motionPixels/(w*h))):ratio
+   const reduced=scale<ratio
    for(const rt of [travelHDR,travelColor]){
-     rt.setSize(scale?w:1,scale?h:1)
-     if(scale)renderer.initRenderTarget(rt)
+     rt.setSize(reduced?Math.max(1,Math.floor(w*scale)):1,reduced?Math.max(1,Math.floor(h*scale)):1)
+     if(reduced)renderer.initRenderTarget(rt)
    }
    camera.aspect=w/h
    resetView()
  }
  resize();window.addEventListener('resize',resize)
- let requested=quality
+ let requested=quality,motionReady
+ function prepareMotion(){
+   return motionReady??=Promise.all([loadMotion(),prepareFixtures(clusters,fixed)])
+ }
  async function setQuality(name){
    if(!Object.hasOwn(profiles,name))return
    requested=name
    if(name===quality)return
-   if(name!=='performance'){
-     try{await loadOriginals()}catch(e){
-       if(requested!==name)return
-       requested=quality
-       throw e
-     }
-     if(requested!==name||name===quality)return
+   try{
+     if(name==='performance')await prepareMotion()
+     else await loadOriginals()
+   }catch(e){
+     if(requested!==name)return
+     requested=quality
+     throw e
    }
+   if(requested!==name||name===quality)return
    quality=name
    profile=profiles[name]
    renderer.setRenderTarget(null)
@@ -244,9 +250,9 @@ export function optics(renderer,scene,camera,{clusters,walls,sun,sky,night,setTe
    if(plume)frame=Math.min(frame,4)
    if(dynamic)u.lens.value.set(1/camera.projectionMatrix.elements[0],1/camera.projectionMatrix.elements[5])
    const moved=lastPos.distanceToSquared(camera.position)>1e-9||lastRot.angleTo(camera.quaternion)>.00001
-   const travel=quality==='performance'&&moved&&!cut
+   const travel=quality==='performance'&&!cut&&(moved||doorRevision!==doors.revision)
    const downsample=travel&&travelHDR.width>1
-   if(dynamic||cut||moved){
+   if(dynamic||cut||moved||travel){
      frame=0
      lastPos.copy(camera.position);lastRot.copy(camera.quaternion)
    }
@@ -296,9 +302,7 @@ export function optics(renderer,scene,camera,{clusters,walls,sun,sky,night,setTe
    for(const item of fixed){
      const {m,lo,hi,bounds,ranges}=item
      m.visible=!m.userData.stored&&frustum.intersectsBox(bounds)&&!visibility.hidden(item,lo,hi)
-     if(m.visible&&ranges)visibility.trim(item,frustum,travel)
-     const sides=m.geometry.userData.sides
-     if(sides)m.geometry.drawRange.count=travel?sides:Infinity
+     if(m.visible&&(ranges||travel&&item.fast))visibility.trim(item,frustum,travel)
      const car=m.userData.car
      if(m.visible&&car){
        const distance=quality==='performance'?10:quality==='balanced'?18:28
@@ -336,6 +340,8 @@ export function optics(renderer,scene,camera,{clusters,walls,sun,sky,night,setTe
      renderer.compileAsync(meter,screen)]
    renderer.setRenderTarget(null)
    compiling.push(renderer.compileAsync(present,screen))
+   // Decode the lighter fixtures while the driver prepares the shaders.
+   if(quality==='performance')compiling.push(prepareMotion())
    await Promise.all(compiling)
    refreshShadows()
    renderer.setRenderTarget(null)

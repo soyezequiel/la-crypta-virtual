@@ -11,12 +11,35 @@ import {sceneActions} from './scene.js'
 export function interactions(world){
   const {walker,bottles,cafe,wall,pay,monument}=world
   const modal=()=>pay.active||wall.active
-  return function connect({state,canvas,button,touch,tip,pause,close}){
+  return function connect({state,canvas,button,touch,tip,pause,close,pauseForWall}){
     const list=registry(()=>{if(state.active)walker.onInput?.()})
     const actions=resolver(list)
+    const holdMs=600
+    let timer
+    function cancel(){
+      if(timer===undefined)return
+      clearTimeout(timer)
+      timer=undefined
+      button.classList.remove('wall-hold')
+    }
+    function open(){
+      wall.explore(pauseForWall())
+    }
+    function hold(){
+      if(timer!==undefined)return
+      button.style.setProperty('--hold-duration',holdMs+'ms')
+      button.classList.add('wall-hold')
+      timer=setTimeout(()=>{
+        cancel()
+        if(!state.active||document.hidden||modal())return
+        // Resolve again without dispatching E to a different object.
+        const next=actions.resolve(context('interact','keyboard',true,false))
+        if(next.status==='available'&&next.definition.id==='wall')open()
+      },holdMs)
+    }
     list.group(handActions(bottles))
     list.group(coffeeActions(cafe))
-    list.group(sceneActions({...world,tip,pause,close}))
+    list.group(sceneActions({...world,tip,pause,close,wallInput:{hold,cancel,open}}))
     const show=prompt(button,document.querySelector('#tip'))
     const preview=context('interact','mouse',true,false)
     state.prompt=sample=>{
@@ -24,7 +47,9 @@ export function interactions(world){
       preview.active=state.active
       preview.modal=modal()
       preview.sample=sample
-      show(actions.resolve(preview),!touch.hidden,preview)
+      const selected=actions.resolve(preview)
+      if(timer!==undefined&&selected.definition?.id!=='wall')cancel()
+      show(selected,!touch.hidden,preview)
       preview.sample=null
     }
     state.interactions={register:list.register,group:list.group,enable:list.enable,send}
@@ -33,7 +58,7 @@ export function interactions(world){
       const status=actions.dispatch(context(intent,type,state.active,modal(),null,source,x,y))
       return status==='executed'||status==='consumed'
     }
-    const input=bindInput({state,canvas,button,walker,send,modal,
+    const input=bindInput({state,canvas,button,walker,send,modal,releaseInteract:cancel,
       buttons:{...bottles.buttons,...cafe.buttons},
       carrying:()=>bottles.carrying,chargeSource:()=>bottles.chargeSource})
     return {...input,modal,
@@ -43,7 +68,7 @@ export function interactions(world){
       },
       initialView:wall.request?52:null,
       visit(id){
-        if(id===52){if(navigator.userActivation?.hasBeenActive)world.sound.enable();tip('Tocá la pared o presioná E para firmar')}
+        if(id===52){if(navigator.userActivation?.hasBeenActive)world.sound.enable();tip('Elegí «Dejar mi firma» o tocá una firma para verla')}
         if(id===53)tip('Tocá el escenario o presioná E para escuchar')
         if(id===82)tip('Tocá el postnet o presioná E para enviar un zap')
         if(id===79)tip('Tocá la miniatura o presioná E')

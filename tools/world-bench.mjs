@@ -24,7 +24,10 @@ try{
   const client=await p.context().newCDPSession(p)
   await client.send('Network.enable')
   await client.send('Network.setBlockedURLs',{urls:['https://*','wss://*']})
-  await p.addInitScript(()=>{
+  // Compare the same profile on every GPU, regardless of the automatic choice.
+  const quality=process.env.WORLD_QUALITY||'high'
+  await p.addInitScript(quality=>{
+    localStorage.setItem('crypta.graphics.desktop',quality)
     performance.setResourceTimingBufferSize(2000)
     const metrics=window.metrics={buffers:0,events:[]}
     const proto=WebGL2RenderingContext.prototype,allocate=proto.bufferData
@@ -37,7 +40,7 @@ try{
       if(status&&metrics.events.at(-1)?.[0]!==status)metrics.events.push([status,Math.round(performance.now())])
       if(document.body?.classList.contains('ready'))metrics.ready??=Math.round(performance.now())
     }).observe(document,{childList:true,attributes:true,subtree:true,attributeFilter:['class']})
-  })
+  },quality)
   const results={browser:browser.version()}
   for(const name of ['cold','reload']){
     if(name==='cold')await p.goto(url)
@@ -109,10 +112,11 @@ try{
     measure(8,i=>{move(i);v.refreshShadows()})
     out.shadow=measure(32,i=>{move(i);v.refreshShadows()})
     go(4)
-    out.doorFrame=measure(32,i=>{move(i);v.refreshShadows();v.render(1/60,true)})
+    out.doorFrame=measure(32,i=>{move(i);v.refreshShadows();v.render(1/60,v.quality!=='performance',true)})
     r.render=render
     return out
   })
+  assert.equal(results.frames.quality,quality)
   results.images={}
   for(const [id,url] of await p.evaluate(()=>{
     const {viewer,renderer,go}=crypta

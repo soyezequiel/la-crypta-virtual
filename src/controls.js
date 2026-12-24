@@ -1,4 +1,4 @@
-import {recommended,rememberQuality} from './quality'
+import {rememberQuality} from './quality'
 import {photoStart,detailView} from './photo-view'
 import {microphone} from './microphone.js'
 const stops=[
@@ -32,14 +32,14 @@ const stops=[
   [82,'Postnet','Cafetería'],[83,'Top de zaps','Cafetería'],[84,'Café caliente','Cafetería'],[85,'Cielo de zaps','Jardín'],
 ]
 const $=s=>document.querySelector(s)
-export function controls(walker,viewer,go,views,sound,connect){
+export function controls(walker,viewer,go,views,sound,connect,recommended){
   const canvas=$('#world'), menu=$('#menu'),touch=$('#touch')
   const state={active:false,microphone:microphone(sound)}
   const motion=$('#bodycam')
   motion.defaultChecked=motion.checked=walker.bodycam=!matchMedia('(prefers-reduced-motion: reduce)').matches
   const action=$('#use'),hud=$('#interaction')
-  const input=connect({state,canvas,button:action,touch,tip,pause,close})
-  let current=0,sensitivity=1,padId=null,look=null,tipTimeout
+  const input=connect({state,canvas,button:action,touch,tip,pause,close,pauseForWall})
+  let current=0,sensitivity=1,padId=null,look=null,tipTimeout,wallSelected=false
   let mouseSettlesAt=0
   const captureGraceMs=120
   const maxCaptureDelta=88
@@ -63,11 +63,13 @@ export function controls(walker,viewer,go,views,sound,connect){
     for(const [i,button] of [...$('#rooms').children].entries())button.classList.toggle('chosen',i===index)
   }
   function select(index){
+    resumeCrouched=false
     walker.exitPhoto?.()
     label((index+stops.length)%stops.length)
     close()
     go(stops[current][0])
     const [id,,,detail]=stops[current]
+    wallSelected=id===52
     if(detail)detailView(walker,viewer,detail,()=>go(id))
     input.visit(id)
     if(stops[current][0]===85&&!$('#night').disabled){$('#night').checked=true;adjust();tip('Cielo nocturno · Los zaps encienden estrellas fugaces')}
@@ -75,7 +77,8 @@ export function controls(walker,viewer,go,views,sound,connect){
   }
   state.skyView=()=>{pause();select(stops.findIndex(([id])=>id===85))}
   state.wallView=()=>select(stops.findIndex(([id])=>id===52))
-  state.wallVisible=()=>!state.active&&stops[current][0]===52&&$('#rooms').hidden&&$('#prefs').hidden
+  // Pausing near the wall also selects its room label, but isn't a visit.
+  state.wallVisible=()=>wallSelected&&!state.active&&$('#rooms').hidden&&$('#prefs').hidden
   state.coffeeView=()=>select(stops.findIndex(([id])=>id===84))
   stops.forEach(([,name,floor],i)=>{
     const button=document.createElement('button')
@@ -99,24 +102,24 @@ export function controls(walker,viewer,go,views,sound,connect){
     balanced:'Resolución intermedia con sombras y reflejos simplificados.',
     high:'Máximo detalle, reflejos y suavizado de bordes.'
   }
-  async function applyQuality(){
+  async function applyQuality(reset=false){
     const name=quality.value
     const hint=$('#qualityHint')
-    hint.textContent=name!==viewer.quality&&name!=='performance'?'Cargando texturas…':hints[name]
+    hint.textContent=name!==viewer.quality?'Preparando gráficos…':hints[name]
     try{
       await viewer.setQuality(name)
       if(quality.value!==name)return
       hint.textContent=hints[name]
-      rememberQuality(name)
+      rememberQuality(reset?null:name)
       walker.onInput?.()
     }catch(error){
       console.error(error)
       quality.value=viewer.quality
-      hint.textContent='No se pudieron cargar las texturas. Probá de nuevo.'
+      hint.textContent='No se pudieron preparar los gráficos. Probá de nuevo.'
     }
   }
   $('#qualityHint').textContent=hints[quality.value]
-  quality.onchange=applyQuality
+  quality.onchange=()=>applyQuality()
   const mix=[...document.querySelectorAll('#mix input')]
   const musicalSteps=$('#musicalSteps')
   try{musicalSteps.checked=localStorage.getItem('crypta.audio.musicalSteps')==='1'}catch{}
@@ -164,7 +167,7 @@ export function controls(walker,viewer,go,views,sound,connect){
   }
   $('#reset').onclick=()=>{
     quality.value=recommended
-    applyQuality()
+    applyQuality(true)
     motion.checked=motion.defaultChecked
     if(!$('#night').disabled){
       $('#night').checked=false
@@ -206,10 +209,22 @@ export function controls(walker,viewer,go,views,sound,connect){
     $('#pad i').style.transform=''
     walker.stop()
   }
-  let startingKey,startingShift
+  let startingKey,startingShift,resumeCrouched=false
+  function pauseForWall(){
+    const mobile=!touch.hidden,crouched=walker.crouchLocked
+    pause()
+    close()
+    return ()=>{
+      resumeCrouched=crouched
+      if(mobile)begin(true)
+      else enter()
+    }
+  }
   function begin(mobile){
     close()
     resetInput()
+    wallSelected=false
+    if(resumeCrouched){walker.crouchLocked=true;resumeCrouched=false}
     if(startingKey){walker.keys.add(startingKey);startingKey=null}
     if(startingShift){walker.keys.add(startingShift);startingShift=null}
     mouseSettlesAt=performance.now()+captureGraceMs

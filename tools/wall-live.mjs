@@ -17,7 +17,7 @@ await once(server.stdout,'data')
 const browser=await launchTestBrowser()
 const wallet=generateSecretKey(),user=generateSecretKey()
 const errors=[],tips=[],events=[],wallFeeds=[]
-const shot=(p,id)=>p.screenshot({path:'review/cc-'+id+'.jpg',quality:92})
+const shot=(p,id)=>p.screenshot({path:join(process.env.WALL_REVIEW_DIR||'review','cc-'+id+'.jpg'),quality:92})
 async function view(mobile){
  const p=await browser.newPage({viewport:mobile?{width:390,height:844}:{width:1440,height:810},isMobile:mobile,hasTouch:mobile})
  p.on('pageerror',e=>{errors.push(e.message);console.log(e)})

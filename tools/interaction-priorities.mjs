@@ -27,6 +27,7 @@ function fixture(){
  const pc={nearby:hit('laptop'),hit:hit('laptop'),toggle:record('laptop')}
  const world={pay,play,pc,walker:{doors},viewer:{resetView(){}},tip(){},pause(){},close(){},
   wall:{target:hit('wall'),open:record('wall')},
+  wallInput:{hold:record('wall-hold'),open:record('wall-bar')},
   monument:{nearby:hit('obelisk'),hit:hit('obelisk'),toggle:record('obelisk')},
   sound:{atStage:hit('stage'),toggleStage:record('stage'),enable(){}}}
  const list=registry()
@@ -47,9 +48,10 @@ test('1,024 combinations per mode, first match only, including consumed taps',()
    const selection=resolve(ctx)
    assert.equal(selection.definition?.id,expected)
    assert.deepEqual(calls,[])
-   const consumed=expected==='held'&&pointer
-   assert.equal(dispatch(ctx),!expected?'none':consumed?'consumed':'executed')
-   assert.deepEqual(calls,expected&&!consumed?[expected]:[])
+    const consumed=expected==='held'&&pointer||expected==='wall'
+    assert.equal(dispatch(ctx),!expected?'none':consumed?'consumed':'executed')
+    if(expected==='wall'&&!pointer)assert.deepEqual(calls,['wall-hold'])
+    else assert.deepEqual(calls,expected&&!consumed?[expected]:[])
   }
  }
 })
@@ -59,15 +61,31 @@ test('Conflicting labels follow E, including the former panel before wall case',
  const ctx=context('interact','keyboard',true,false)
  for(const id of ['wall','coffee','postnet','play'])targets.add(id)
  const {definition,target}=resolve(ctx)
- assert.equal(definition.describe(ctx,target),'Dejar mi firma')
+ assert.equal(definition.describe(ctx,target),'Mantené para interactuar con el muro')
  dispatch(ctx)
- assert.deepEqual(calls,['wall'])
+ assert.deepEqual(calls,['wall-hold'])
  targets.delete('wall')
  targets.delete('coffee')
  const selected=resolve(ctx)
  assert.equal(selected.definition.describe(ctx,selected.target),'Usar postnet')
  dispatch(ctx)
- assert.deepEqual(calls,['wall','postnet'])
+ assert.deepEqual(calls,['wall-hold','postnet'])
+})
+
+test('Only the explicit wall control opens the toolbar; taps and clicks never reach the object behind it',()=>{
+ const {targets,calls,resolve,dispatch}=fixture()
+ targets.add('wall')
+ targets.add('postnet')
+ for(const type of ['mouse','touch','pen']){
+   assert.equal(dispatch(context('interact',type,true,false,{clientX:8,clientY:10})),'consumed')
+ }
+ assert.equal(dispatch(context('interact','mouse',true,false)),'consumed')
+ assert.equal(dispatch(context('interact','mouse',false,false,{clientX:8,clientY:10})),'consumed')
+ assert.deepEqual(calls,[])
+ const ctx=context('interact','touch',true,false)
+ assert.equal(resolve(ctx).definition.describe(ctx),'Interactuar con el muro')
+ assert.equal(dispatch(context('interact','ui',true,false)),'executed')
+ assert.deepEqual(calls,['wall-bar'])
 })
 
 test('A rejected cup reservation cannot open another object. Muted stage consumes the action',()=>{
