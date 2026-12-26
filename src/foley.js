@@ -1,4 +1,4 @@
-import {floorAt,roomAt,doorRoom} from './acoustics.js'
+import {floorAt,roomAt,doorRoom,objectRoom} from './acoustics.js'
 
 const weights={wood:.19,timber:.21,tile:.19,stone:.16,concrete:.18,rug:.115,grass:.135}
 const volumes={shatter:.46,shard:.19,embers:.28,switch:.23,chairSlide:.21,chairScrape:.19,caster:.19}
@@ -91,17 +91,19 @@ export function foley(ctx,clips,rooms,spatial,walker,focus,playMusic){
   let nextRoll=0
   function roll(balls){
     const t=ctx.currentTime
-    if(t<nextRoll||ctx.state!=='running'||rooms.listener!=='salon'&&rooms.listener!=='dining')return
+    if(t<nextRoll||ctx.state!=='running')return
     let ball,squared=.16
     for(const b of balls){
       const speed=b.vx*b.vx+b.vy*b.vy
       if(!b.fall&&speed>squared){squared=speed;ball=b}
     }
     if(!ball)return
+    const room=objectRoom(ball)
+    if(rooms.listener!==room&&!(room==='salon'&&rooms.listener==='dining'))return
     const speed=Math.sqrt(squared)
     nextRoll=t+.31
     emit('cloth',ball,Math.min(.042,speed*.018),{
-      room:'salon',rate:.56+.087*speed,priority:2,range:1.13
+      room,rate:.56+.087*speed,priority:2,range:1.13
     })
   }
   const last=new Map()

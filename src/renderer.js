@@ -31,8 +31,8 @@ export function optics(renderer,scene,camera,{clusters,walls,sun,sky,night,setTe
  const prime=depthPanels(scene,camera,walls.filter(w=>!w.nx))
  const mirrors=createMirrors(scene,camera,doors,night)
  const visibility=occlusion(walls),fixed=[]
- function addStatic(m,bounds=new T.Box3().setFromObject(m)){
-   const item={m,bounds,lo:bounds.min.toArray(),hi:bounds.max.toArray(),ranges:fixtureRuns(m),fast:m.geometry.userData.fast}
+ function addStatic(m,bounds=new T.Box3().setFromObject(m),item={}){
+   Object.assign(item,{m,bounds,lo:bounds.min.toArray(),hi:bounds.max.toArray(),ranges:fixtureRuns(m),fast:m.geometry.userData.fast})
    fixed.push(item)
    regions.register(item)
  }
@@ -104,7 +104,8 @@ export function optics(renderer,scene,camera,{clusters,walls,sun,sky,night,setTe
      renderer.autoClear=clear
    }
  }
- function refreshShadows(){
+ function refreshShadows(rebuild=false){
+   if(rebuild){baked?.dispose();baked=null;regions.reset()}
    if(baked){drawDoors();return}
    for(const {m} of fixed)m.visible=!m.userData.stored
    for(const {m} of clusters)m.visible=!m.userData.stored&&!m.material.transparent

@@ -61,6 +61,7 @@ export function furnish(kit,party=false){
       }
     })
     add(new T.PlaneGeometry(3.44,2.84),[2.95,30.11,1.361],0xffffff,0,gravel)
+    kit.moveWith('rattanTable')
     const x=2.97,y=29.89,z=1.768
     barrier([4.17,29.39,1.64],[4.17,30.43,1.64],.39)
     add(new T.PlaneGeometry(.81,1.175),[x,y,z],0x27353b,0,null,'glass')
@@ -96,6 +97,7 @@ export function furnish(kit,party=false){
     }
   }
   function balcony(){
+    kit.moveWith('balcony')
     const x=7.7,y=16.935,floor=6.092
     for(const sign of [-1,1]){
       for(const edge of [-1,1]){
@@ -118,6 +120,7 @@ export function furnish(kit,party=false){
     }
   }
   function office(){
+    kit.moveWith('')
     const paper=0xf7f3dc
     const colors=[0xd89431,0x883527,0x385768,0xdcc99f,0x487164,0x382e2d]
     // White shelving sits on the existing sideboard.
@@ -181,6 +184,7 @@ export function furnish(kit,party=false){
       rod([9.921,y,6.952],[9.921,y+.035,6.952],.01,colors[j+1])
     }
     for(const [x,y] of [[7.814,13.849],[9.827,13.51]]){
+      kit.moveWith(x<8?'office1':'office2')
       turned(x,y,6.819,[[.04,0],[.041,.106],[.036,.106],[.035,0]],0x526373)
       for(let i=0;i<6;i++){
         const dx=.019*Math.cos(i*2),dy=.019*Math.sin(i*2)
@@ -189,16 +193,20 @@ export function furnish(kit,party=false){
     }
     for(const [x,y,z,w,h,c,a] of [[7.508,13.557,6.835,.154,.204,0xe7b925,-.08],
       [9.297,13.254,6.835,.255,.173,0x252c38,.05],[9.299,13.251,6.903,.207,.157,paper,-.058]]){
+      kit.moveWith(x<8?'office1':'office2')
       box([x,y,z+.034],[w,h,.068],c,a,.004)
       box([x,y,z+.062],[w+.004,h+.004,.016],c,a)
     }
+    kit.moveWith('office1')
     for(let i=0;i<3;i++)rod([7.203+i*.025,13.548,6.836],[7.25+i*.013,13.676,6.836],.005,colors[i])
     pot(7.001,13.849,6.819,.065,.082,0xb0714a)
+    kit.moveWith('office2')
     pot(9.14,13.05,6.819,.074,.094,0xe1bd99)
     box([9.075,13.492,6.825],[.09,.155,.011],ink,-.13,.004)
     box([9.075,13.492,6.831],[.081,.142,.002],0x43515e,-.13)
   }
   function storage(){
+    kit.moveWith('')
     // Folded trestles and two hand trucks, clear of the door swing.
     for(let i=0;i<2;i++){
       const x=4.412+i*.072
@@ -268,15 +276,18 @@ export function furnish(kit,party=false){
       }
     })
     face([1.046,7.966,4.801],1.218,1.37,pi,posters)
+    kit.moveWith('obelisk')
     for(const [x,y,a,c] of [[.706,8.397,.19,0x67427b],[.83,8.669,-.08,0xa74340]]){
       box([x,y,4.498],[.144,.172,.03],cream,a)
       box([x,y,4.515],[.145,.173,.004],c,a)
     }
     // The coffee alcove has an espresso machine, a round table and open shelving.
     // The cup under the spouts is movable (coffee.js).
+    kit.moveWith('pos')
     mug(3.478,13.913,4.485,.47,0x4c726a)
     turned(3.268,14.044,4.485,[[0,0],[.064,0],[.064,.104],[.046,.128],[0,.128]],cream)
     bead([3.268,14.044,4.618],.015,pine)
+    kit.moveWith('shelf')
     for(const [i,x] of [3.926,4.119,4.301].entries()){
       const h=[.224,.254,.203][i]
       const c=[0x965934,ink,0x386354][i]

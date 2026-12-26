@@ -20,6 +20,9 @@ void main(){
   // Three UNORM8 components packed into two little-endian words.
   vec3 bytes=vec3(mod(direction.x,256.),floor(direction.x/256.),mod(direction.y,256.));
   worldN=(bytes*(1./255.))*2.-1.;
+  #ifndef MOVING
+  worldN.xy=mat2(normalize(modelMatrix[0].xy),normalize(modelMatrix[1].xy))*worldN.xy;
+  #endif
   mat=int(materialId+.5);
 #ifdef GARDEN
   if(mat>=29&&mat<=36&&worldP.y>18.3){

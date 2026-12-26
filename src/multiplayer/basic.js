@@ -58,7 +58,8 @@ function pose(rig,root,distance,walking,down,yaw,now,game,audio) {
   const {camera,state}=game
   const near=distance<8 && state.active
   const crouch=root.crouch||0
-  if (walking || down || (rig.crouch||0)!==crouch) rig.stopAt=now+450
+  if (walking || down || rig.sitting!==root.sitting || (rig.crouch||0)!==crouch) rig.stopAt=now+450
+  rig.sitting=root.sitting
   rig.crouch=crouch
   const idle=rig.near===near && now>=rig.stopAt
   if (idle && now-rig.last<(near?32:95)) return false
@@ -80,7 +81,7 @@ function pose(rig,root,distance,walking,down,yaw,now,game,audio) {
   else if (rig.near) rig.cloth.reset()
   rig.near=near
   rig.last=now
-  rig.open=rig.animate(now*.001,{walking,down,crouch,voice,x,y,near,motion:rig.cloth?.motion})>.001
+  rig.open=rig.animate(now*.001,{walking,down,crouch,sitting:root.sitting,voice,x,y,near,motion:rig.cloth?.motion})>.001
   if (near) rig.cloth.update(now*.001,root.position,yaw,down)
   rig.model.updateMatrixWorld(true)
   rig.skeleton.update()

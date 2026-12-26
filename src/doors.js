@@ -51,16 +51,17 @@ export class Doors{
     this.light={value:[1,0,0]}
     for(const {m} of clusters)m.material.uniforms.openings=this.light
   }
-  addBarrier([x,y,z],[u,v,w],r){
-    this.barriers.push({x,y,z:(z+w)*.5,dx:u-x,dy:v-y,radius:r+.20,rest:0,turn:0})
+  addBarrier([x,y,z],[u,v,w],r,furniture){
+    this.barriers.push({furniture,x,y,z:(z+w)*.5,dx:u-x,dy:v-y,radius:r+.20,rest:0,turn:0})
   }
   blocks(x,y,level,from){
     const foot=level/25-.4
+    if(this.furniture?.(x,y,foot,from))return true
     // If a chair falls onto the visitor, let them step back out.
     for(const b of this.chairs)if(overlapsChair(b,x,y,foot,1.67,.185)&&
       !(from&&overlapsChair(b,from.x,from.y,foot,1.67,.185)))return true
     for(const b of this.barriers){
-      if(b.stored)continue
+      if(b.stored||this.furniture&&b.furniture)continue
       if(b.z>foot&&b.z<foot+1.67&&Math.abs(x-b.x)<=Math.abs(b.dx)+b.radius&&Math.abs(y-b.y)<=Math.abs(b.dy)+b.radius&&distance(b,0,x,y)<b.radius)return true
     }
     return this.list.some(d=>Math.abs(level/25-.4-d.floor)<.88 && hit(d,d.t,x,y))

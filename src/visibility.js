@@ -4,6 +4,7 @@ import {blocks,blockSize} from './interaction-geometry.js'
 // Fixed fittings and furniture are merged by material. Reuse their collision
 // boxes so a visible handrail need not pull in the entire staircase.
 export function fixtureRuns(m){
+  if(m.userData.furniture)return
   const g=m.geometry
   if(m.material.transparent||g.groups.length||!(g.attributes.paint||g.attributes.pigment))return
   const {start,end,bounds}=blocks(g)

@@ -14,10 +14,13 @@ import {laundryBottles} from './vessels'
 import {appliances} from './appliances'
 import {kitchen,kitchenTexture} from './kitchen'
 import {powderRoom} from './powder-room'
+import {bedroom} from './bedroom'
 import {passage} from './passage'
 import {decorationMaps,interiors} from './interiors'
 import {upstairs} from './upstairs'
 import {terrace} from './terrace'
+import {roomPlan,floorChanges} from './room-plan.js'
+import {visitEntity} from './world-entity.js'
 import {gardenLayout,collectSetup} from './garden-layout'
 import {yard,gardenArt,dailyYard} from './yard'
 import {lounge} from './lounge'
@@ -87,10 +90,10 @@ async function start(){
   const renderer=new T.WebGLRenderer({canvas:$('#world'),powerPreference:'high-performance'})
   const {initial,recommended,software}=graphicsSettings(renderer.getContext())
   const camera=new T.PerspectiveCamera(65,innerWidth/innerHeight,.03,120)
-  const [home,views,spans,sight,clearance,slope,models,woodpileMaps,kitchenArt,paintings,yardArt]=await Promise.all([
+  const [home,views,spans,sight,clearance,slope,models,woodpileMaps,kitchenArt,paintings,yardArt,bytes]=await Promise.all([
     loadHouse(scene,p=>$('#progress').value=p,initial),
     get('views.json').then(r=>r.json()),get('walk.bin').then(r=>r.arrayBuffer()),
-    ...['sight.bin','clearance.bin','slope.bin'].map(name=>get(name).then(r=>r.arrayBuffer())),fleet(),gardenTextures(),kitchenTexture(),decorationMaps(),gardenArt()
+    ...['sight.bin','clearance.bin','slope.bin'].map(name=>get(name).then(r=>r.arrayBuffer())),fleet(),gardenTextures(),kitchenTexture(),decorationMaps(),gardenArt(),floorChanges()
   ])
   // Stand clear of the jamb so both the sunlit hall and the study are visible.
   views[3]=['Salón de billar',null,[3.31,8.42,4.96],[3.41,5.41,4.35],18]
@@ -98,6 +101,7 @@ async function start(){
   views[26][2]=[7.64,12.92,1.56]
   views[32]=['Estudio superior',null,[7.46,3.13,7.64],[8.66,1.28,6.97],18]
   views[33]=['Baño superior',null,[5.49,1.66,7.64],[3.55,1.92,6.94],18]
+  views[38]=['Dormitorio',null,[7.19,5.91,1.56],[7.53,4.17,.59],18]
   views.push(['Balcón del frente',null,[1.81,4.99,7.64],[1.81,3.12,7.31],18],
     ['Recepción',null,[2.22,9.91,1.56],[1.12,12.4,1.69],18])
   views.push(['Muro de firmas',null,[2.827,9.26,4.956],[.34,10.24,4.742],18],
@@ -146,6 +150,7 @@ async function start(){
   }
   home.bottles=[];home.taps=[]
   powderRoom(scene,home,paintings.calcos)
+  bedroom(scene,home)
   passage(scene,home,paintings)
   interiors(scene,home,paintings)
   upstairs(scene,home,paintings)
@@ -155,6 +160,7 @@ async function start(){
   doors.party=home.party
   doors.neon=home.neon
   doors.fireHeat=home.fireHeat
+  doors.firePoint=home.firePoint
   const kit=workshop(scene,doors,home.night,home.weathering)
   entrance(kit);const ink=gallery(kit);outside(kit,new Float32Array(slope));service(kit)
   hardware(kit)
@@ -170,11 +176,15 @@ async function start(){
       wake()
     }
   },()=>{if(state.active)state.prompt()})
+  kit.moveWith('glass')
   const pc=laptop(scene,kit,camera,sound)
+  kit.moveWith('')
   const eventDoors=Object.assign(Object.create(doors),{barriers:[]})
   const partyKit=workshop(scene,eventDoors,home.night,home.weathering)
   const smoke=patio(kit,scene,camera,home.night,woodpileMaps,home.shrubTips,partyKit)
+  kit.moveWith('pool')
   const table=billiards(scene,home,kit,sound)
+  kit.moveWith('')
   const fittings=kit.finish()
   const furniture=furnish(workshop(scene,doors,home.night,home.weathering,home.panoramas))
   trophy(scene,home)
@@ -225,11 +235,13 @@ async function start(){
   },item=>{
     if(skyShow.zap(item)&&item.wallCoffee)cafe.paid(item.sats,item.payment)
   })
+  const extras=[...fittings,...furniture]
+  const plan=roomPlan({home,scene,walker,doors,sound,smoke,table,pc,futbol,pay,monument,extras,bytes,views})
   const viewer=optics(renderer,scene,camera,home,doors,initial)
   Object.assign(viewer.u,skyShow.uniforms)
   const environment=new T.WebGLCubeRenderTarget(256,{type:T.HalfFloatType,generateMipmaps:true,minFilter:T.LinearMipmapLinearFilter})
   const traffic=neighborhood(scene,camera,home,environment.texture,models)
-  for(const {m,bounds} of [...fittings,...furniture])viewer.addStatic(m,bounds)
+  for(const item of extras)viewer.addStatic(item.m,item.bounds,item)
   for(const m of scene.children)if(m.userData.street)viewer.addStatic(m)
   let trafficChanged=false
   const details=reception(scene)
@@ -241,14 +253,24 @@ async function start(){
     viewer.refreshShadows()
   }
   function go(id){
-    if(!layout.intent&&[53,58,62,81].includes(id))layout.apply(true)
+    const item=plan.destinations.get(id)
+    if(!layout.intent&&item?.event)layout.apply(true)
     if(!layout.intent&&id===47)layout.apply(false)
-    walker.place(views[id-1]);viewer.u.frame.value=0;cut=true
+    const view=views[id-1]
+    if(item?.hidden||item?.stored)return false
+    if(item&&item.pose!==item.origin){
+      if(!visitEntity(walker,item,view))return false
+    }else walker.place(view)
+    viewer.u.frame.value=0;cut=true
     if(id===77){
       // The front-on photograph is over the pool table. Face the mantel from the aisle.
       walker.yaw=Math.atan2(.81-camera.position.x,5.628-camera.position.y)
       walker.aim()
     }
+  }
+  go.available=id=>{
+    const item=plan.destinations.get(id)
+    return !item?.hidden&&!(item?.stored&&layout.intent)
   }
   // Let the browser sleep after convergence. Input and media events wake a single loop.
   // Hold the first frame until the graphics resources are ready. Network
@@ -265,7 +287,7 @@ async function start(){
   const mural=wall(ink,walker,sound,()=>surfaceChanged(wallBounds,ink),pay,()=>state.wallView(),()=>state.wallVisible())
   const play=playthings(camera,table,smoke,home,layout,sound,viewer,wake,cafe,futbol)
   const connect=interactions({walker,viewer,pc,sound,monument,pay,cafe,wall:mural,bottles,play})
-  const state=controls(walker,viewer,go,views,sound,connect,recommended)
+  const state=controls(walker,viewer,go,views,sound,connect,recommended,plan.destinations)
   const observer={camera,viewer,walker,state,wake}
   skyShow.alert.onclick=()=>state.skyView()
   for(const type of ['resize','keydown','keyup','pointerdown','pointerup','pointercancel','click'])
@@ -274,7 +296,7 @@ async function start(){
   $('#prefs').addEventListener('input',wake)
   document.addEventListener('visibilitychange',()=>{if(!document.hidden){last=performance.now();viewer.resetView();wake()}})
   for(const type of ['play','playing','pause','ended','seeked','error'])pc.video.addEventListener(type,wake)
-  window.crypta={sound,table,play,bottles,mural,skyShow,cafe,pay,monument,doors,walker,go,views,viewer,camera,renderer,state,pc,layout,frames:0}
+  window.crypta={plan,sound,table,play,bottles,mural,skyShow,cafe,pay,monument,doors,walker,go,views,viewer,camera,renderer,state,pc,layout,frames:0}
   const multiplayerTest=import.meta.env.MODE==='multiplayer-test' || import.meta.env.MODE==='multiplayer-local'
   if (!multiplayerTest || new URLSearchParams(location.search).has('multijugador')) {
     const {createWorld} = await import('./multiplayer/session.js')

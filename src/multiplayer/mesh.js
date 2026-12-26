@@ -174,7 +174,8 @@ export function mesh(lab, handlers) {
       peer = {id,account:data.grant.pubkey,until:grant.until,started:Date.now(),last:Date.now(),
         name:id.slice(0,10),fallback:0,limited:false}
       peers.set(id,peer)
-      handlers.joined?.(peer)
+      // A direct reply introduces someone already in the house.
+      handlers.joined?.(peer,event.kind===kinds.presence)
       for (const ws of sockets.values()) queryProfile(ws,peer.account)
       // The higher ID answers presence so a late subscriber can make its offer.
       if (self > id && event.kind === kinds.presence) direct(id,{hello:lab.profile.name})

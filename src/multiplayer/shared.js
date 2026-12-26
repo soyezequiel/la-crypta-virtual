@@ -15,6 +15,7 @@ export function validBody(value) {
 export function applyBody(body,value,remote=false) {
   body.group.position.fromArray(value.p)
   body.group.quaternion.fromArray(value.q)
+  if(body.chair)body.concealed=value.mode==='stored'&&value.concealed===true
   body.mode = remote ? 'remote' : value.mode
   body.group.visible=!['broken','stored'].includes(value.mode)
   body.velocity.setScalar(0)
@@ -69,8 +70,9 @@ export function share(lab) {
   function addBody(body) {
     register(ids.get(body),{
       motion:true,
-      read:()=>({...poseOf(body),volume:body.liquid?.volume}),
-      valid:v=>validBody(v) && (v.mode!=='broken'||!!body.parts) &&
+      read:()=>({...poseOf(body),volume:body.liquid?.volume,...(body.concealed?{concealed:true}:{})}),
+      valid:(v,author)=>validBody(v) && (v.mode!=='broken'||!!body.parts) &&
+        (!v.concealed||body.chair&&v.mode==='stored'&&author===lab.owner) &&
         (!body.liquid || Number.isFinite(v.volume) && v.volume>=0 && v.volume<1),
       write(value,remote) {
         if (bottles.held === body) bottles.disown()

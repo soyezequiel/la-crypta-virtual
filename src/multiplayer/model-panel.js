@@ -1,7 +1,7 @@
 import {SimplePool} from 'nostr-tools/pool'
 import {contacts} from '../contacts.js'
 import {publicRelays} from '../local-relays.js'
-import {readProfile} from './identity.js'
+import {isKey,readProfile} from './identity.js'
 import {npubEncode} from 'nostr-tools/nip19'
 import {accountKey,characters} from './characters.js'
 import {visitor} from './avatars/visitor.js'
@@ -77,6 +77,39 @@ export function modelPanel(lab,auth) {
   // Only request the selected account. Public relays never receive the assignment.
   const relays=import.meta.env.MODE==='multiplayer-local' ? [...lab.relays,...publicRelays] : lab.relays
   const profiles=new Map()
+  // Presence is ephemeral. Keep only account keys and display names, never sessions.
+  const storageKey=lab.topic+':model-visitors:'+lab.owner
+  const visits=new Map()
+  const maxVisits=200
+  try {
+    const saved=JSON.parse(localStorage.getItem(storageKey))
+    if (Array.isArray(saved)) for (const entry of saved.slice(-maxVisits)) {
+      if (Array.isArray(entry) && isKey(entry[0]) && typeof entry[1]==='string')
+        visits.set(entry[0],entry[1].slice(0,32))
+    }
+  } catch { /* A private browser can still keep this visit in memory. */ }
+  let online=new Map()
+  function updateVisits() {
+    const current=new Map()
+    let changed=false
+    for (const peer of lab.mesh.peers.values()) {
+      const key=peer.account
+      if (key===lab.owner || !isKey(key)) continue
+      if ((current.get(key)?.profileAt ?? -1) >= (peer.profileAt ?? 0)) continue
+      current.set(key,peer)
+    }
+    for (const [key,member] of current) {
+      const {name}=accountInfo(key,member)
+      if (online.has(key) && visits.get(key)===name) continue
+      visits.delete(key)
+      visits.set(key,name)
+      changed=true
+    }
+    online=current
+    if (!changed) return
+    while (visits.size>maxVisits) visits.delete(visits.keys().next().value)
+    try { localStorage.setItem(storageKey,JSON.stringify([...visits])) } catch {}
+  }
   const pool=new SimplePool({maxWaitForConnection:3500})
   let lookup,photoKey,photoURL,initial
   function stopLookup() {
@@ -113,7 +146,7 @@ export function modelPanel(lab,auth) {
     const cached=profiles.get(key)
     const profile=member?.profileAt && (!cached || member.profileAt>cached.profileAt) ? member : cached
     const display=[profile?.name,local?.name,member?.name].find(n=>n && n!==key.slice(0,10) && n!==member?.id?.slice(0,10))
-    return {name:display || (key===lab.owner?'Naranja':''),picture:profile?.picture || local?.picture || member?.picture}
+    return {name:display || (key===lab.owner?'Naranja':visits.get(key) || ''),picture:profile?.picture || local?.picture || member?.picture}
   }
   function showProfile(key,info) {
     photo.hidden=name.hidden=!key
@@ -146,7 +179,7 @@ export function modelPanel(lab,auth) {
       notice.textContent=''
       for (const [id,input] of options) input.checked=id===saved
     }
-    const member=key===lab.owner?lab.profile:[...lab.mesh.peers.values()].find(p=>p.account===key)
+    const member=key===lab.owner?lab.profile:online.get(key)
     const info=key && accountInfo(key,member)
     showProfile(key,info)
     accounts.value=key && [...accounts.options].some(o=>o.value===key) ? key : ''
@@ -154,7 +187,8 @@ export function modelPanel(lab,auth) {
     const invalid=!key && !!field.value.trim()
     field.setAttribute('aria-invalid',String(invalid))
     detail.textContent=invalid ? 'Ingresá un npub, un nprofile o una clave pública de 64 dígitos hexadecimales.'
-      : key ? shortKey(key)+' · Actual: '+label(saved) : 'Podés asignar un modelo aunque la cuenta esté desconectada.'
+      : key ? (member?'En línea · ':'Sin conexión · ')+shortKey(key)+' · Actual: '+label(saved)
+      : 'Podés asignar un modelo aunque la cuenta esté desconectada.'
     accounts.disabled=field.disabled=assignmentEntries.disabled=busy
     panel.querySelector('#model-picker').disabled=busy || !key
     const selected=panel.elements.avatar.value
@@ -166,21 +200,37 @@ export function modelPanel(lab,auth) {
       : !key || saved===selected ? 'Guardar modelo' : selected ? 'Asignar '+label(selected) : 'Volver al avatar básico'
   }
   function refresh() {
+    updateVisits()
     if (panel.hidden) return
-    const known=new Map([[lab.owner,lab.profile]])
-    for (const p of lab.mesh.peers.values()) if (p.account!==lab.owner) known.set(p.account,p)
-    for (const [key,id] of auth.assignments) if (id && !known.has(key)) known.set(key,null)
-    const rows=Array.from(known,([key,member])=>{
+    const known=new Map()
+    function add(key,group,member) {
+      if (known.has(key)) return
       const {name}=accountInfo(key,member)
-      const title=key===lab.owner?name+' (tu cuenta)':name || 'Sin conexión'
-      return {key,title,npub:shortKey(key),model:label(auth.modelFor(key)),id:auth.assignments.get(key)}
-    })
-    const accountOptions=rows.map(({key,title,npub,model})=>[key,title+' · '+npub+' · '+model])
-    const next=JSON.stringify(accountOptions)
+      const title=key===lab.owner?name+' (tu cuenta)':name || 'Sin nombre'
+      known.set(key,{key,group,title,npub:shortKey(key),model:label(auth.modelFor(key)),id:auth.assignments.get(key)})
+    }
+    add(lab.owner,'',lab.profile)
+    for (const [key,member] of online) add(key,'En línea',member)
+    for (const key of [...visits.keys()].reverse()) add(key,'Visitas anteriores')
+    // The house also replays signed changes from visitors we may have missed.
+    for (const {author,applied} of lab.actions?.values() ?? []) {
+      if (applied!=null && isKey(author)) add(author,'Visitas anteriores')
+    }
+    for (const [key,id] of auth.assignments) if (id) add(key,'Otras cuentas con modelo')
+    const rows=[...known.values()]
+    const next=JSON.stringify(rows)
     if (next!==signature) {
       signature=next
-      accounts.replaceChildren(new Option('Elegir una cuenta…',''),
-        ...accountOptions.map(([key,text])=>new Option(text,key)))
+      accounts.replaceChildren(new Option('Elegir una cuenta…',''))
+      let parent=accounts
+      for (const {key,group,title,npub,model} of rows) {
+        if (group && parent.label!==group) {
+          parent=document.createElement('optgroup')
+          parent.label=group
+          accounts.append(parent)
+        }
+        parent.append(new Option(title+' · '+npub+' · '+model,key))
+      }
     }
     refreshAssignments(rows.filter(({id})=>id))
     render()

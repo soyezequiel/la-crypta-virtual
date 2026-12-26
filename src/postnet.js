@@ -111,15 +111,23 @@ export function postnet(scene,home,camera,invalidate,onPaid,onZap){
  const ray=new T.Raycaster()
  function target(event){
   const p=camera.position
-  if(p.z<3.5||p.z>5.88||p.x>4.96||p.x<1.82||p.y<11.36||p.y>14.62)return
+  const nearTV=p.z>=3.5&&p.z<=5.88&&p.x<=4.96&&p.x>=1.82&&p.y>=11.36&&p.y<=14.62
+  const nearPos=screen.visible&&p.distanceToSquared(screen.position)<6.25
+  if(!nearTV&&!nearPos)return
   camera.updateMatrixWorld()
   ray.setFromCamera(event?{x:event.clientX/innerWidth*2-1,y:1-event.clientY/innerHeight*2}:{x:0,y:0},camera)
-  if(ray.ray.distanceToPoint(screen.position)<(event ? .146 : .215))return 'pos'
-  if(ray.intersectObject(panel).length)return 'tv'
+  if(nearPos&&ray.ray.distanceToPoint(screen.position)<(event ? .146 : .215))return 'pos'
+  if(nearTV&&ray.intersectObject(panel).length)return 'tv'
  }
  import('./zaps').then(({listen})=>listen((rows,live)=>{
    tops=rows;online=live
    redraw()
  },dialog.confirm,onZap))
- return {target,open:dialog.open,get active(){return dialog.active}}
+ const rest=screen.position.clone(),rotationAtRest=screen.quaternion.clone()
+ function move(matrix,angle,hidden=false){
+   screen.visible=!hidden
+   screen.position.copy(rest).applyMatrix4(matrix)
+   screen.quaternion.setFromRotationMatrix(matrix).multiply(rotationAtRest)
+ }
+ return {move,target,open:dialog.open,get active(){return dialog.active}}
 }

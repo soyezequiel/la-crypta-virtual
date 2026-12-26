@@ -18,7 +18,7 @@ const stops=[
   [57,'Laptop del estudio','Piso 1'],[58,'Brasero','Jardín'],[59,'Neón del jardín','Jardín'],
   [60,'Bandera de Gadsden','Jardín'],[61,'Herrajes del comedor','Piso 1'],
   [62,'Café en el jardín','Exterior'],[63,'Rincón del balcón','Piso 2'],
-  [64,'Mesa de trabajo','Piso 2'],[65,'Depósito','Planta baja'],
+  [64,'Mesa de trabajo','Piso 2'],[65,'Depósito','Planta baja'],[39,'Dormitorio','Planta baja'],
   [66,'Cafetería','Piso 1'],[67,'Afiches del comedor','Piso 1'],
   [68,'Villanueva desde la entrada','Exterior'],[69,'Barrio desde el jardín','Exterior'],
   [70,'Vereda de Villanueva','Exterior'],
@@ -32,7 +32,7 @@ const stops=[
   [82,'Postnet','Cafetería'],[83,'Top de zaps','Cafetería'],[84,'Café caliente','Cafetería'],[85,'Cielo de zaps','Jardín'],
 ]
 const $=s=>document.querySelector(s)
-export function controls(walker,viewer,go,views,sound,connect,recommended){
+export function controls(walker,viewer,go,views,sound,connect,recommended,destinations){
   const canvas=$('#world'), menu=$('#menu'),touch=$('#touch')
   const state={active:false,microphone:microphone(sound)}
   const motion=$('#bodycam')
@@ -55,20 +55,30 @@ export function controls(walker,viewer,go,views,sound,connect,recommended){
     button.setAttribute('aria-expanded',String(!panel.hidden))
   }
   function close(){toggle('#settings',false);toggle('#places',false)}
+  function locationLabel(id,original){
+    const item=destinations.get(id)
+    if(!item||item.pose===item.origin)return original
+    if(item.floor>5.9)return 'Piso 2'
+    if(item.floor>2.9)return 'Piso 1'
+    if(item.floor>1)return item.pose[1]>18.3?'Jardín':'Patio'
+    return 'Planta baja'
+  }
   function label(index){
     current=index
-    const [,name,floor]=stops[current]
-    $('#floor').textContent=floor
+    const [id,name,floor]=stops[current]
+    $('#floor').textContent=locationLabel(id,floor)
     $('#name').textContent=name
     for(const [i,button] of [...$('#rooms').children].entries())button.classList.toggle('chosen',i===index)
   }
   function select(index){
+    const next=(index+stops.length)%stops.length
+    const [id,,,detail]=stops[next]
+    if(!go.available(id))return tip('Este objeto no está disponible en la casa.')
     resumeCrouched=false
     walker.exitPhoto?.()
-    label((index+stops.length)%stops.length)
+    if(go(id)===false)return tip('No hay lugar libre para acercarse a este objeto.')
+    label(next)
     close()
-    go(stops[current][0])
-    const [id,,,detail]=stops[current]
     wallSelected=id===52
     if(detail)detailView(walker,viewer,detail,()=>go(id))
     input.visit(id)
@@ -89,10 +99,24 @@ export function controls(walker,viewer,go,views,sound,connect,recommended){
     button.onclick=()=>select(i)
     $('#rooms').append(button)
   })
-  $('#places').onclick=()=>{toggle('#settings',false);toggle('#places');$('#rooms .chosen').scrollIntoView({block:'nearest'})}
+  $('#places').onclick=()=>{
+    toggle('#settings',false)
+    const buttons=$('#rooms').children
+    stops.forEach(([id,,floor],i)=>{
+      buttons[i].disabled=!go.available(id)
+      buttons[i].lastElementChild.textContent=locationLabel(id,floor)
+    })
+    toggle('#places')
+    $('#rooms .chosen').scrollIntoView({block:'nearest'})
+  }
   $('#settings').onclick=()=>{toggle('#places',false);toggle('#settings')}
-  $('#prev').onclick=()=>select(current-1)
-  $('#next').onclick=()=>select(current+1)
+  function browse(direction){
+    let index=current
+    do{index=(index+direction+stops.length)%stops.length}while(!go.available(stops[index][0])&&index!==current)
+    select(index)
+  }
+  $('#prev').onclick=()=>browse(-1)
+  $('#next').onclick=()=>browse(1)
   $('#expand').onclick=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()
   if(!document.fullscreenEnabled)$('#expand').hidden=true
   const quality=$('#quality')
@@ -161,7 +185,7 @@ export function controls(walker,viewer,go,views,sound,connect,recommended){
     $('#sens').textContent=sensitivity+'×'
   }
   $('#prefs').oninput=e=>{
-    if(e.target.closest('#microphone'))return
+    if(e.target.closest('#microphone,#visitSounds'))return
     if(mix.includes(e.target))saveMix(e.target)
     else if(e.target!==quality)adjust(e.target.id==='fov')
   }
@@ -252,6 +276,7 @@ export function controls(walker,viewer,go,views,sound,connect,recommended){
     const p=walker.camera.position
     let nearest=0,dist=Infinity
     stops.forEach(([id],i)=>{
+      if(!go.available(id))return
       const [x,y,z]=views[id-1][2]
       const d=(p.x-x)**2+(p.y-y)**2+4*(p.z-z)**2
       if(d<dist){nearest=i;dist=d}
@@ -330,8 +355,8 @@ export function controls(walker,viewer,go,views,sound,connect,recommended){
     }
     if(!state.active&&!e.target.matches('input,button')&&!e.repeat){
       if(e.code==='Enter')enter()
-      if(e.code==='ArrowLeft')select(current-1)
-      if(e.code==='ArrowRight')select(current+1)
+      if(e.code==='ArrowLeft')browse(-1)
+      if(e.code==='ArrowRight')browse(1)
     }
   })
   window.addEventListener('keyup',e=>{
@@ -386,7 +411,7 @@ export function controls(walker,viewer,go,views,sound,connect,recommended){
   }
   if(input.initialView)select(stops.findIndex(([id])=>id===input.initialView))
   else if(!photoStart(walker,viewer,select,stops)){
-    const start={'#sillas':3,'#cocina':32,'#frasco':88,'#chimenea':77,'#velas':77,'#bano':31,'#balcon':13,'#cafe':84,'#dispenser':73}[location.hash]
+    const start={'#sillas':3,'#cocina':32,'#frasco':88,'#chimenea':77,'#velas':77,'#bano':31,'#balcon':13,'#cafe':84,'#dispenser':73,'#dormitorio':39}[location.hash]
     select(start?stops.findIndex(([id])=>id===start):0)
     if(location.hash==='#sillas'){
       walker.place(['Sillas',null,[3.544,12.14,4.96],[3.544,11.17,4.067]])

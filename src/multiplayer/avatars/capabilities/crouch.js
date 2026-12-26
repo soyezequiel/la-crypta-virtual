@@ -2,6 +2,9 @@ import {Vector3} from 'three'
 
 // Model space is Y up, +Z forward. Measure each leg before the GLB is
 // rotated into the house so different proportions keep the ankle planted.
+// The camera already lowers the root to the seat. Bend at the hip without
+// translating the pelvis a second time.
+export const seatedLeg={thigh:-1.53,shin:1.43,foot:.10}
 export const hipDrop=.38, hipBack=.16
 const angle=cos=>Math.acos(Math.max(-1,Math.min(1,cos)))
 export function bindSquat(thigh,shin,foot) {

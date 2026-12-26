@@ -133,8 +133,17 @@ export function metegol(scene,home){
  const ball=home.clusters.at(-1).m
  const rest=ball.position.clone(),pivot=new T.Vector3(0,striker.y,.877)
  const contact=rest.clone().add(new T.Vector3(.106,-.159,.802))
+ const center=new T.Vector3(9.721,19.129,.77),strike=contact.clone()
+ const goal=new T.Vector3(9.72,19.78,.77)
  let started=null,hit=false,finish=false,aim=1
  return {
+   center,
+   move(matrix,angle,hidden=false){
+     this.hidden=hidden
+     center.set(9.721,19.129,.77).applyMatrix4(matrix)
+     goal.set(9.72,19.78,.77).applyMatrix4(matrix)
+     contact.copy(strike).applyMatrix4(matrix)
+   },
    get active(){return started!==null},
    kick(sound){
      if(started!==null)return
@@ -161,7 +170,7 @@ export function metegol(scene,home){
      ball.position.z-=.09*Math.max(0,(travel-.96)/.04)**2
      if(travel===1&&!finish){
        finish=true
-       if(t<.94)sound.game('return',{x:9.72,y:19.78,z:.77},.23)
+       if(t<.94)sound.game('return',goal,.23)
      }
      if(t>1.08){
        ball.position.copy(rest);started=null

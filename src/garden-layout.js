@@ -8,7 +8,8 @@ export function collectSetup(scene,doors,kind,assemble){
 }
 
 export function gardenLayout(scene,home,walker,sound,viewer,checkbox){
- const shapes=scene.children.filter(m=>m.userData.garden)
+ const shapes=[]
+ scene.traverse(m=>{if(m.userData.garden)shapes.push(m)})
  const obstacles=walker.doors.barriers.filter(b=>b.garden)
  const {spans,clearance}=walker
  // The navigation field is baked for the concert. Store just the changed grass cells
@@ -28,7 +29,7 @@ export function gardenLayout(scene,home,walker,sound,viewer,checkbox){
    home.party.value=Number(enabled)
    const kind=enabled?'event':'normal'
    for(const m of shapes)m.userData.stored=m.userData.garden!==kind
-   for(const b of home.chairs)if(b.type==='garden'){
+   for(const b of home.chairs)if(b.type==='garden'&&!b.concealed){
      const stored=enabled&&b.mode==='home'
      if(stored)b.mode='stored'
      else if(b.mode==='stored')b.mode='home'

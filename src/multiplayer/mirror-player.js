@@ -51,11 +51,13 @@ export function mirrorPlayer(game,view,scene) {
     const turned=root.rotation.z!==-walker.yaw
     root.position.copy(position)
     const crouch=(walker.crouch||0)*(1-down)
-    const bending=root.crouch!==crouch
+    const sitting=!!walker.seated&&!down
+    const bending=root.crouch!==crouch||root.sitting!==sitting
+    root.sitting=sitting
     root.crouch=crouch
     root.position.z+=.62*crouch-1.56
     if (down) root.position.z=walker.level/25-.4+.23*down
-    root.rotation.set(-down*1.5,0,down?-lab.fallYaw:-walker.yaw,'ZXY')
+    root.rotation.set(-down*1.5,0,down?-lab.fallYaw:-(walker.seated?.yaw??walker.yaw),'ZXY')
     bounds.center.set(0,0,.92).applyQuaternion(root.quaternion).add(root.position)
     if (!frustum.intersectsSphere(bounds)) return hide()
     const colors=lab?.appearance?.packet

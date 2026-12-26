@@ -72,7 +72,7 @@ export function interactions(world){
         if(id===53)tip('Tocá el escenario o presioná E para escuchar')
         if(id===82)tip('Tocá el postnet o presioná E para enviar un zap')
         if(id===79)tip('Tocá la miniatura o presioná E')
-        if(id===80&&!monument.active)tip('Activá «Obelisco de mesa» en el comedor')
+        if(id===80&&!monument.active)tip('Activá «Obelisco de mesa» desde el menú de lugares')
       }
     }
   }

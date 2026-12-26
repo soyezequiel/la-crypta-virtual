@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {generateSecretKey,getPublicKey,finalizeEvent} from 'nostr-tools/pure'
 import {npubEncode,nprofileEncode} from 'nostr-tools/nip19'
 import {contacts} from '../src/contacts.js'
-import {startLab} from './mp-lab.mjs'
+import {startLab,loopback} from './mp-lab.mjs'
 import {characters} from '../src/multiplayer/characters.js'
 
 // Ephemeral Nostr identities and two in-memory relays. No real account signs.
@@ -17,7 +17,7 @@ for (const [relay,age] of [['first',0],['second',10]]) {
   const profile=finalizeEvent({kind:0,created_at:now-age,tags:[],content},guest)
   server.relays.get(relay).store.set(profile.id,profile)
 }
-const browser=await launchTestBrowser(['--enable-unsafe-swiftshader',
+const browser=await launchTestBrowser([...loopback,'--enable-unsafe-swiftshader',
   '--disable-background-timer-throttling','--disable-renderer-backgrounding'])
 const errors=[]
 async function join(secret) {
@@ -153,7 +153,11 @@ try {
       return avatar?.modelId===id && (id ? avatar.character?.body.getObjectByName(model) : !avatar.character)
     },[account,id,characters.get(id)?.model])
   }
-  for(const [id,name,bones] of [['gorila','Gorila',33],['pantera','Pantera',42],['avestruz','Avestruz',33],['oso','Oso',34]]) {
+  for(const [id,name,bones] of [
+    ['gorila','Gorila',33],['pantera','Pantera',42],['avestruz','Avestruz',33],['oso','Oso',34],
+    ['escorpion','Escorpion',39],['mapache','Mapache',40],['mucuchies','Mucuchies',40],
+    ['aguila','Aguila',37],['lobo','Lobo',40],['elefante','Elefante',49],['vaca','Vaca',40]
+  ]) {
     await assign(key,id)
     await assign(getPublicKey(owner),id)
     assert(await c.evaluate(([k,name,bones])=>{
@@ -182,7 +186,19 @@ try {
   await assign(getPublicKey(owner),'tigre')
   await assign(key,'oso')
   assert(!await a.evaluate(k=>lab.admin.animal(k),key))
-  console.log('Gorilas, panteras, avestruces y osos independientes, tela y cambios en vivo')
+  console.log('Modelos independientes, tela y cambios en vivo')
+  const otherKey=getPublicKey(other)
+  const account=a.locator('#model-accounts option[value="'+otherKey+'"]')
+  await a.selectOption('#model-accounts',otherKey)
+  assert.equal(await account.evaluate(o=>o.parentElement.label),'En línea')
+  await choose('oso')
+  await c.evaluate(()=>lab.logout())
+  await a.waitForFunction(()=>document.querySelector('#model-detail').textContent.startsWith('Sin conexión'))
+  assert.equal(await account.evaluate(o=>o.parentElement.label),'Visitas anteriores')
+  assert.equal(await input.inputValue(),npubEncode(otherKey))
+  assert(await a.locator('#model-options input[value=oso]').isChecked())
+  assert.equal(await entries.count(),2)
+  console.log('Visita sin modelo y selección conservada al desconectarse')
   await a.click('#model-back')
   assert(await a.locator('#members').isVisible())
   await a.evaluate(()=>lab.logout())

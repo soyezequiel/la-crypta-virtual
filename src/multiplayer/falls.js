@@ -28,6 +28,7 @@ export function falls(lab) {
     start=performance.now()
     lab.fellAt=Date.now()
     lab.fallYaw=Math.atan2(path.end.x-path.start.x,path.end.y-path.start.y)
+    walker.stand?.()
     walker.stop()
     if (bottles.held) bottles.release('drop')
     if (cafe.state==='held') cafe.body.fall()

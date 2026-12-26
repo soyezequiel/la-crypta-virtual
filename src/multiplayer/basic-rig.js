@@ -1,4 +1,4 @@
-import {bindSquat,hipBack,hipDrop} from './avatars/capabilities/crouch.js'
+import {bindSquat,hipBack,hipDrop,seatedLeg} from './avatars/capabilities/crouch.js'
 
 export const palette = [0xe98251,0x439b8c,0x819ad7,0xf4bc5e,0xbc8fb9,0x8bbc76,0xe57680,0x7dbac7,
   0x8a78b8,0xb2a661,0x47aea8,0xefab89,0xafcaeb,0xd84f67,0xc5b6ea]
@@ -21,7 +21,7 @@ export function basicRig(model,offset=0) {
       shin:bones['Shin'+key],foot:bones['Foot'+key]}
   })
   let last,phase=0,walk=0,open=0,hx=0,hy=0,ex=0,ey=0,nextBlink=0,nextLook=0,sx=0,sy=0
-  return function animate(now,{walking=false,down=0,crouch=0,voice=0,x=0,y=0,near=true,blink,motion}={}) {
+  return function animate(now,{walking=false,down=0,sitting=false,crouch=0,voice=0,x=0,y=0,near=true,blink,motion}={}) {
     const dt=last===undefined ? .033 : Math.min(.15,Math.max(0,now-last))
     last=now
     if (now>=nextLook) {
@@ -36,7 +36,7 @@ export function basicRig(model,offset=0) {
     ex=approach(ex,clamp(x-hx+sx,.24),dt,32)
     ey=approach(ey,clamp(y-hy+sy,.16),dt,26)
     open=approach(open,voice,dt,voice>open?32:17)
-    walk=approach(walk,walking&&!down?1:0,dt,14)
+    walk=approach(walk,walking&&!down&&!sitting?1:0,dt,14)
     phase+=dt*9.7
     const step=Math.sin(phase)*walk
     const swing=step*(1-.7*crouch)
@@ -61,11 +61,11 @@ export function basicRig(model,offset=0) {
       eye.position.y+=.04*ey
       eye.position.z-=sign*.009*ex
       const stride=sign*swing
-      arm.rotation.set(.36*stride-.61*crouch,0,sign*(.025+.007*idle+.052*walk+.89*down+.19*crouch))
-      elbow.rotation.x=-.075-.15*walk+.07*stride-.22*down-.85*crouch
+      arm.rotation.set(.36*stride-.61*crouch-.34*sitting,0,sign*(.025+.007*idle+.052*walk+.89*down+.19*crouch))
+      elbow.rotation.x=-.075-.15*walk+.07*stride-.22*down-.85*crouch-.89*sitting
       hand.rotation.z=sign*.026*idle
       const bend=Math.max(0,sign*Math.cos(phase))*walk
-      const leg=crouch && squat(crouch,sign*step,bend)
+      const leg=sitting?seatedLeg:crouch && squat(crouch,sign*step,bend)
       thigh.rotation.x=(leg?leg.thigh:0)-(.42*stride+.28*bend)*(1-crouch)-sign*.24*down
       shin.rotation.x=(leg?leg.shin:0)+.61*bend*(1-crouch)+.15*down
       foot.rotation.x=(leg?leg.foot:0)+(.22*stride-.23*bend)*(1-crouch)

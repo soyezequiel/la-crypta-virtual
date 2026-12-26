@@ -1,3 +1,18 @@
+#visitSounds {margin-bottom:15px;padding-bottom:14px;border-bottom:1px solid #fff3}
+#visitSounds summary {cursor:pointer;color:#ffce8b;font-weight:600}
+#visitSounds fieldset {border:0;margin:0;padding:0;min-width:0}
+#visitSounds fieldset:disabled {opacity:.55}
+#visitSounds fieldset:disabled button {cursor:default}
+#visitSounds input[type=checkbox] {width:17px;height:17px;vertical-align:middle;margin:12px 6px 12px 0}
+#visitSounds input[type=range] {touch-action:pan-y;margin-bottom:14px}
+#visitSounds select {display:block;width:100%;min-height:42px;margin:7px 0;padding:0 9px;
+  border:1px solid #ffce8b70;border-radius:9px;background:#30281f;color:#ffce8b;font-size:16px;color-scheme:dark}
+#visitSounds small {display:block;line-height:1.4;color:#fff7e9cf;margin-bottom:8px}
+#visitSounds div {display:flex;align-items:center;border-top:1px solid #fff2}
+#visitSounds div label {flex:1}
+#visitSounds button {width:42px;height:42px;color:#ffce8b;border-radius:50%}
+#visitSounds button:hover:enabled {background:#ffce8b25}
+#visitSounds svg {fill:currentColor;stroke:none}
 #menu .icons #join {
   border-radius:26px; width:auto; padding:0 16px; font-size:14px;
   color:#ffdfab; background:#16120de0; border-color:#ffce8b77;
@@ -155,4 +170,31 @@ body:has(#menu:not([hidden])) #presence {display:none}
   #menu:has(#join) .brand {font-size:0; gap:0}
   #menu:has(#join) .icons {gap:6px}
   #menu .icons #join {font-size:13px; padding:0 10px}
+}
+
+#visit.building {width:min(692px,97vw);max-height:97dvh;padding:14px 18px}
+#visit.building > :is(h2,#open-appearance,#open-models,#members,#logout,#back){display:none}
+#visit.building > p:has(+ #phone-qr[hidden]){display:none}
+#builder header,#builder .plan-tools {display:flex;align-items:center;gap:7px}
+#builder h2 {margin:0;font-size:24px;flex:1}
+#builder header button {width:auto;padding:7px 14px;margin:0}
+#builder .builder-map {position:relative;width:min(100%,max(320px,calc(97dvh - 312px)));margin:4px auto 9px}
+#builder canvas {display:block;width:100%;border-radius:12px;cursor:grab;touch-action:none;outline-offset:2px}
+#builder canvas:active {cursor:grabbing}
+#builder .builder-map span {position:absolute;left:10px;top:10px;border-radius:14px;padding:5px 10px;background:#17130fe0;color:#ffe8c8;font-size:13px;pointer-events:none}
+#builder .map-zoom {position:absolute;right:10px;bottom:10px}
+#builder .map-zoom button {width:34px;height:34px;font-size:22px;margin:4px 0 0;background:#211b16e6}
+#builder select {min-width:0;flex:1;padding:8px}
+#builder select+select {flex:1.16}
+#builder .plan-tools button {flex:1;padding:9px 4px;font-size:14px;white-space:nowrap;margin:3px 0}
+#builder #builder-edit select {flex:1.9}
+#builder output {float:none;display:block;color:#ffdaaa;font-size:14px;line-height:1.5;text-align:center;margin:3px 0}
+#builder .builder-actions button {padding:12px 4px;font-weight:600}
+#builder #save-builder {background:#ffcf90;color:#342214}
+@media(max-width:460px){
+ #visit.building {padding:12px}
+ #builder h2 {font-size:21px}
+ #builder select+select {flex:1.1}
+ #builder .plan-tools button {font-size:13px}
+ #builder #builder-edit select {flex:1.6}
 }

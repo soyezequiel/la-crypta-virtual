@@ -29,7 +29,7 @@ export function surroundings(objects,doors){
    item.region=region
    const faces=item.faces=[]
    for(const {m,bounds,leaf} of objects){
-     if(m.userData.stored||(!leaf&&!bounds.intersectsBox(region)))continue
+     if(m.userData.concealed||m.userData.stored||(!leaf&&!bounds.intersectsBox(region)))continue
      const g=m.geometry,attr=g.attributes.position,ix=g.index
      m.updateWorldMatrix(true,false)
      box.copy(region).applyMatrix4(inv.copy(m.matrixWorld).invert())

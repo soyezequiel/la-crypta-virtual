@@ -14,6 +14,10 @@ Entrás con Nostr y escuchás a dos personas jugando al billar. Al abrir la puer
 
 ## Hablar desde la casa
 
+**Avisos sonoros.** En **Ajustes → Sonidos multijugador** podés regular el volumen y activar o desactivar cada aviso. Las entradas y salidas se oyen en toda la casa. Los cambios de micrófono se oyen dentro del alcance de la voz y los mensajes suenan cuando aparece la burbuja. Si silenciás a alguien, también silenciás sus avisos. Las preferencias se guardan en este navegador.
+
+Cada animal tiene su propia llamada. Para escuchar un ejemplo, elegí un personaje en **Probar con** y tocá el botón de reproducción junto al evento. La prueba es privada y no cambia tu avatar.
+
 **Voz.** La voz sale de la posición del personaje. Al girar la cámara se percibe de qué lado llega. Al alejarse baja de volumen. Una puerta entornada deja pasar parte de la conversación y al cerrarla se pierden primero los agudos. El sonido cambia entre el patio, el pasillo y la cocina. Dos personas cerca en planta pero en pisos distintos se oyen según las conexiones acústicas de la casa.
 
 Cada persona elige entre **micrófono abierto** y **pulsar para hablar**. En el segundo modo, la voz se transmite mientras se mantiene presionada una tecla o el botón táctil. Cada visitante puede ver cuándo está transmitiendo, silenciar su micrófono o silenciar a otra persona. Se puede escuchar y escribir aunque se rechace el permiso. La voz viaja por WebRTC entre participantes dentro del alcance acústico. La aplicación descarta el audio tras reproducirlo. [Permisos de micrófono en el navegador](https://developer.mozilla.org/en-US/docs/Web/API/MediaDevices/getUserMedia)
@@ -30,6 +34,21 @@ Cada persona elige entre **micrófono abierto** y **pulsar para hablar**. En el 
 | Tirar una silla | Un impacto con suficiente fuerza derriba al personaje en la dirección del golpe. El personaje suelta lo que lleva, cae al suelo y se levanta automáticamente a los dos segundos. Al levantarse queda protegido de nuevos derribos durante unos segundos. Los demás ven la caída articulada y la recuperación. Un roce o cruzarse caminando permite seguir de pie. La referencia es la reacción física al impacto de *PEAK*. [Ejemplo de derribo](https://peak.wiki.gg/wiki/Snowball) |
 | Jugar al billar | Todos ven la tacada, los rebotes y las bolas que caen. La mesa completa queda ocupada durante el tiro. Cuando las bolas se detienen, cualquiera puede jugar desde esa posición. |
 | Modificar la casa | Se comparten las puertas, luces, sillas, recipientes, cantidades de líquido, velas rotas y demás objetos interactivos. Los efectos breves, como gotas y chispas, se dibujan localmente. Los resultados que afectan la próxima interacción se conservan. |
+
+## Sentarse y acomodar la casa
+
+Acercate a una silla libre y mirala. Con **Q** o **Sentarme** te sentás. Para levantarte, usá **Q**, **Levantarme**, saltá o empezá a caminar. **E** sigue sirviendo para agarrarla. Si hay una pila, separá primero la silla de arriba. Los demás ven tu postura y la silla queda ocupada hasta que te levantás o salís.
+
+Con la cuenta de Naranja, abrí **En la casa → Modo constructor**. La vista satelital muestra la casa desde arriba, sin el techo. Tocá o hacé clic directamente sobre el objeto que querés mover. Si abrís el constructor apuntando a un objeto cercano, ya aparece seleccionado.
+
+- Arrastrá el mueble o usá las flechas para moverlo de a 5 cm. Podés girarlo de a 15°. Con **+** y **−** ajustás el zoom. Arrastrá el fondo para recorrer la vista ampliada.
+- Para cambiarlo de habitación o planta, elegí un destino y pulsá **Trasladar**. El constructor busca un lugar libre y te muestra el resultado para que lo ajustes.
+- Con **Montar evento** activo, elegí **Jardín · fondo** para mover el **Escenario** o la **Moneda de Bitcoin** por separado. En **Jardín** podés mover el **Brasero** con el fuego, el humo, la luz y el sonido. La tarima lleva el cartel y la mesa con velas mientras esté encima. Si querés dejarlas en lugares distintos, mové primero la mesa fuera de la tarima.
+- **Ocultar** retira la pieza y deja libre el paso. Para recuperarla, elegí su nombre en la lista de la zona y pulsá **Mostrar**.
+- **Deshacer** revierte el último ajuste. **Origen** devuelve el mueble a su posición inicial.
+- **Probar en 3D** abre una cámara local cerca de la pieza. Arrastrá para mirar y usá WASD o las flechas para caminar. Tocá un objeto para volver al plano con esa pieza seleccionada. **Volver a editar** conserva el borrador.
+
+Los demás ven los cambios cuando pulsás **Guardar en Nostr** y se firman. Si salís del constructor antes de guardar, descartás el borrador. Naranja firma la distribución de los muebles y las sillas conservan su historial de movimientos. Esperá la confirmación de los relés. **Restaurar la casa** también restablece la distribución.
 
 ## Hora y música
 
@@ -51,7 +70,11 @@ Naranja firma el registro de animales desde su cuenta. El nombre y la foto son d
 
 ### Modelos 3D
 
-Desde **En la casa → Modelos 3D**, Naranja puede elegir su cuenta, una visita o una cuenta con modelo asignado. Para una cuenta desconectada también puede pegar un `npub`, un `nprofile` o la clave pública hexadecimal. El panel muestra el modelo actual. Al elegir otro avatar y firmar, los demás jugadores ven el cambio en vivo. **Avatar básico** quita el modelo personalizado. Los permisos de moderación se gestionan aparte.
+Desde **En la casa → Modelos 3D**, Naranja puede elegir su cuenta o buscar a alguien en **En línea**, **Visitas anteriores** y **Otras cuentas con modelo**. Cada cuenta aparece una sola vez. Si alguien sale mientras elegís su avatar, se mantiene la selección.
+
+El navegador de Naranja recuerda la clave pública y el nombre de hasta 200 cuentas vistas en esa sala, incluso con el panel cerrado. La lista también incluye a quienes figuran en los cambios firmados que recuperó la casa. Si falta alguien, podés pegar su `npub`, un `nprofile` o la clave pública hexadecimal.
+
+El panel muestra el modelo actual. Al elegir otro avatar y firmar, los demás jugadores ven el cambio en vivo. **Avatar básico** quita el modelo personalizado. Los permisos de moderación se gestionan aparte.
 
 Naranja empieza con **Tigre** y los demás con el avatar básico. Varias cuentas pueden compartir un modelo. La cámara de cada persona sigue en primera persona. La asignación firmada se sincroniza por los relés de la casa y sobrevive a las restauraciones. Los participantes y los relés pueden leer la clave pública y el identificador de modelo de cada cambio.
 

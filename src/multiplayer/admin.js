@@ -1,6 +1,7 @@
 import {verifyEvent} from 'nostr-tools/pure'
 import {kinds,template,signAsAccount,now,isKey} from './identity.js'
 import {characters} from './characters.js'
+import {builderPanel} from './builder.js'
 import {modelPanel} from './model-panel.js'
 
 const durations=[900,3600,86400,-1]
@@ -10,6 +11,21 @@ export function authority(lab) {
   const modelFor=key=>assignments.get(key) ?? (key===lab.owner?'tigre':'')
   const validModel=(key,target,value)=>key===lab.owner && isKey(target) &&
     (value==='' || characters.has(value))
+  const validPlacement=(key,changes)=>{
+    const items=lab.game?.plan?.items
+    if(key!==lab.owner||!items||!Array.isArray(changes)||!changes.length||changes.length>items.size)return false
+    const seen=new Set()
+    for(const row of changes){
+      if(!Array.isArray(row)||!items.has(row[0])||seen.has(row[0]))return false
+      seen.add(row[0])
+      if(row.length===1)continue
+      const [,x,y,angle,z,hidden]=row
+      // Older layouts carry just x, y and angle on the authored floor.
+      if(row.length!==4&&(row.length!==6||!Number.isFinite(z)||z<-.1||z>6.4||typeof hidden!=='boolean'))return false
+      if(![x,y,angle].every(Number.isFinite)||x<0||x>10.4||y<0||y>37||Math.abs(angle)>Math.PI)return false
+    }
+    return true
+  }
   const roles=new Map(), bans=[], repairs=new Map(), accepted=new Set()
   const animal=key=>key===lab.owner?'Tigre':roles.get(key)?.name
   const blocked=(key,at=now())=>bans.some(b=>b.target===key && at>=b.start && at<b.end)
@@ -20,6 +36,7 @@ export function authority(lab) {
     bans.length=0
     accepted.clear()
     repairs.clear()
+    const poses=new Map()
     let generation='initial',party=false
     const ordered=[...records.values()].sort((a,b)=>a.time-b.time || a.data.order-b.data.order ||
       (a.id<b.id?-1:1))
@@ -39,14 +56,20 @@ export function authority(lab) {
       else if (op==='reset') {
         generation=id
         party=false
+        poses.clear()
         repairs.clear()
+      } else if(op==='furniture'&&key===lab.owner){
+        for(const [id,...pose] of value){
+          if(pose.length)poses.set(id,pose)
+          else poses.delete(id)
+        }
       } else if (op==='party' && typeof value==='boolean') party=value
       else if (op==='repair' && isKey(value) && lab.objects.get(target)?.reassemble) repairs.set(value,id)
       else continue
       accepted.add(id)
       clock=Math.max(clock,data.order)
     }
-    return {generation,party}
+    return {generation,party,poses}
   }
   function receive(event) {
     if (records.has(event.id)) return accepted.has(event.id)
@@ -55,18 +78,20 @@ export function authority(lab) {
     let data
     try { data=JSON.parse(event.content) } catch { return false }
     if (!Number.isSafeInteger(data?.order) || data.order<1 || data.order>=2**48) return false
+    if (data.op==='furniture' && !validPlacement(event.pubkey,data.value))return false
     if (data.op==='avatar' && !validModel(event.pubkey,data.target,data.value)) return false
     records.set(event.id,{event,id:event.id,key:event.pubkey,time:event.created_at,data})
     lab.reconcile(rebuild())
     return accepted.has(event.id)
   }
   async function act(op,target,value) {
-    const identity=lab.identity,key=identity.account
+    const identity=lab.identity,key=identity.account,life=lab.lifecycle
     if (!lab.loaded || !animal(key) || blocked(key)) return false
+    if (op==='furniture' && (!validPlacement(key,value)||lab.incomplete))return false
     if (op==='avatar' && !validModel(key,target,value)) return false
     const data={op,target,value,generation:lab.generation,role:roles.get(key)?.id,order:++clock}
     const event=await signAsAccount(lab.adminSigner(),template(lab.topic,kinds.admin,data),key)
-    if (lab.identity!==identity || !receive(event)) return false
+    if (life?.closed || lab.identity!==identity || !receive(event)) return false
     lab.mesh.broadcast({type:'change',event})
     lab.shared.log.track(event)
     lab.mesh.publish(event)
@@ -76,10 +101,14 @@ export function authority(lab) {
 }
 
 export function manage(lab) {
-  const {layout,bottles}=lab.game
+  const {layout,bottles,plan,viewer}=lab.game
   const {log,restore,refresh}=lab.shared
   const auth=authority(lab)
   const life=lab.lifecycle
+  function arrange(poses){
+    if(plan?.apply(poses,layout.active))viewer.refreshShadows(true)
+  }
+  life.add(()=>arrange(new Map()))
   life.add(()=>layout.apply(false))
   life.add(()=>{
     lab.updateMembers=lab.admin=lab.adminEvent=lab.sendAdmin=lab.blocked=lab.reconcile=null
@@ -94,6 +123,7 @@ export function manage(lab) {
     for (const {event} of auth.records.values()) lab.mesh.transmit(peer,{type:'change',event})
   }
   const key=lab.identity.account
+  if(key===lab.owner&&plan)builderPanel(lab,auth)
   const models=key===lab.owner ? modelPanel(lab,auth) : null
   if (models) life.add(models.dispose)
   const panel=document.createElement('section')
@@ -122,13 +152,14 @@ export function manage(lab) {
     party.textContent=layout.active?'Quitar montaje':'Montar evento'
   }
   lab.updateMembers=roster
-  lab.reconcile=({generation,party})=>{
+  lab.reconcile=({generation,party,poses=new Map()})=>{
     if (lab.generation!==generation) {
       log.reset(generation)
       restore()
       lab.onReset?.()
     }
     layout.apply(party)
+    arrange(poses)
     log.retryDeferred()
     for (const peer of lab.mesh.peers.values()) if (lab.blocked(peer.account)) lab.mesh.drop(peer)
     lab.refreshCharacters()

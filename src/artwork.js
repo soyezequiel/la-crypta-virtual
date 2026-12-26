@@ -19,11 +19,13 @@ export function gallery({face,add,rod,line,box}){
  for(let i=0;i<94;i++)box([.368,8.124+i*.049,5.758],[.058,.036,.051],0xe4dbcf)
  return wall
 }
-export function garden({face,rod,box,bead,add,barrier}){
+export function garden({face,rod,box,bead,add,barrier,moveWith}){
  barrier([7.76,31.57,1.92],[7.79,31.59,1.92],.407)
+ moveWith('coin')
  barrier([7.565,34.65,2.016],[8.689,34.02,2.016],.063)
  const a=-.3525
  for(const [x,y,z] of [[6.61,34.12,1.618],[6.71,31.31,1.35]]){
+   moveWith(z>1.5?'round1':'round2')
    barrier([x,y,z+.45],[x,y,z+.45],.29)
    rod([x,y,z+.445],[x,y,z+.469],.291,0xf8f7ee,0,48)
    box([x,y,z+.532],[.117,.038,.131],0x31292b,a,.008)
@@ -32,6 +34,7 @@ export function garden({face,rod,box,bead,add,barrier}){
      bead([x+dx,y,z+.611],[.008,.008,.022],0xffc955,2)
    }
  }
+ moveWith('')
  const c=0x1b1a1c
  for(let j=0;j<44;j++){
    const t=j*2*pi/44
@@ -40,9 +43,11 @@ export function garden({face,rod,box,bead,add,barrier}){
    rod(rim(t),[7.74+.068*Math.cos(t),31.51+.063*Math.sin(t),1.698],.0047,c)
  }
  for(const u of [-1,1])for(const v of [-1,1])rod([7.74,31.51,1.706],[7.74+u*.248,31.51+v*.25,1.35],.011,c)
+ moveWith('stage')
  face([5.309,33.815,1.564],1.45,.547,a,canvas(960,365,g=>{
    const {label}=pen(g)
    for(const [j,t] of ['Sex is cool but have','you ever fucked the','system ?   ₿'].entries())label(t,480,67+114*j,88,'#ffab18',0,'Arial','#4c1511',20,.95)
  }),1.44)
+ moveWith('')
 }
 

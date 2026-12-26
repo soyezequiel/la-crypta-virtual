@@ -63,7 +63,7 @@ export function chairBody(group,type,stack=0,tier=0){
      add(x*f,y*f,seat*k,.038)
    }
  }
- return {group,type,chair:true,name,stack,tier,h,r,mass,shape,mode:'home',
+ return {group,type,chair:true,seat,name,stack,tier,h,r,mass,shape,mode:'home',
    surface:cord||wheels?'metal':type==='plastic'?'plastic':'wood',
    home:group.position.clone(),rotation:group.quaternion.clone(),spin:new T.Vector3(),velocity:new T.Vector3(),
    bounce:.065,drag:wheels?.65:5.8,spinDrag:7,friction:wheels?.033:.43,throwSpeed:4.6/Math.sqrt(mass),

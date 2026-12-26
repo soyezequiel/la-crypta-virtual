@@ -1,10 +1,10 @@
 // Deterministic control test. Real sample decoding and playback are covered in
 // tools/audio.mjs and tools/sonora.mjs against the six original banks and instrument.
-import {music} from '../src/music.js'
+import {music,eventLocations} from '../src/music.js'
 import {airCurrent} from '../src/cup-motion.js'
 import {Doors} from '../src/doors.js'
 import {foley} from '../src/foley.js'
-import {PerspectiveCamera} from 'three'
+import {PerspectiveCamera,Matrix4} from 'three'
 import {readFileSync} from 'node:fs'
 import assert from 'node:assert/strict'
 const doors=new Doors([],JSON.parse(readFileSync('public/house.json')).openings)
@@ -32,8 +32,13 @@ const ctx={
 const walker={camera:new PerspectiveCamera(),level:95,doors}
 const room={music:node(),listener:'hall',stage:node(),buses:{steps:node()},
   connect(n,p,b){if(b==='instrument')points.push({...p});return ()=>n.disconnect()}}
-const spatial=()=>node()
-const score=music(ctx,walker,room,spatial,{value:0},()=>{},undefined,ctx,current.cross)
+const locations=eventLocations(),speakers=[]
+const spatial=()=>{
+  const p={...node(),setPosition(...xyz){this.xyz=xyz}}
+  speakers.push(p)
+  return p
+}
+const score=music(ctx,walker,room,spatial,{value:0},()=>{},undefined,ctx,current.cross,locations)
 const sound=foley(ctx,{play:()=>()=>{}},room,spatial,walker,()=>{},score.gesture)
 const tick=async t=>{ctx.currentTime=t;score.update(t);await new Promise(r=>setImmediate(r))}
 const point={x:8,y:7,z:4}
@@ -126,6 +131,15 @@ score.toggleStage()
 await tick(21)
 const parts=takes.filter(t=>t.source.buffer.file.endsWith('ensemble.mp3'))
 assert.equal(parts.length,2)
+const trio=speakers.slice(-3)
+const moved=new Matrix4().makeRotationZ(Math.PI/2).setPosition(40,18,0)
+locations.move('stage',moved,false)
+score.relocate('stage')
+assert.equal(score.playing,true)
+assert.deepEqual(trio.map(n=>n.xyz.map(k=>+k.toFixed(2))),[[5.86,23.55,2.19],[5.86,22.55,2.19],[5.86,24.55,2.19]])
+locations.move('coin',new Matrix4().makeTranslation(-2,-4,0),false)
+assert.deepEqual(locations.coin.toArray().map(k=>+k.toFixed(3)),[6.145,30.335,2.016])
+assert.deepEqual(eventLocations().coin.toArray(),[8.145,34.335,2.016])
 const balance=()=>parts.map(t=>t.source.out.out.gain.value)
 const resting=balance()
 walker.camera.position.y+=1

@@ -1,8 +1,9 @@
 import {roomAt,portals} from '../acoustics.js'
 import {voiceMeter} from './voice-meter.js'
+import {soundModel} from './visit-sounds.js'
 
 export function social(lab) {
-  const {game,mesh}=lab
+  const {game,mesh,sounds}=lab
   const {camera,walker,doors,state,sound}=game
   const life=lab.lifecycle
   const {signal}=life
@@ -34,6 +35,18 @@ export function social(lab) {
   document.body.append(bar)
   const [mic,chat,field,send]=bar.children
   const muted=new Set(), sources=new Map()
+  life.add(sounds.stop)
+  function notify(event,account=lab.identity.account) {
+    sounds.play(event,soundModel(lab.admin,account))
+  }
+  function nearbyCue(peer,event) {
+    if (muted.has(peer.account)) return
+    const next=peer.nextCue ??= {}
+    const now=performance.now()
+    if (now<next[event]) return
+    next[event]=now+250
+    notify(event,peer.account)
+  }
   const near=(pose,range)=>pose && camera.position.distanceTo(pose)<range
   const room=p=>roomAt(p.x,p.y,p.floor)
   function audible(p) {
@@ -95,7 +108,17 @@ export function social(lab) {
       nodes.pan['position'+axis].setTargetAtTime(p.pose[axis.toLowerCase()],ctx.currentTime,.035)
     }
   }
-  let track,localMeter,pressed=false
+  let track,localMeter,pressed=false,micOpen=false
+  // Announce intentional changes only. Pauses, mic tests, device swaps and
+  // proximity filtering can all disable the actual track temporarily.
+  function announceMic(open) {
+    if (open===micOpen) return
+    micOpen=open
+    notify(open?'unmute':'mute')
+    for (const peer of mesh.peers.values()) {
+      if (!peer.limited && audible(peer.pose)) mesh.transmit(peer,{type:'mic',open})
+    }
+  }
   function update() {
     const active=!!track && !document.hidden && state.active
     const live=input.setLive(active && (mode.value==='open'||pressed))
@@ -128,6 +151,7 @@ export function social(lab) {
     info.textContent=input.info
     if (track!==input.track) clearMeter()
     track=input.track
+    if (track || mode.value==='off') announceMic(!!track && (mode.value==='open' || pressed))
     update()
   }))
   mode.onchange=()=>{if (!signal.aborted) return input.setMode(mode.value)}
@@ -138,11 +162,16 @@ export function social(lab) {
       mode.focus()
       return
     }
-    if (mode.value==='push') pressed=true
-    else return input.toggleMute()
+    if (mode.value!=='push') return input.toggleMute()
+    pressed=true
+    announceMic(true)
     update()
   }
-  function release() {pressed=false;update()}
+  function release() {
+    if (pressed) announceMic(false)
+    pressed=false
+    update()
+  }
   mic.onclick=()=>{if (!track) speak()}
   mic.onpointerdown=e=>{
     if (!track) return
@@ -183,16 +212,27 @@ export function social(lab) {
   }
   for (const type of ['keydown','keyup']) window.addEventListener(type,key,{capture:true,signal})
   lab.other=(p,m)=>{
+    if (m.type==='mic') {
+      if (typeof m.open==='boolean' && audible(p.pose)) nearbyCue(p,m.open?'unmute':'mute')
+      return
+    }
     if (m.type!=='chat') return lab.interact?.(p,m)
     if (!visible(p.pose) || typeof m.text!=='string' || m.text.length>140) return
     const bubble=lab.avatars.get(p.id).tag.querySelector('b')
     bubble.textContent=m.text
     bubble.hidden=false
     p.bubbleUntil=performance.now()+Math.min(8500,2800+m.text.length*55)
+    nearbyCue(p,'chat')
     game.wake()
   }
   const roster=lab.updateMembers
+  let entered=false
   lab.updateMembers=()=>{
+    // Wait for signed avatar assignments before playing our own entrance.
+    if (lab.loaded && !entered) {
+      entered=true
+      notify('join')
+    }
     roster()
     panel.lastChild.replaceChildren()
     for (const p of mesh.peers.values()) {
@@ -201,6 +241,7 @@ export function social(lab) {
       button.onclick=()=>{
         if (muted.has(p.account)) muted.delete(p.account)
         else muted.add(p.account)
+        notify(muted.has(p.account)?'mute':'unmute',p.account)
         update()
         lab.updateMembers()
       }
@@ -208,14 +249,22 @@ export function social(lab) {
     }
   }
   lab.track=p=>{detach(p);listen(p)}
-  lab.peerLeft=detach
-  lab.voice={sources,get track(){return track},local:{
-    level(){
-      if (!track?.enabled || !sound.audio) return 0
-      localMeter ??= voiceMeter(sound.audio.ctx.createMediaStreamSource(new MediaStream([track])))
-      return localMeter()
+  lab.peerLeft=p=>{
+    detach(p)
+    if (entered && !muted.has(p.account)) notify('leave',p.account)
+  }
+  lab.voice={sources,get track(){return track},
+    joined(p) {
+      if (entered && !muted.has(p.account)) notify('join',p.account)
+    },
+    local:{
+      level(){
+        if (!track?.enabled || !sound.audio) return 0
+        localMeter ??= voiceMeter(sound.audio.ctx.createMediaStreamSource(new MediaStream([track])))
+        return localMeter()
+      }
     }
-  }}
+  }
   life.add(()=>{
     lab.updateMembers=roster
     lab.voice=lab.track=lab.other=lab.peerLeft=null

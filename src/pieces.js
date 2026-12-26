@@ -53,7 +53,7 @@ export function fixture(scene,home,name,position,angle,probe,day,evening,shader=
  function lathe(p,profile,c,kind=0,n=48){
    add(new T.LatheGeometry(profile.map(v=>new T.Vector2(...v)),n).rotateX(Math.PI/2),p,c,kind)
  }
- function build(movingGroup,leaf){
+ function build(movingGroup,leaf,furniture){
    for(const [batch,geos] of groups){
      const clear=batch==='glass',map=clear?null:batch
      const material=new T.ShaderMaterial({
@@ -72,6 +72,7 @@ export function fixture(scene,home,name,position,angle,probe,day,evening,shader=
      })
      const mesh=new T.Mesh(mergeGeometries(geos),material)
      mesh.name=name
+     if(furniture)mesh.userData.furniture=furniture
      mesh.position.fromArray(position)
      mesh.rotation.z=angle
      mesh.updateMatrix()

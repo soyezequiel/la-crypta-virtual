@@ -31,7 +31,7 @@ export function obelisk(scene,home,camera){
     g.fillText('BUENOS AIRES',256,58)
   })
   plinth.add(new T.PlaneGeometry(.069,.0106).rotateX(Math.PI/2),[0,-.0396,.0201],0xffffff,0,plaque)
-  plinth.build()
+  plinth.build(null,null,'obelisk')
   const geometry=shaft(),light={value:0}
   function model(small){
     const material=new T.ShaderMaterial({
@@ -91,7 +91,7 @@ export function obelisk(scene,home,camera){
   const ray=new T.Raycaster(),direction=new T.Vector3(),target=origin.clone()
   target.z+=.135
   const bounds=new T.Box3(origin.clone().addScalar(-.067),origin.clone().add(new T.Vector3(.067,.067,.31)))
-  const reachable=()=>camera.position.y>7.99&&camera.position.x>.3&&camera.position.distanceToSquared(target)<2.55**2
+  const reachable=()=>mini.visible&&camera.position.distanceToSquared(target)<2.55**2
   function nearby(){
     if(!reachable())return false
     ray.setFromCamera({x:0,y:0},camera)
@@ -107,5 +107,15 @@ export function obelisk(scene,home,camera){
     ray.setFromCamera({x:event.clientX/innerWidth*2-1,y:1-event.clientY/innerHeight*2},camera)
     return ray.ray.intersectsBox(bounds)
   }
-  return {nearby,toggle,hit,get active(){return tower.visible}}
+  const box=bounds.clone()
+  function move(matrix,angle,hidden=false){
+    mini.visible=!hidden
+    mini.position.copy(origin).applyMatrix4(matrix)
+    mini.position.z+=.026
+    mini.rotation.z=Math.PI+.24+angle
+    target.copy(origin).applyMatrix4(matrix)
+    target.z+=.135
+    bounds.copy(box).applyMatrix4(matrix)
+  }
+  return {move,nearby,toggle,hit,get active(){return tower.visible}}
 }

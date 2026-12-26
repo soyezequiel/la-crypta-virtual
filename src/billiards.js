@@ -190,8 +190,13 @@ export function billiards(scene,home,kit,sound){
     mesh.setColorAt(i,new T.Color().fromArray(home.materials[117+i].base))
     return new T.Quaternion()
   })
+  const transform=new T.Matrix4(),inverse=new T.Matrix4()
+  function world(b){
+    const {x,y,z}=new T.Vector3(b.x,b.y,b.z).applyMatrix4(transform)
+    return {...b,x,y,z}
+  }
   function sync(balls){
-    sound.roll(balls)
+    sound.roll(balls.map(world))
     for(const [i,b] of balls.entries()){
       matrix.makeRotationFromQuaternion(rolls[i]).setPosition(b.x,b.y,b.z)
       mesh.setMatrixAt(i,matrix)
@@ -200,11 +205,24 @@ export function billiards(scene,home,kit,sound){
     mesh.instanceMatrix.needsUpdate=shade.instanceMatrix.needsUpdate=true
   }
   function hit(kind,b,speed){
-    if(speed>.11)sound.contact(kind,b,Math.min(1,.12+speed*.43))
+    if(speed>.11)sound.contact(kind,world(b),Math.min(1,.12+speed*.43))
   }
   function roll(i,b,dt){
     const speed=Math.hypot(b.vx,b.vy)
     rolls[i].premultiply(turn.setFromAxisAngle(axis.set(-b.vy,b.vx,0).normalize(),speed*dt/radius))
   }
-  return poolTable({sync,hit,roll})
+  const table=poolTable({sync,hit,roll})
+  table.inverse=inverse
+  table.move=(matrix,angle,hidden=false)=>{
+    table.hidden=hidden
+    transform.copy(matrix)
+    inverse.copy(matrix).invert()
+    for(const m of [mesh,shade]){
+      m.visible=!hidden
+      m.matrixAutoUpdate=false
+      m.matrix.copy(matrix)
+      m.matrixWorldNeedsUpdate=true
+    }
+  }
+  return table
 }

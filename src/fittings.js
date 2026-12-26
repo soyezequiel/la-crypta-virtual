@@ -5,7 +5,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 // Group fittings by their moving parent. All coordinates are in the exported rest pose.
 export function workshop(scene,doors,night,weathering,panoramas=null){
  const batches=new Map()
- let parent=''
+ let parent='',furniture=''
  const V=(...a)=>new T.Vector3(...a)
  function add(g,p,color,glow=0,map=null,finish='plain'){
    g.translate(...p)
@@ -21,8 +21,8 @@ export function workshop(scene,doors,night,weathering,panoramas=null){
      const c=g.boundingBox.getCenter(V())
      zone=[Math.floor(c.x/6),Math.floor(c.y/5),Math.floor(c.z/3.3)].join(',')
    }
-   const key=[zone,map?.uuid,Boolean(g.index),finish].join(':')
-   if(!batches.has(key))batches.set(key,{parent,map,finish,geos:[]})
+   const key=[furniture,zone,map?.uuid,Boolean(g.index),finish].join(':')
+   if(!batches.has(key))batches.set(key,{parent,furniture,map,finish,geos:[]})
    batches.get(key).geos.push(g)
  }
  function box(p,d,c,angle=0,bevel=0,glow=0){
@@ -48,9 +48,9 @@ export function workshop(scene,doors,night,weathering,panoramas=null){
  }
  function finish(){
    const supports=[]
-   for(const {parent,map,finish,geos} of batches.values()){
+   for(const {parent,furniture,map,finish,geos} of batches.values()){
     const mat=new T.ShaderMaterial({
-      uniforms:{art:{value:map},night,weathering,panoramas,party:doors.party||{value:1},neon:doors.neon,fireHeat:doors.fireHeat||{value:0}},side:T.DoubleSide,
+      uniforms:{art:{value:map},night,weathering,panoramas,party:doors.party||{value:1},neon:doors.neon,fireHeat:doors.fireHeat||{value:0},firePoint:doors.firePoint||{value:new T.Vector4(2.56,26.57,2.06,1)}},side:T.DoubleSide,
      defines:{PORTAL_FITTINGS:parent==='main',FURNITURE:!!panoramas,GLASS_TOP:finish==='glass'},
      vertexShader:`attribute vec4 pigment;
      varying vec4 paint; varying vec3 wp,N; varying vec2 st;
@@ -64,7 +64,7 @@ export function workshop(scene,doors,night,weathering,panoramas=null){
        paint=pigment;st=uv;N=mat3(modelMatrix)*normal;
       wp=(modelMatrix*vec4(position,1.)).xyz;
       gl_Position=projectionMatrix*viewMatrix*vec4(wp,1.);}`,
-      fragmentShader:`uniform sampler2D art,weathering,panoramas; uniform float night,party,neon,fireHeat;
+      fragmentShader:`uniform sampler2D art,weathering,panoramas; uniform float night,party,neon,fireHeat; uniform vec4 firePoint;
      layout(location=1) out vec4 props;
      varying vec4 paint; varying vec3 wp,N; varying vec2 st;
      #ifdef PORTAL_FITTINGS
@@ -92,10 +92,12 @@ export function workshop(scene,doors,night,weathering,panoramas=null){
          moon+=vec3(.68,.381,.163)*exp(-.61*length(wp-vec3(6.1,32.,3.4)));
          moon+=vec3(.41,.352,.283)*exp(-.46*length(wp-vec3(4.93,36.,2.6)));
        }
-       if(wp.y>24.&&wp.y<32.){
-         vec3 towardFire=vec3(2.56,26.57,2.05)-wp;
+       if(party*firePoint.w>.5&&abs(wp.y-firePoint.y)<4.){
+         vec3 towardFire=firePoint.xyz-wp;
          float facing=.15+.85*max(0.,dot(n,normalize(towardFire)));
-         moon+=party*(1.+.8*fireHeat)*vec3(2.32,.77,.26)*exp(-2.9*length(towardFire))*facing;
+         moon+=(1.+.8*fireHeat)*vec3(2.32,.77,.26)*exp(-2.9*length(towardFire))*facing;
+       }
+       if(wp.y>24.&&wp.y<32.){
          moon+=neon*vec3(.68,.84,1.)*exp(-1.85*length(wp-vec3(9.96,28.92,2.86)));
        }
        light=mix(light,mix(vec3(.41,.303,.205),moon,exterior),night);
@@ -160,7 +162,7 @@ export function workshop(scene,doors,night,weathering,panoramas=null){
        float power=wp.x>9.8&&abs(wp.y-28.92)<.56?neon:1.;
        vec3 col=(base*(.85+.27*grit)+spec)*light+base*paint.w*power;
        ${finish==='rusted-bowl'?`
-         float cut=smoothstep(2.01,2.034,wp.z);
+         float cut=smoothstep(-.05,-.026,wp.z-firePoint.z);
          col=light*(base*(.78+.19*n.z)+.007+.016*pow(max(0.,dot(n,h)),25.)+cut*.012);
          roughness=.79;
        `:''}
@@ -172,7 +174,7 @@ export function workshop(scene,doors,night,weathering,panoramas=null){
        `:''}
        ${finish==='hearth-split'?`
          vec2 uv=wp.xy*5.+wp.z*vec2(3.,.8);
-         float burn=1.-smoothstep(1.99,2.145,wp.z+.065*texture(weathering,uv).r);
+         float burn=1.-smoothstep(-.07,.085,wp.z-firePoint.z+.065*texture(weathering,uv).r);
          col=mix(col,vec3(.017,.014,.013)*light,burn*.91);
          roughness=.86;
        `:''}
@@ -215,11 +217,12 @@ export function workshop(scene,doors,night,weathering,panoramas=null){
     })
 
     const mesh=new T.Mesh(mergeGeometries(geos),mat)
+    if(furniture)mesh.userData.furniture=furniture
     mesh.matrixAutoUpdate=false
     scene.add(mesh)
     if(!parent){
       mesh.geometry.computeBoundingBox()
-      supports.push({m:mesh,bounds:mesh.geometry.boundingBox})
+      supports.push({m:mesh,bounds:mesh.geometry.boundingBox.clone()})
     }
     if(parent){
       const part=doors.list.flatMap(d=>d.parts).find(p=>p.id===parent)
@@ -229,8 +232,8 @@ export function workshop(scene,doors,night,weathering,panoramas=null){
    batches.clear()
    return supports
  }
- return {add,box,rod,bead,line,face,finish,attach:id=>parent=id,
-   barrier:(a,b,r)=>doors.addBarrier(a,b,r)}
+ return {add,box,rod,bead,line,face,finish,moveWith:id=>furniture=id,attach:id=>parent=id,
+   barrier:(a,b,r)=>doors.addBarrier(a,b,r,furniture)}
 }
 export function canvas(w,h,draw){
  const c=document.createElement('canvas');c.width=w;c.height=h

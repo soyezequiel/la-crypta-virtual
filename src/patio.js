@@ -28,6 +28,8 @@ export function patio(kit,scene,camera,night,textures,shrubTips,eventKit){
   wall(kit,textures,shrubTips)
   garden(kit,textures)
   const rand=seed(419)
+  eventKit.moveWith('brazier')
   brazier(eventKit,rand,textures)
+  eventKit.moveWith('')
   return fireEffects(scene,camera,night,rand)
 }

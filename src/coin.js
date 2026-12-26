@@ -70,5 +70,5 @@ export function bitcoin(scene,home){
    const a=i*pi/88
    add(new T.BoxGeometry(.011,.09,.007).rotateY(a),[.66*Math.sin(a),0,.66*Math.cos(a)],edge,10)
  }
- build()
+ build(null,null,'coin')
 }

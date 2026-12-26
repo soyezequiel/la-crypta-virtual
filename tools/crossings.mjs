@@ -40,6 +40,27 @@ both([1.34,17.52],[1.34,19.57],true,2.92)
 both([3.42,21.64],[7.65,21.64],true,2.92)
 both([6.68,21.46],[6.68,23.28],true,2.92)
 const indexOf=id=>doors.list.findIndex(d=>d.parts[0].id===id)
+// Bedroom by the lightwell. Reach the bedside along the open door and desk.
+both([7.24,6.96],[7.24,5.55])
+both([7.24,5.55],[7.4,4.96])
+for(const [x,y] of [[7.52,4.16],[6.78,4.92],[8.21,5.07]])assert.equal(w.height(x,y,10),null)
+// From the hall through the diagonal gap between the poufs and out to the lightwell.
+both([7.44,8.28],[8.38,8.28])
+both([8.38,8.28],[9.56,7.23])
+const patio=indexOf('patio')
+for(const open of [false,true]){
+ set(patio,open)
+ both([9.56,7.23],[9.56,4.28],open)
+}
+cross([9.56,5.03],[10.62,5.03],false)
+assert(w.camera.position.x>9.95&&w.camera.position.x<10.05)
+for(const [x,y] of [[8.48,7.19],[9.61,8.23],[9.61,9.05]])assert.equal(w.height(x,y,10),null)
+set(patio,false)
+// With the door shut, only the fixed wall blocks the former recess beside the WC.
+set(indexOf('wc'),false)
+cross([8.5,7.4],[8.5,8.5],false,4.96)
+assert.equal(w.height(8.5,8.5,95),null)
+set(indexOf('wc'),true)
 const kitchen=indexOf('kitchen')
 assert.equal(indexOf('swingKitchen'),-1)
 for(const open of [false,true]){

@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {contains} from './footprint.js'
 export const acceleration=11
 // Horizontal cost is a lower bound even on stairs. Keep the original
 // row/column tie break when equally good cells have different heights.
@@ -27,8 +28,11 @@ export class Walker {
     if(ix<0||ix>=300||iy<0||iy>=1250)return null
     const offset=(iy*300+ix)*5
     for(let i=0;i<5;i++){
-      const k=this.spans[offset+i]
+      let k=this.spans[offset+i]
       if(!k)break
+      const stage=this.doors?.platform
+      if(stage&&Math.abs(k/25-.4-stage.floor)<.11&&contains(stage,stage.pose,x,y))
+        k=Math.round((stage.floor+.268+.4)*25)
       if(Math.abs(k-z)<=7)return this.doors?.blocks(x,y,k,from)?null:k
     }
     return null
@@ -53,10 +57,36 @@ export class Walker {
     return k.has('KeyW')||k.has('KeyA')||k.has('KeyS')||k.has('KeyD')||this.stick.lengthSq()>0
   }
   get settling(){
+    if(this.seated)return false
     return this.crouch!==Number(this.crouching)||this.gait>.001||Math.abs(this.bank)+Math.abs(this.turn)+Math.abs(this.nod)+
       Math.abs(this.spring)+Math.abs(this.offset)>.0001||Math.abs(this.groundEye-this.groundTarget)>.0001
   }
+  sit(body,id){
+    const {position,quaternion}=body.group
+    const yaw=Math.PI-new T.Euler().setFromQuaternion(quaternion,'ZXY').z
+    this.seated={body,id,yaw,previousYaw:this.yaw,previousPitch:this.pitch,back:this.camera.position.clone(),origin:position.clone(),turn:quaternion.clone()}
+    this.stop()
+    this.resetMotion()
+    this.yaw=yaw
+    this.pitch=-.09
+    this.camera.position.copy(position)
+    this.camera.position.z+=body.seat-body.h/2+.77
+    this.aim()
+  }
+  stand(){
+    if(!this.seated)return false
+    const {back,previousYaw,previousPitch}=this.seated
+    this.seated=null
+    // Return to the approach side, even when the chair faces a table.
+    try{this.place(['Silla',null,[back.x,back.y,this.level/25+1.16],[back.x,back.y+1,back.z]])}
+    catch{this.camera.position.copy(back)}
+    this.yaw=previousYaw
+    this.pitch=previousPitch
+    this.aim()
+    return true
+  }
   jump(){
+    if(this.stand())return
     const {x,y}=this.camera.position
     if(this.lift===0&&this.vz===0&&this.headroom(x,y,this.level)>.04){
       this.vz=3.12
@@ -79,6 +109,7 @@ export class Walker {
       }
     }
     if(!p)throw Error('Sin piso para '+name)
+    this.seated=null
     this.lift=this.vz=0
     this.resetMotion()
     this.groundTarget=this.groundEye=p[2]/25+1.16
@@ -90,8 +121,8 @@ export class Walker {
     this.aim()
   }
   look(dx,dy){
-    this.turn=T.MathUtils.clamp(this.turn+dx*.00017,-.043,.043)
-    this.nod=T.MathUtils.clamp(this.nod+dy*.00016,-.028,.028)
+    if(!this.seated)this.turn=T.MathUtils.clamp(this.turn+dx*.00017,-.043,.043)
+    if(!this.seated)this.nod=T.MathUtils.clamp(this.nod+dy*.00016,-.028,.028)
     this.yaw+=dx*.002
     this.pitch=T.MathUtils.clamp(this.pitch-dy*.002,-1.49,1.49)
     this.aim()
@@ -119,6 +150,13 @@ export class Walker {
     return changed
   }
   tick(dt){
+    if(this.seated){
+      if(!this.walking)return
+      const stick=this.stick.clone(),keys=[...this.keys]
+      this.stand()
+      this.stick.copy(stick)
+      for(const key of keys)this.keys.add(key)
+    }
     const k=this.keys
     const x=+k.has('KeyD')-k.has('KeyA')+this.stick.x
     const y=+k.has('KeyW')-k.has('KeyS')+this.stick.y

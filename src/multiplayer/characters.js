@@ -10,9 +10,19 @@ import oso from './avatars/characters/oso.js'
 import cisne from './avatars/characters/cisne.js'
 import ardilla from './avatars/characters/ardilla.js'
 import colibri from './avatars/characters/colibri.js'
+import escorpion from './avatars/characters/escorpion.js'
+import mapache from './avatars/characters/mapache.js'
+import mucuchies from './avatars/characters/mucuchies.js'
+import aguila from './avatars/characters/aguila.js'
+import lobo from './avatars/characters/lobo.js'
+import elefante from './avatars/characters/elefante.js'
+import vaca from './avatars/characters/vaca.js'
 
 // IDs belong to signed history. This local allowlist also sets the panel order.
-export const characters=createCatalog([tigre,gorila,pantera,avestruz,oso,cisne,ardilla,colibri])
+export const characters=createCatalog([
+  tigre,gorila,pantera,avestruz,oso,cisne,ardilla,colibri,
+  escorpion,mapache,mucuchies,aguila,lobo,elefante,vaca
+])
 
 export function accountKey(input) {
   const value=input.trim().replace(/^nostr:/i,'')

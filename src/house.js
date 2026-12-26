@@ -1,5 +1,7 @@
 import {mosaic} from './exteriors'
 import {clearCloth} from './billiards'
+import {fitBedroomFurniture} from './bedroom'
+import {detachFurniture} from './furniture-models'
 import {chairModels} from './chair-models'
 import * as T from 'three'
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js'
@@ -11,10 +13,30 @@ import {panels,runs} from './visibility'
 import lawnURL from './lawn.webp'
 import climbersURL from './climbers.webp'
 import {maps,trimPlants} from './house-data'
+import poufs from './patio-poufs.json'
 import {appendDetail} from './motion-detail.js'
 import motionURL from './compact/motion.bin?url'
 
 const surface=chairShadow+houseSurface
+// The three seats share two fabric materials and straddle the house batches.
+// Move the actual vertices so picking and collision see the same clear aisle.
+function arrangePatioPoufs(c,hi,vertices){
+  if(hi[0]<8.09||c.lo[0]>10||hi[1]<6.83||c.lo[1]>9.46||c.lo[2]>.77)return
+  const [left,orange,back]=poufs.seats
+  for(let i=0;i<vertices.length;i+=10){
+    const fabric=vertices[i+3]
+    if(fabric!==97&&fabric!==98)continue
+    const x=c.lo[0]+c.size[0]*vertices[i]/65535
+    const {from,to}=fabric===97?orange:x<9?left:back
+    for(let j=0;j<3;j++){
+      const origin=c.lo[j],unit=c.size[j]/65535
+      const value=origin+vertices[i+j]*unit
+      const moved=(value-(from[j]??0))*poufs.scale+(to[j]??0)
+      vertices[i+j]=Math.round((moved-origin)/unit)
+    }
+  }
+}
+
 const compactMaps=import.meta.glob('./compact/*.webp',{eager:true,import:'default'})
 async function motionIndices(){
   const response=await fetch(motionURL)
@@ -76,7 +98,7 @@ export async function loadHouse(scene,report,quality){
     map.anisotropy=8
   }
   flag.colorSpace=T.SRGBColorSpace;flag.anisotropy=8
-  const u={fireHeat:{value:0},breeze:{value:0},flag:{value:flag},night:{value:0},party:{value:0},neon:{value:1},tiles:{value:mosaic()},
+  const u={firePoint:{value:new T.Vector4(2.56,26.57,2.06,1)},stageLamp:{value:new T.Vector3(5.35,34.1,2.1)},fireHeat:{value:0},breeze:{value:0},flag:{value:flag},night:{value:0},party:{value:0},neon:{value:1},tiles:{value:mosaic()},
     table:{value:lookup(meta.materials)},lm:{value:textures[0]},panos:{value:textures[1]},
     rowCut:{value:(meta.rows+.5)/meta.width},sunDir:{value:new T.Vector3(.186,-1,.41).normalize()},
     // The same 60 probe vectors are sent for every door material.
@@ -165,14 +187,18 @@ export async function loadHouse(scene,report,quality){
         if(x>6.53&&x<6.97&&y>6.37&&y<6.86&&z>6.08&&z<6.80)a[i+1]+=dy
       }
     }
+    arrangePatioPoufs(c,hi,short.array)
+    fitBedroomFurniture(c,hi,short.array)
     clearCloth(c,short.array)
-    const filter=chairs.detach(id,c,short.array,index)
+    const chairFilter=chairs.detach(id,c,short.array,index)
+    const opaque=hi[1]>13.18&&c.lo[0]<10.42&&hi[2]>1.30?garden:materials[0]
+    const partsFilter=detachFurniture(id,c,index,scene,clusters,c.glass?materials[1]:opaque,g)
+    const filter=partsFilter&&chairFilter?ix=>partsFilter(chairFilter(ix)):partsFilter||chairFilter
     if(filter)index=filter(index)
-    const count=c.mask?c.count:trimPlants(c,short.array,index,p=>{if(trimmedLeaves++%7===0)shrubTips.push(p)})
+    const count=c.mask?index.length:trimPlants(c,short.array,index,p=>{if(trimmedLeaves++%7===0)shrubTips.push(p)})
     g.setDrawRange(0,count)
     g.setIndex(new T.BufferAttribute(index.subarray(0,count),1))
     g.boundingSphere=new T.Sphere(new T.Vector3(.5,.5,.5),.867)
-    const opaque=hi[1]>13.18&&c.lo[0]<10.42&&hi[2]>1.30?garden:materials[0]
     const material=c.leaf?new T.ShaderMaterial({
       uniforms:{...u,origin:{value:new T.Vector3(...c.lo)}},defines:c.glass?{MOVING:1,PANE:1}:{MOVING:1},transparent:c.glass,depthWrite:!c.glass,
       side:T.DoubleSide,vertexShader:vertex,fragmentShader:surface
@@ -231,7 +257,7 @@ export async function loadHouse(scene,report,quality){
   function loadMotion(){
     if(!compactStart)return motionIndices().then(applyMotion,e=>console.warn(e))
   }
-  const home={fireHeat:u.fireHeat,breeze:u.breeze,clusters,walls,shrubTips,setTextureQuality,loadOriginals,loadMotion,materials:meta.materials,probes:boxes,night:u.night,party:u.party,neon:u.neon,weathering:u.map1,brick:u.map4,grass:u.map3,panoramas:u.panos,openings:meta.openings,sky,sun:u.sunDir.value,chairs:[]}
+  const home={firePoint:u.firePoint,stageLamp:u.stageLamp.value,fireHeat:u.fireHeat,breeze:u.breeze,clusters,walls,shrubTips,setTextureQuality,loadOriginals,loadMotion,materials:meta.materials,probes:boxes,night:u.night,party:u.party,neon:u.neon,weathering:u.map1,houseBrick:u.map2,brick:u.map4,grass:u.map3,panoramas:u.panos,openings:meta.openings,sky,sun:u.sunDir.value,chairs:[]}
   chairs.build(scene,home)
   return home
 }

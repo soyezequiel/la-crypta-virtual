@@ -35,6 +35,19 @@ function fixture(){
  return {world,cafe,bottles,targets,calls,...resolver(list)}
 }
 
+test('Q uses the seat action without overriding pickup, including touch and paused input',()=>{
+ const {bottles,targets,calls,dispatch}=fixture()
+ targets.add('pickup')
+ bottles.seatTarget=b=>b
+ bottles.toggleSeat=()=>calls.push('seat')
+ for(const source of ['keyboard','ui']){
+   assert.equal(dispatch(context('sit',source,false,false)),'none')
+   assert.equal(dispatch(context('sit',source,true,false)),'executed')
+   assert.equal(dispatch(context('interact',source,true,false)),'executed')
+ }
+ assert.deepEqual(calls,['seat','pickup','seat','pickup'])
+})
+
 test('1,024 combinations per mode, first match only, including consumed taps',()=>{
  const {targets,calls,resolve,dispatch}=fixture()
  const order=['held','pickup','wall','coffee','postnet','play','obelisk','stage','laptop','doors']

@@ -55,6 +55,12 @@ export function roomAudio(ctx,walker,ambient,output=ctx.destination){
   let previous,revision,levels
   const street=path('street',exteriorLevel),garden=path('garden',exteriorLevel)
   const exterior=path('outside',exteriorLevel),video=path('studio',ctx.destination)
+  const screens=new Map([['studio',video]])
+  function videoBus(point){
+    const room=objectRoom(point)
+    if(!screens.has(room))screens.set(room,path(room,ctx.destination))
+    return screens.get(room)
+  }
   const music=ctx.createGain()
   music.connect(output);music.connect(input)
   const stage=path('garden',music),souvenir=path('dining',music)
@@ -126,6 +132,10 @@ export function roomAudio(ctx,walker,ambient,output=ctx.destination){
     if(!voices.has(room))voices.set(room,path(room,speechBus,true))
     return voices.get(room)
   }
-  return {street,garden,exterior,video,music,stage,souvenir,update,voice,buses,connect,route,
+  const eventBus=point=>{
+    const room=objectRoom(point)
+    return room==='garden'?stage:room==='dining'?souvenir:route(room,'instrument')
+  }
+  return {street,garden,exterior,video,videoBus,music,stage,souvenir,update,voice,buses,connect,route,eventBus,
     get listener(){return previous},get sources(){return tracked.size}}
 }

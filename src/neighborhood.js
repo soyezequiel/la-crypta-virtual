@@ -8,7 +8,7 @@ import fragmentShader from './neighborhood.glsl?raw'
 
 // Static scenery in metres. Split by block for culling, outside the house shadow cameras.
 const pi=Math.PI, V=(...p)=>new T.Vector3(...p)
-const wall=1,glass=2,rail=3,road=4,paving=5,leaf=6,lamp=7,masonry=8
+const wall=1,glass=2,rail=3,road=4,paving=5,leaf=6,lamp=7,masonry=8,lightwell=17
 const iron=0x353738,limestone=0xded5bd
 function canopy(){
   const rand=seed(539),c=document.createElement('canvas')
@@ -29,7 +29,7 @@ function canopy(){
   return new T.CanvasTexture(c)
 }
 
-export function neighborhood(scene,camera,{night,weathering,brick,grass},environment,models){
+export function neighborhood(scene,camera,{night,weathering,brick,houseBrick,grass},environment,models){
   const rand=seed(1367),pick=xs=>xs[Math.floor(rand()*xs.length)]
   // Bake parked-car contact into a single-channel road mask. No coplanar decals.
   const width=2048,height=128,mask=new Uint8Array(width*height)
@@ -50,7 +50,7 @@ export function neighborhood(scene,camera,{night,weathering,brick,grass},environ
       }
   }
   const material=new T.ShaderMaterial({
-    uniforms:{parked:{value:parked},carX,night,weathering,brick,grass,foliage:{value:canopy()}},side:T.DoubleSide,
+    uniforms:{parked:{value:parked},carX,night,weathering,brick,houseBrick,grass,foliage:{value:canopy()}},side:T.DoubleSide,
     vertexShader:`attribute float surface;
     varying vec3 wp,N,albedo;
     varying vec2 st;
@@ -182,6 +182,11 @@ export function neighborhood(scene,camera,{night,weathering,brick,grass},environ
     flush('Palmera')
   }
   palm(-14.12,-26.3,8.14)
+  // Close the tiled lightwell at the property line, clear of the glazed door.
+  box(10.32,5.065,1.22,.16,2.99,2.54,0xa99b91,lightwell)
+  box(10.32,5.065,2.525,.216,2.99,.07,limestone,wall)
+  box(10.224,5.065,.052,.034,2.99,.116,0x6c2819)
+  flush('Pulmón · medianera del patio')
   courtyardBlock({box,face,flush,wall,glass,rail,masonry})
   sidewalk({add,box,face,flush,pole})
   streetFronts({box,face,pole,add,flush,tree,wall,glass,rail,leaf,masonry,lamp})

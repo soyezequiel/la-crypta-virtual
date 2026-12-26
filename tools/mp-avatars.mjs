@@ -185,7 +185,7 @@ async function check(id,entry) {
     const changed=a.update(root,i>=115 && i<144?12:4,i<50,down,.35,1000+i*17,game,audio)
     if(i===20) assert(first.skeleton.getBoneByName('Jaw').quaternion.angleTo(rest)>.1)
     if(i===41) assert(drape.image.data.some(v=>v!==128))
-    if(lid.quaternion.angleTo(open)>.2) blink=true
+    if(lid.quaternion.angleTo(open)>Math.min(.2,entry.capabilities.facial.lidAngle*.85)) blink=true
     pose.update(String(changed))
     if(!changed) continue
     for(const bone of first.skeleton.bones) {
@@ -197,6 +197,20 @@ async function check(id,entry) {
   }
   Math.random=random
   assert(blink)
+  for(let i=0;i<(entry.capabilities.trunkBones??0);i++){
+    const name='Trunk'+i
+    const moving=first.skeleton.getBoneByName(name),idle=second.skeleton.getBoneByName(name)
+    assert.equal(moving.parent.name,i?'Trunk'+(i-1):'Head')
+    assert(moving.quaternion.angleTo(idle.quaternion)>.001,name+' should move independently')
+  }
+  if(entry.capabilities.locomotion.pincers) {
+    for(const side of ['L','R']) {
+      const finger='Fingers'+side
+      const moving=first.skeleton.getBoneByName(finger)
+      const idle=second.skeleton.getBoneByName(finger)
+      assert(moving.quaternion.angleTo(idle.quaternion)>.001, finger+' should move independently')
+    }
+  }
   if(entry.capabilities.wings) {
     for(const name of ['WingL','WingR','WingTipL','WingTipR']) {
       const wing=first.skeleton.getBoneByName(name),idle=second.skeleton.getBoneByName(name)
@@ -264,6 +278,10 @@ for(const invalid of [
   {...fixture,dimensions:{height:1,eyes:2}},{...fixture,clothing:{}},
   {...fixture,clothing:{...fixture.clothing,type:'hoodie'}},
   variant({tailBones:-1}),variant({tailBones:1.5}),variant({locomotion:{armSwing:NaN}}),
+  variant({raisedTail:true,tailBones:0}),variant({tailLift:NaN}),variant({tailLift:.4,raisedTail:true}),
+  variant({locomotion:{armSwing:.35,pincers:1}}),
+  variant({locomotion:{armSwing:.35,armRest:-1}}),
+  variant({trunkBones:0}),variant({trunkBones:2.5}),
   variant({wings:{amplitude:NaN}}),variant({wings:null}),
   variant({neck:{type:'partial',pitch:1.1,yaw:.1}}),variant({neck:{type:'fixed',pitch:.5}}),
   variant({facial:{...fixture.capabilities.facial,lids:'unknown'}})
@@ -274,6 +292,7 @@ const loadVariant=d=>createCatalog([d]).get(d.id).load()
 await assert.rejects(loadVariant({...fixture,asset:missing}),/ENOENT/)
 await assert.rejects(loadVariant({...fixture,model:'Missing'}),/mesh Missing/)
 await assert.rejects(loadVariant(variant({tailBones:10})),/Tail9/)
+await assert.rejects(loadVariant(variant({trunkBones:4})),/Trunk0/)
 await assert.rejects(loadVariant(variant({wings:{amplitude:.3}})),/WingL/)
 await assert.rejects(loadVariant(variant({neck:{type:'segmented'}})),/Nape/)
 // A bad capability must not poison the compatible template another caller awaits.

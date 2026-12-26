@@ -11,6 +11,7 @@ import {share} from './shared.js'
 import {manage} from './admin.js'
 import {appearance} from './appearance.js'
 import {social} from './social.js'
+import {soundModel,visitSounds} from './visit-sounds.js'
 import {fixtures} from './fixtures.js'
 import {inventory} from './inventory.js'
 import {falls} from './falls.js'
@@ -19,6 +20,7 @@ import {pool} from './pool.js'
 import {environment} from './environment.js'
 
 export function mount(lab) {
+  lab.sounds=visitSounds(lab.game.sound)
   const button = document.createElement('button')
   button.id = 'join'
   const enter = document.querySelector('#enter')
@@ -109,8 +111,10 @@ export function mount(lab) {
   }
   function logout() {
     if (!activeVisit) return disconnect()
+    const model=lab.admin && soundModel(lab.admin,lab.identity.account)
     const removal = forget(activeVisit.record)
     disconnect()
+    lab.sounds.play('leave',model)
     notice('Sesión cerrada')
     return removal
   }

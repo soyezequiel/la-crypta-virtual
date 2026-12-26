@@ -109,12 +109,22 @@ export function fireEffects(scene,camera,night,rand){
   scene.add(fire)
   camera.layers.enable(1)
   const bounds=new T.Box3(new T.Vector3(1.95,25.87,1.98),new T.Vector3(3.84,27.38,4.22))
+  const original=bounds.clone(),base=fire.position.clone(),target=new T.Vector3(2.56,26.57,2.06)
   const frustum=new T.Frustum(),projection=new T.Matrix4()
   let last=0,stoked=-Infinity
   return {
+    fire,target,hidden:false,
+    move(matrix,angle,hidden){
+      this.hidden=hidden
+      fire.position.copy(base).applyMatrix4(matrix)
+      fire.rotation.z=angle
+      target.copy(fire.position)
+      target.z+=.71
+      bounds.copy(original).applyMatrix4(matrix)
+    },
     stoke(age=0){stoked=performance.now()-age;uniforms.startAt.value=stoked*.001;last=0},
     update(now,enabled=true){
-      if(!enabled){fire.visible=false;return false}
+      if(!enabled||this.hidden){fire.visible=false;return false}
       frustum.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))
       fire.visible=camera.position.distanceToSquared(fire.position)<95&&frustum.intersectsBox(bounds)
       if(!fire.visible||now-last<42)return false

@@ -50,7 +50,7 @@ function createAnimal({model:name,clothing,capabilities,dimensions:{eyes,height}
       if (!body.visible) return wasVisible
       const near=distance<8 && state.active
       const crouch=root.crouch||0
-      if (walking || down || (stateInput.crouch||0)!==crouch) stopAt=now+450
+      if (walking || down || stateInput.sitting!==root.sitting || (stateInput.crouch||0)!==crouch) stopAt=now+450
       const motion=now<stopAt
       const idle=wasVisible && wasNear===near && !motion
       if (idle && now-last<(near ? 32 : 95)) return false
@@ -78,6 +78,7 @@ function createAnimal({model:name,clothing,capabilities,dimensions:{eyes,height}
       }
       stateInput.walking=walking
       stateInput.down=down
+      stateInput.sitting=root.sitting
       stateInput.crouch=crouch
       stateInput.voice=voice
       stateInput.x=x

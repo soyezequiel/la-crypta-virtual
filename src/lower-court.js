@@ -39,6 +39,7 @@ function storage(f){
    g.computeVertexNormals()
    add(g.rotateZ(.037*j),[6.774+.018*Math.sin(3*j),18.129,1.178+.121*j],j===3?0xb7816e:paint,fabric)
  }
+ build()
  // Upside down tables have an exposed tube frame and a second lower wood shelf.
  for(const x of [8.425,8.961]){
    const y=17.899
@@ -57,6 +58,7 @@ function storage(f){
    }
    for(const h of [.204,1.192])box([x,y-.209,h],[.475,.023,.024],iron,.003)
    box([x,y,.172],[.481,.399,.036],oak,.003,walnut)
+   build(null,null,x<8.6?'stack1':'stack2')
  }
  const x=9.542
  box([x,17.874,.887],[.6,.562,1.721],0xe6e4dc,.029)
@@ -68,12 +70,13 @@ function storage(f){
  box([x,18.162,1.237],[.567,.022,.015],iron)
  box([x+.07,18.183,1.573],[.213,.004,.15],0xb6bfc1)
  for(let i=0;i<6;i++)box([x+.11,18.188,1.609-i*.016],[.105,.006,.007],0x777876)
+ build(null,null,'fridge')
  for(const u of [9.94,10.16])for(const v of [17.82,18.261])rod([u,v,.008],[u,v,.666],.023,iron)
  box([10.042,18.071,.681],[.349,.842,.056],0x877460,.006,walnut)
  for(const u of [9.925,10.178]){
    for(const y of [17.923,18.247])oval([u,y,.395],[.008,.151,.223],iron,steel)
  }
- build()
+ build(null,null,'stool')
 }
 
 function bench(f){

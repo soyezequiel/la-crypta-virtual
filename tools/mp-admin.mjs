@@ -74,3 +74,22 @@ const replay=authority(lab)
 for(const event of [remove,set,remove]) assert(replay.receive(event))
 assert.equal(replay.modelFor(visitor),'')
 console.log('Modelos 3D · claves, catálogo, permisos, firma, restauración y reordenamiento OK')
+
+lab.game={plan:{items:new Map([['pool',{}],['bench',{}]])}}
+const placement=authority(lab)
+const move=sign(owner,'furniture',{value:[['pool',4,5,.4],['bench',2,9,0]]})
+const restorePool=sign(owner,'furniture',{value:[['pool']]})
+assert(placement.receive(add))
+assert(!placement.receive(sign(cat,'furniture',{role,value:[['pool',3,5,0]]})))
+for(const value of [null,[],[['unknown']], [['pool',0,0]], [['pool',-1,5,0]],
+  [['pool',4,4,7]], [['pool',4,4,0,3.4]], [['pool',4,4,0,12,true]], [['pool',4,4,0,3.4,'hidden']], [['pool'],['pool']], [['pool',5,5,'x']]]){
+  assert(!placement.receive(sign(owner,'furniture',{value})))
+}
+assert(placement.receive(restorePool))
+assert(placement.receive(move))
+assert.deepEqual([...lab.poses],[['bench',[2,9,0]]])
+assert(placement.receive(sign(owner,'furniture',{value:[['bench',5,23,0,1.35,true]]})))
+assert.deepEqual(lab.poses.get('bench'),[5,23,0,1.35,true])
+assert(placement.receive(sign(owner,'reset')))
+assert.equal(lab.poses.size,0)
+console.log('Constructor · permisos, distribución, reordenamiento y reinicio OK')

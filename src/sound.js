@@ -6,19 +6,21 @@ import machines from './audio/machines.json'
 import * as T from 'three'
 import {roomAudio} from './room-audio.js'
 import {foley} from './foley.js'
-import {music,stageTarget} from './music.js'
+import {music,stageTarget,eventLocations} from './music.js'
+import {objectRoom} from './acoustics.js'
 import {airCurrent} from './cup-motion.js'
 
 export function soundscape(walker,night,onTraffic,refresh){
   const {camera,doors}=walker
-  const target=stageTarget(camera),current=airCurrent(doors)
+  const locations=eventLocations(),target=stageTarget(camera,locations),current=airCurrent(doors)
   const airFlow=new T.Vector2(),streetPoint={x:8,y:-10,z:1},washer={x:7.05,y:13.64,z:.54}
   const fire=new T.Vector3(2.56,26.57,2.02)
   const dir=new T.Vector3(),up=new T.Vector3()
   const lastPos=new T.Vector3(Infinity,0,0),lastRot=new T.Quaternion()
   const settings={steps:1,objects:1,machines:.85,outside:.75}
   let musicalSteps=false,eventOn=false,score,effects,ctx,ambient,air,rumble,media,clips,outdoors,block,devices,rooms,budget
-  let fireLevel,flames,volume=.48,musicVolume=.55,wind=1,lastVolume,lastNight
+  let coals,fireHidden=false
+  let master,fireLevel,flames,volume=.48,musicVolume=.55,wind=1,lastVolume,lastNight
   let carStart=-Infinity,nextAmbient=0,nextBird=2,nextCar=4,nextNeighbor=14,nextLeaves=7,nextSpark=0
   let restAt=18,restEnd=0,stoked=-Infinity,nextSwirl=0,cycle,releaseDuck=0
   const atStage=e=>eventOn&&target(e)
@@ -45,6 +47,10 @@ export function soundscape(walker,night,onTraffic,refresh){
     rooms.buses.outside.gain.setTargetAtTime(settings.outside*.54,t,.034)
     releaseDuck=t+.37
   }
+  function fireRoom(){
+    const room=objectRoom(fire)
+    return room==='garden'?rooms.garden:rooms.route(room,'outside')
+  }
   function init(){
     ctx=new AudioContext({latencyHint:'interactive'})
     const mobile=matchMedia('(pointer: coarse)').matches
@@ -56,14 +62,14 @@ export function soundscape(walker,night,onTraffic,refresh){
     outdoors=samples(ctx,new URL('./audio/outdoors.mp3',import.meta.url),environment,{budget,decoder})
     block=samples(ctx,new URL('./audio/barrio.mp3',import.meta.url),neighborhood,{lazy:true,budget,decoder})
     devices=samples(ctx,new URL('./audio/machines.mp3',import.meta.url),machines,{lazy:true,budget,decoder})
-    const master=ctx.createDynamicsCompressor()
+    master=ctx.createDynamicsCompressor()
     master.threshold.value=-8;master.knee.value=5;master.ratio.value=12
     master.attack.value=.003;master.release.value=.17;master.connect(ctx.destination)
     ambient=gain(master,0)
     rooms=roomAudio(ctx,walker,ambient,master)
     for(const [key,v] of Object.entries(settings))rooms.buses[key].gain.value=v
     rooms.update(ctx.currentTime)
-    score=music(ctx,walker,rooms,spatial,night,refresh,budget,mobile?decoder:ctx,current.cross)
+    score=music(ctx,walker,rooms,spatial,night,refresh,budget,mobile?decoder:ctx,current.cross,locations)
     rooms.music.gain.value=musicVolume
     score.volume(musicVolume)
     effects=foley(ctx,clips,rooms,spatial,walker,focus,score.gesture)
@@ -72,24 +78,30 @@ export function soundscape(walker,night,onTraffic,refresh){
     doors.onMotion=effects.motion
     air=gain(rooms.exterior,.038);outdoors.play('air',air,.56,{loop:true,priority:10})
     rumble=gain(rooms.street,.06);outdoors.play('street',rumble,.52,{loop:true,priority:10})
-    fireLevel=gain(rooms.garden,eventOn?1:0)
-    const coals=spatial(fire,1.13);coals.connect(fireLevel)
+    fireLevel=gain(fireRoom(),eventOn&&!fireHidden?1:0)
+    coals=spatial(fire,1.13);coals.connect(fireLevel)
     flames=gain(coals,.13)
     outdoors.play('fire',coals,.32,{loop:true,priority:10})
     outdoors.play('flame',flames,.55,{loop:true,priority:10})
     setInterval(update,50)
     document.addEventListener('visibilitychange',()=>document.hidden?ctx.suspend():ctx.resume())
   }
-  function enable(video,center){
+  function moveVideo(center,angle,hidden){
+    if(!media)return
+    at(media,center)
+    media.setOrientation(-.93*Math.cos(angle),-.93*Math.sin(angle),.38)
+    media.disconnect()
+    if(!hidden)media.connect(rooms.videoBus(center))
+  }
+  function enable(video,center,angle=0,hidden=false){
     if(!window.AudioContext)return
     if(!ctx)init()
     if(ctx.state==='suspended')ctx.resume()
     if(video&&!media){
-      const speaker=spatial(center,1.38)
-      speaker.setOrientation(-.93,0,.38)
-      speaker.coneInnerAngle=115;speaker.coneOuterAngle=255;speaker.coneOuterGain=.32
-      media=ctx.createMediaElementSource(video)
-      media.connect(speaker);speaker.connect(rooms.video)
+      media=spatial(center,1.38)
+      media.coneInnerAngle=115;media.coneOuterAngle=255;media.coneOuterGain=.32
+      ctx.createMediaElementSource(video).connect(media)
+      moveVideo(center,angle,hidden)
       score.attach(video)
     }
     update()
@@ -128,11 +140,11 @@ export function soundscape(walker,night,onTraffic,refresh){
     wind=(resting?.29:1)*(1+.19*Math.sin(t*.36)+.2*Math.sin(t*.93))
     const gust=current(p,t,wind,airFlow).length()
     fade(air,.037*wind+Math.min(.05,gust*.37))
-    if(eventOn){
+    if(eventOn&&!fireHidden){
       const energy=Math.exp(-Math.max(0,t-stoked)*.77)
       fade(flames,.14+energy*.62,.1)
       if(t>nextSpark){
-        if(p.distanceToSquared(fire)<155)effects.emit('spark',fire,.085+energy*.12,{category:'outside',room:'garden',priority:2})
+        if(p.distanceToSquared(fire)<155)effects.emit('spark',fire,.085+energy*.12,{category:'outside',room:objectRoom(fire),priority:2})
         nextSpark=t+.21+Math.random()*(5.7-5.38*energy)
       }
     }
@@ -229,9 +241,9 @@ export function soundscape(walker,night,onTraffic,refresh){
     ]}
     focus('laundry',washer,1,'wash')
   }
-  return {marker,enable,update,coffee,slosh,category,laundry,atStage,setVolume:v=>volume=v,
+  return {marker,enable,moveVideo,update,coffee,slosh,category,laundry,atStage,setVolume:v=>volume=v,
     setMusicalSteps(v){musicalSteps=v;if(effects)effects.musicalSteps=v},
-    get audio(){return ctx&&{ctx,rooms,spatial}},
+    get audio(){return ctx&&{ctx,rooms,spatial,master}},
     get washing(){return !!cycle},
     get score(){return score},
     get stats(){return ctx&&{...budget.stats(),sources:rooms.sources,bytes:clips.bytes+outdoors.bytes+block.bytes+devices.bytes+score.bytes}},
@@ -239,19 +251,34 @@ export function soundscape(walker,night,onTraffic,refresh){
     roll:balls=>effects?.roll(balls),
     game:(key,point,level)=>{
       if(!effects)return
-      machine(key,point,level,{room:'garden',category:'objects'})
-      if(key==='kick')score.gesture(key,point,1,'garden')
+      const room=objectRoom(point)
+      machine(key,point,level,{room,category:'objects'})
+      if(key==='kick')score.gesture(key,point,1,room)
     },
     stoke(){
       if(!ctx)return
       stoked=ctx.currentTime;nextSpark=stoked+.16
-      effects.emit('log',fire,.2,{room:'garden'})
-      effects.emit('embers',fire,.26,{room:'garden',delay:.08})
-      focus('stoke',fire,1,'garden')
+      effects.emit('log',fire,.2,{room:objectRoom(fire)})
+      effects.emit('embers',fire,.26,{room:objectRoom(fire),delay:.08})
+      focus('stoke',fire,1,objectRoom(fire))
+    },
+    moveFire(point,hidden){
+      fire.copy(point)
+      fire.z-=.04
+      fireHidden=hidden
+      if(!coals)return
+      at(coals,fire)
+      fireLevel.disconnect()
+      fireLevel.connect(fireRoom())
+      fireLevel.gain.setTargetAtTime(Number(eventOn&&!hidden),ctx.currentTime,.063)
+    },
+    moveEventPiece(id,matrix,hidden){
+      locations.move(id,matrix,hidden)
+      score?.relocate(id)
     },
     setEvent(v){
       eventOn=v
-      if(fireLevel)fireLevel.gain.setTargetAtTime(Number(v),ctx.currentTime,.063)
+      if(fireLevel)fireLevel.gain.setTargetAtTime(Number(v&&!fireHidden),ctx.currentTime,.063)
       if(!v&&score?.playing)score.toggleStage()
     },
     get wind(){return wind},

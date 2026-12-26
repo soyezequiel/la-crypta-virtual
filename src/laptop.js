@@ -67,7 +67,7 @@ export function laptop(scene,{add,box,rod,bead},camera,sound){
   }
   function playLocal(){
     if(!video.paused){video.pause();return}
-    sound.enable(video,center)
+    sound.enable(video,center,screen.rotation.z,!screen.visible)
     failed=false
     if(video.ended)video.currentTime=0
     video.play().catch(err=>{
@@ -78,7 +78,7 @@ export function laptop(scene,{add,box,rod,bead},camera,sound){
   const aim=new T.Vector3(),forward=new T.Vector3(),ray=new T.Raycaster()
   function reachable(){
     const p=camera.position
-    return p.x>3.33&&p.x<4.82&&p.y>.29&&p.y<3.26&&p.z>4.45&&p.z<6.02&&p.distanceToSquared(center)<6.1
+    return screen.visible&&p.distanceToSquared(center)<6.1
   }
   function nearby(){
     return reachable()&&camera.getWorldDirection(forward).dot(aim.subVectors(center,camera.position).normalize())>.93
@@ -112,7 +112,7 @@ export function laptop(scene,{add,box,rod,bead},camera,sound){
     if(!video.paused){
       camera.updateMatrixWorld()
       frustum.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))
-      visible=frustum.intersectsObject(screen)
+      visible=screen.visible&&frustum.intersectsObject(screen)
     }
     // Three relies on requestVideoFrameCallback. Some decoders stop notifying
     // while currentTime still advances. Sample the same media clock as the audio,
@@ -128,6 +128,17 @@ export function laptop(scene,{add,box,rod,bead},camera,sound){
     dirty=false
     return redraw
   }
-  const player={video,toggle,playLocal,update,nearby,hit,click,get visible(){return visible},label:()=>failed?'Reintentar video':!video.paused?'Pausar video':video.currentTime&&!video.ended?'Continuar video':'Ver Intro de la CC'}
+  const rest=center.clone(),boxAtRest=bounds.clone()
+  function move(matrix,angle,hidden=false){
+    screen.visible=!hidden
+    center.copy(rest).applyMatrix4(matrix)
+    screen.position.copy(center)
+    screen.rotation.z=angle
+    bounds.copy(boxAtRest).applyMatrix4(matrix)
+  }
+  function commit(matrix,angle,hidden){
+    sound.moveVideo(center,angle,hidden)
+  }
+  const player={move,commit,video,toggle,playLocal,update,nearby,hit,click,get visible(){return visible},label:()=>failed?'Reintentar video':!video.paused?'Pausar video':video.currentTime&&!video.ended?'Continuar video':'Ver Intro de la CC'}
   return player
 }

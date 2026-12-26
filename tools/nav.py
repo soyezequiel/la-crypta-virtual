@@ -13,6 +13,14 @@ vol=np.zeros((Z,Y,X),'uint8')
 data=np.memmap(W/'tour.raw',mode='r',dtype='f').reshape(-1,3,9)
 i=0
 chairs=set(json.loads((P/'src/chair-data.json').read_text())['sources'])
+poufs=json.loads((P/'src/patio-poufs.json').read_text())
+seats={seat['source']:seat for seat in poufs['seats']}
+empty='--furniture' in sys.argv
+if empty:
+ chairs.update(json.loads((P/'src/furniture-data.json').read_text())['sources'])
+ chairs.update(range(7279,7301)) # cue and original balls, now simulated
+ chairs.update(range(1751,1812)) # metegol
+ chairs.update(range(13378,13458)) # original outdoor seating
 for index,(name,c,k,a,b,mats) in enumerate(obs):
  tri=data[i:i+k,:,:3]
  i+=k
@@ -22,6 +30,14 @@ for index,(name,c,k,a,b,mats) in enumerate(obs):
  if name.startswith(('Sarmiento','Enredadera','Parra','Cercos y','Medianeras','Parquet','Bombita','Guirnalda','Letras','Vivo de','Capitoné')):continue
  dims=np.subtract(b,a)
  if max(dims)<.18 or (sorted(dims)[1]<.022 and max(dims)<.95):continue
+ if index in seats:
+  # Keep the rounded outline between diagonal seats, before the body sweep.
+  seat=seats[index]
+  xy=(tri[:,:,:2].reshape(-1,2)-seat['from'])*poufs['scale']+seat['to']
+  outline=cv2.convexHull(np.rint((xy+[1,11])*s).astype('i'))
+  for z in range(round((a[2]+.4)*s),round((b[2]*poufs['scale']+.4)*s)+1):
+   cv2.fillConvexPoly(vol[z],outline,1)
+  continue
  if k>3500 and max(dims)<1.2 or name.startswith(('Bola de','Puf con','Tulipa','Globo','Lámpara')):
   lo,hi=np.rint((np.array([a,b])+[1,11,.4])*s).astype(int)
   x,y,z=np.maximum(lo,0);u,v,w=hi
@@ -61,6 +77,6 @@ for index,(name,c,k,a,b,mats) in enumerate(obs):
       pts.append([a[j]+(b[j]-a[j])*q for j in (0,1)])
    if pts:cv2.fillConvexPoly(vol[z],cv2.convexHull(np.rint(pts).astype('i')),1)
 print('Rasterized',flush=True)
-np.save(W/'vol.npy',vol)
+np.save(W/('unfurnished.npy' if empty else 'vol.npy'),vol)
 
 

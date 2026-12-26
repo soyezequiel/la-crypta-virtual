@@ -1,11 +1,12 @@
 // The tour still owns movement and pointer capture. Only actions enter here.
 export function bindInput({canvas,button,walker,state,send,modal,carrying,chargeSource,buttons,releaseInteract}){
   const {pick,toss,place,inspect,drop,restore,grab,fill,sip,put}=buttons
-  const keys=new Map([['KeyE','interact'],['KeyR','return'],['KeyF','charge'],['KeyG','drop']])
+  const keys=new Map([['KeyQ','sit'],['KeyE','interact'],['KeyR','return'],['KeyF','charge'],['KeyG','drop']])
   let throwing=false
   const locked=()=>document.pointerLockElement===canvas
   const ui=intent=>()=>send(intent,'ui')
   button.onclick=ui('interact')
+  if(buttons.sit)buttons.sit.onclick=ui('sit')
   pick.onclick=ui('pickup')
   place.onclick=()=>send(locked()?'interact':'place','ui')
   inspect.onclick=ui('inspect')

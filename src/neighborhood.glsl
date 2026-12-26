@@ -1,5 +1,5 @@
 uniform float night;
-uniform sampler2D weathering,brick,grass;
+uniform sampler2D weathering,brick,houseBrick,grass;
 uniform sampler2D foliage,parked;
 uniform float carX;
 varying vec3 wp,N,albedo;
@@ -92,6 +92,12 @@ void main(){
   }else if(kind==16.){
     base*=.58+.51*grain+.43*joint(q*vec2(6.,.35),.014);
     base*=.47+.53*smoothstep(.0,.38,wp.z);
+  }else if(kind==17.){
+    // Match the courses on the two returns and shade the recessed corners.
+    base*=texture(houseBrick,q/vec2(3.24,2.7)).rgb;
+    float edge=min(wp.y-3.57,6.56-wp.y);
+    base*=.52+.48*smoothstep(.0,.38,min(edge,wp.z));
+    base*=.49+.51*smoothstep(.1,2.5,wp.z);
   }
   if(wp.y< -5.8&&wp.y> -24.&&wp.z<4.){
     float mottling=texture(weathering,wp.xy*.125).r;

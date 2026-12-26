@@ -95,6 +95,16 @@ export function startVisit(lab) {
     lab.mesh=lab.avatars=lab.status=lab.frame=lab.refreshCharacters=null
   })
   restore(game,key)
+  // Claims travel with presence. Simultaneous arrivals converge by session id.
+  game.bottles.occupied=(body,contest=false)=>{
+    const id=lab.ids.get(body)
+    for(const peer of lab.mesh.peers.values()){
+      if(peer.pose?.seat===id&&(!contest||peer.id<identity.session)&&
+          body.group.position.distanceToSquared(peer.pose)<1.6)return true
+    }
+    return false
+  }
+  life.add(()=>{delete game.bottles.occupied;walker.stand?.()})
   const badge = document.createElement('div')
   badge.id = 'presence'
   life.add(()=>badge.remove())
@@ -185,9 +195,10 @@ export function startVisit(lab) {
     wake()
   }
   function pose() {
-    if (!state.active && lastPose && !lab.fall && !lastPose.fellAt) return lastPose
+    const seat=walker.seated?lab.ids.get(walker.seated.body):undefined
+    if (!state.active && lastPose && lastPose.seat===seat && !lab.fall && !lastPose.fellAt) return lastPose
     const {x,y,z} = camera.position
-    return {type:'pose',x,y,z:z+(lab.fall||0)*1.08,floor:walker.level/25-.4,yaw:walker.yaw,crouch:walker.crouch,
+    return {type:'pose',x,y,z:z+(lab.fall||0)*1.08,floor:walker.level/25-.4,seat,yaw:walker.seated?.yaw??walker.yaw,crouch:walker.crouch,
       fellAt:lab.fall?lab.fellAt:undefined,fallYaw:lab.fallYaw||0}
   }
   function sendPose(force=false) {
@@ -204,7 +215,7 @@ export function startVisit(lab) {
     if (moving && state.active && !walker.lift && !walker.vz) dirty = true
   }
   function save() {
-    if (!dirty || !lastPose || walker.lift || walker.vz) return
+    if (!dirty || !lastPose || lastPose.seat || walker.lift || walker.vz) return
     const {x,y,yaw,floor} = lastPose
     try {localStorage.setItem(key,JSON.stringify({x,y,yaw,level:Math.round((floor+.4)*25)}))} catch {}
     dirty = false
@@ -224,13 +235,14 @@ export function startVisit(lab) {
     if (m.type !== 'pose') return lab.message?.(peer,m)
     if (![m.x,m.y,m.z,m.floor,m.yaw,m.seq].every(Number.isFinite) ||
         Math.abs(m.x)>30 || Math.abs(m.y)>60 || Math.abs(m.z)>15 || m.seq <= (peer.pose?.seq ?? 0)) return
+    if(typeof m.seat!=='string'||!lab.objects.get(m.seat)?.chair)m.seat=undefined
     m.crouch=Number.isFinite(m.crouch)?Math.max(0,Math.min(1,m.crouch)):0
     const model = avatars.get(peer.id)
-    if (peer.pose && ['x','y','z','floor','yaw','fellAt','crouch'].every(k=>peer.pose[k]===m[k])) {
+    if (peer.pose && ['x','y','z','floor','yaw','fellAt','crouch','seat'].every(k=>peer.pose[k]===m[k])) {
       peer.pose.seq=m.seq
       return
     }
-    if (peer.pose && Math.hypot(m.x-peer.pose.x,m.y-peer.pose.y,m.z-peer.pose.z)>2)
+    if (peer.pose && (m.seat!==peer.pose.seat || Math.hypot(m.x-peer.pose.x,m.y-peer.pose.y,m.z-peer.pose.z)>2))
       model.samples.length=0
     recordMotion(model.samples,m,m.stamp)
     game.viewer.resetView()
@@ -241,9 +253,10 @@ export function startVisit(lab) {
     wake()
   }
   const handlers = {
-    joined(peer) {
+    joined(peer,announced) {
       avatars.set(peer.id,avatar())
       setCharacter(peer)
+      if (announced) lab.voice?.joined(peer)
       status()
     },
     ready(peer) {
@@ -303,6 +316,7 @@ export function startVisit(lab) {
       // The camera already dipped. Anchor the skeleton at the feet and
       // interpolate the knee bend on the same timeline as the eye height.
       const crouch=(from.crouch+(to.crouch-from.crouch)*fraction)*(1-down)
+      root.sitting=!!p.seat&&!down
       root.crouch=crouch
       root.position.z+=.62*crouch-1.56
       const turn=to.yaw-from.yaw

@@ -40,7 +40,7 @@ export function firstHit(test,objects,opaqueOnly=false){
  let first
  try{
    for(const {m,bounds,leaf} of objects){
-     if(m.userData.stored||opaqueOnly&&m.material.transparent||!test.layers.test(m.layers))continue
+     if(m.userData.concealed||m.userData.stored||opaqueOnly&&m.material.transparent||!test.layers.test(m.layers))continue
      if(!leaf&&(!ray.intersectsBox(bounds)||bounds.distanceToPoint(ray.origin)>test.far))continue
      m.updateWorldMatrix(true,false)
      inv.copy(m.matrixWorld).invert()

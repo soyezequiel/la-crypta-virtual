@@ -4,29 +4,42 @@ import layers from './audio/ensemble.json' with {type:'json'}
 import tracks from './audio/music.json' with {type:'json'}
 import * as T from 'three'
 
-const stage=new T.Vector3(5.55,34.14,2.19)
-const coin=new T.Vector3(8.145,34.335,2.016)
-const miniature=new T.Vector3(.664,8.784,4.62)
+export function eventLocations(){
+  const stage=new T.Vector3(5.55,34.14,2.19),coin=new T.Vector3(8.145,34.335,2.016)
+  const obelisk=new T.Vector3(.664,8.784,4.62)
+  const rest={stage:stage.clone(),coin:coin.clone(),obelisk:obelisk.clone()}
+  const inverse=new T.Matrix4(),axis=new T.Vector3(1,0,0),hidden={}
+  return {stage,coin,obelisk,axis,hidden,inverse,
+    move(id,matrix,concealed){
+      this[id].copy(rest[id]).applyMatrix4(matrix)
+      hidden[id]=concealed
+      if(id==='stage'){
+        inverse.copy(matrix).invert()
+        axis.set(1,0,0).transformDirection(matrix)
+      }
+    }}
+}
 const platform=new T.Box3(new T.Vector3(3.48,33.16,1.35),new T.Vector3(7.39,35.78,2.86))
 
-export function stageTarget(camera){
+export function stageTarget(camera,{stage,inverse,hidden}=eventLocations()){
   const ray=new T.Raycaster()
   return function aimed(event){
     const p=camera.position
-    if(p.y<27.8||p.y>35.9||p.z>4.1||p.distanceToSquared(stage)>42)return false
+    if(hidden.stage||p.distanceToSquared(stage)>42)return false
     if(event)ray.setFromCamera({x:event.clientX/innerWidth*2-1,y:1-event.clientY/innerHeight*2},camera)
     else {
       camera.getWorldDirection(ray.ray.direction)
       ray.ray.origin.copy(p)
     }
-    return ray.ray.intersectsBox(platform)
+    return ray.ray.applyMatrix4(inverse).intersectsBox(platform)
   }
 }
 
 export const concertDuration=tracks.stage[0][1]
 const levels={stage:.35,night:.061,coin:.17,obelisk:.19,discover:.104,still:.064,transition:.049}
 
-export function music(ctx,walker,rooms,spatial,night,refresh,budget,decoder=ctx,cross=()=>0){
+export function music(ctx,walker,rooms,spatial,night,refresh,budget,decoder=ctx,cross=()=>0,locations=eventLocations()){
+  const {stage,coin,hidden,axis}=locations
   const {camera}=walker
   const recordings=samples(ctx,new URL('./audio/music.mp3',import.meta.url),tracks,{lazy:true,budget,decoder})
   const ensemble=samples(ctx,new URL('./audio/ensemble.mp3',import.meta.url),layers,{lazy:true,budget,decoder})
@@ -71,16 +84,28 @@ export function music(ctx,walker,rooms,spatial,night,refresh,budget,decoder=ctx,
     if(phrase.kind==='stage')refresh()
   }
   function start(kind,offset=0,answer){
+    if(hidden[kind])return
     stop(.38)
     if(!answer)quietHouse()
-    const point=answer?.point??{stage,coin,obelisk:miniature}[kind]
+    const point=answer?.point??locations[kind]
     const speaker=point?spatial(point,kind==='stage'?4.6:1.7):null
     let detach
     if(answer)detach=rooms.connect(speaker,point,'instrument',answer.room)
-    else speaker?.connect(kind==='obelisk'?rooms.souvenir:rooms.stage)
     const phrase={kind,time:ctx.currentTime-offset}
     current=phrase
     const extras=[]
+    if(locations[kind]?.isVector3){
+      const sources=[[speaker,0]]
+      phrase.relocate=()=>{
+        for(const [node,delta] of sources){
+          const pos=point.clone().addScaledVector(axis,delta)
+          node.setPosition?.(pos.x,pos.y,pos.z)
+          node.disconnect()
+          node.connect(rooms.eventBus?.(point)??rooms.stage)
+        }
+      }
+      phrase.sources=sources
+    }
     if(kind==='stage'){
       const balance=[]
       // The transport and recorded phrases stay intact. Movement brings
@@ -92,15 +117,17 @@ export function music(ctx,walker,rooms,spatial,night,refresh,budget,decoder=ctx,
         balance[1].gain.setTargetAtTime(moving?.32:1.48,ctx.currentTime,.56)
       }
       for(const [key,level] of [['mallets',.105],['bow',.046]]){
-        const source=spatial({x:stage.x+(key==='bow'?1:-1),y:stage.y,z:stage.z},4)
+        const source=spatial(stage,4)
+        phrase.sources.push([source,key==='bow'?1:-1])
         const fader=ctx.createGain()
         balance.push(fader)
-        fader.connect(source);source.connect(rooms.stage)
+        fader.connect(source)
         extras.push(ensemble.play(key,fader,level,{offset,sync:true,priority:7,end(){
           fader.disconnect();source.disconnect()
         }}))
       }
     }
+    phrase.relocate?.()
     const halt=recordings.play(kind,speaker??rooms.music,levels[kind],{
       offset,sync:true,priority:8,end(){
         if(detach)detach()
@@ -157,7 +184,7 @@ export function music(ctx,walker,rooms,spatial,night,refresh,budget,decoder=ctx,
       still=false
       if(current?.kind==='night')stop(1.25)
     }
-    if(free&&walker.doors?.party?.value!==0&&!found.has('coin')&&p.distanceToSquared(coin)<2.8**2&&
+    if(free&&!hidden.coin&&walker.doors?.party?.value!==0&&!found.has('coin')&&p.distanceToSquared(coin)<2.8**2&&
       camera.getWorldDirection(look).dot(toCoin.subVectors(coin,p).normalize())>.974){
       coinSince??=now
       if(now-coinSince>1.15)discover('coin')
@@ -195,6 +222,11 @@ export function music(ctx,walker,rooms,spatial,night,refresh,budget,decoder=ctx,
   }
   const player={get ready(){return Promise.all([recordings.ready,ensemble.ready])},
     get bytes(){return ensemble.bytes+recordings.bytes+instrument.bytes},gesture,
+    relocate(kind){
+      if(current?.kind!==kind)return
+      if(hidden[kind])stop(.12)
+      else current.relocate?.()
+    },
     changeLight(){
       const now=ctx.currentTime
       if(enabled&&exploring&&!current&&!player.request&&(!video||video.paused)&&now>Math.max(quietUntil,responseAfter,30)){

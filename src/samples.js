@@ -4,7 +4,7 @@ import trims from './sample-levels.json' with {type:'json'}
 const gains=new Map(Object.entries(trims).map(([name,db])=>[name,db.map(v=>10**(v/20))]))
 
 // Sources share one decode. Keep short sounds on the audio clock, including a slow first load.
-export function samples(ctx,url,cues,{lazy=false,budget,decoder=ctx}={}){
+export function samples(ctx,url,cues,{lazy=false,budget,decoder=ctx,maxLate=.35}={}){
   let buffer,pending,used=0
   const last=new Map()
   function load(){
@@ -57,7 +57,7 @@ export function samples(ctx,url,cues,{lazy=false,budget,decoder=ctx}={}){
     function begin(){
       if(closed)return
       const now=ctx.currentTime,late=Math.max(0,now-when)
-      if(!buffer||(!sync&&!loop&&late>.35))return release()
+      if(!buffer||(!sync&&!loop&&late>maxLate))return release()
       const from=offset+(sync?late*rate:0)
       if(from>=duration||budget&&!budget.add(cancel,priority))return release()
       const time=Math.max(now,when)

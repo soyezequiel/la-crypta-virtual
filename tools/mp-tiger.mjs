@@ -5,7 +5,7 @@ import {characters} from '../src/multiplayer/characters.js'
 
 // Isolated, ephemeral accounts. The simulated owner signs its own change.
 const id=[...characters.keys()].find(id=>process.argv.includes('--'+id)) || 'tigre'
-const {model:name}=characters.get(id)
+const {model:name,capabilities}=characters.get(id)
 const prefix=id==='tigre'?'tiger':id
 const server=await startLab()
 const loopback=process.argv.includes('--loopback') ? ['--allow-loopback-in-peer-connection','--disable-features=WebRtcHideLocalIpsWithMdns'] : []
@@ -69,11 +69,11 @@ try{
     await b.waitForTimeout(700)
     await b.screenshot({path:'work/'+prefix+'-close.png'})
   }
-  if(id==='pantera' || id==='avestruz' || id==='oso') {
-    await b.evaluate(id=>{
-      window.tip=remoteBody.getObjectByName(id==='pantera'?'Tail8':'Tail0')
+  if(capabilities.tailBones) {
+    await b.evaluate(count=>{
+      window.tip=remoteBody.getObjectByName('Tail'+(count-1))
       window.tailPose=tip.quaternion.clone()
-    },id)
+    },capabilities.tailBones)
     await b.waitForFunction(()=>tip.quaternion.angleTo(tailPose)>.02)
   }
   assert.equal(await a.evaluate(name=>!!lab.game.scene.getObjectByName(name+'Avatar'),name),false)
@@ -92,7 +92,7 @@ try{
     await mode.onchange()
   })
   await b.waitForFunction(()=>jaw.quaternion.angleTo(rest)>.08)
-  if(id==='avestruz' || id==='oso') await b.screenshot({path:'work/'+prefix+'-voz.png'})
+  await b.screenshot({path:'work/'+prefix+'-voz.png'})
   console.log('voice',await b.evaluate(()=>[jaw.quaternion.angleTo(rest),eye.quaternion.angleTo(neutral)]))
   await b.waitForFunction(()=>eye.quaternion.angleTo(neutral)>.01)
   await a.evaluate(()=>tone.gain.value=0)

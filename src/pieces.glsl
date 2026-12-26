@@ -258,7 +258,23 @@ void main(){
    if(k==9)col*=.49+.25*noise+.22*max(n.z,0.);
    if(k==1)col=col*.64+light*vec3(.072,.069,.058)*(.28+.84*key+.46*noise);
  }
- if(k==6)col+=albedo*1.45;
+ #ifdef BEDROOM
+   vec3 lamp=vec3(.206,.82,.875)-local;
+   float falloff=1./(.11+dot(lamp,lamp));
+   col+=albedo*vec3(.19,.099,.043)*falloff*(.14+.86*max(0.,dot(n,normalize(lamp))));
+   if(k==9)rough=.47;
+   if(k==4){
+     float weave=texture(grain,local.xy*6.+local.z).r;
+     col*=.85+.28*weave;
+     col*=.66+.34*smoothstep(.49,.595,local.z);
+   }
+   if(k==6){
+     float pleat=cos(64.*atan(lamp.y,lamp.x));
+     col=albedo*(1.85+.13*pleat+1.1*exp(-125.*lamp.z*lamp.z));
+   }
+ #else
+   if(k==6)col+=albedo*1.45;
+ #endif
  if(k==14){
    vec2 wall=vec2(wp.x+wp.y,wp.z);
    float lime=texture(grain,wall*.73).g+.26*texture(grain,wall*3.8).r;

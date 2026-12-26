@@ -11,7 +11,7 @@ export function shadowRegions(renderer,scene,passes,visibility){
   // Snapshot the transform at the time the ranges are built. A first
   // switch from Performance can happen halfway through a foosball kick.
   function register({m,bounds,ranges,leaf}){
-    if(leaf||!m.layers.isEnabled(0))return
+    if(m.userData.furniture||leaf||!m.layers.isEnabled(0))return
     m.updateWorldMatrix(true,false)
     staticMeshes.set(m,{m,bounds,ranges,matrix:m.matrixWorld.clone(),geometry:m.geometry,
       version:m.geometry.attributes.position.version})

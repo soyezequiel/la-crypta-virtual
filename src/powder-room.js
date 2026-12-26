@@ -58,16 +58,21 @@ export function powderRoom(scene,home,stickers){
  const {box,add,rod,tube,oval,lathe,build}=fixture(scene,home,'Baño de cortesía · revestimientos y artefactos',[0,0,3.4],0,3,[1,1,1],[1,1,1],shader)
  const tile=0xf1ede2,green=0x366048
  box([9.043,7.945,.002],[2.002,1.99,.009],0x34302b,0,13)
- // Ceramic dado including the return at the left of the WC.
- for(const [x,y,w,d,h=1.66] of [[10.021,7.942,.029,1.985],[9.04,6.971,2,.037],[9.04,8.92,2,.035],
-   [8.061,8.43,.034,1.012],[8.061,7.003,.034,.109],[8.96,8.469,.098,.929]]){
-   const vertical=w<d
+ // The wall beside the WC runs all the way to the door jamb.
+ const perimeter=[[10.021,7.942,.029,1.985],[9.04,6.971,2,.037],[9.52,8.92,1.04,.035]]
+ const wcWall=[8.532,8.469,.954,.929]
+ for(const [x,y,w,d] of [...perimeter,[8.061,7.973,.034,.098],[8.061,7.003,.034,.109],wcWall]){
+   const h=1.66
    box([x,y,h/2],[w,d,h],tile,.004,12)
    box([x,y,.068],[w+.009,d+.009,.136],black,.003)
    box([x,y,h+.026],[w+.008,d+.008,.052],black,.004)
-   if(w<.1&&h>1.6&&x<9.2&&x>8.5)box([x,y,2.036],[w-.014,d-.013,.652],0xf0ede7)
-   if(w>1||x>9.99)box([x,y,2.076],[w-(vertical?.012:0),d-(vertical?0:.012),.722],0xf2efe7)
  }
+ for(const [x,y,w,d] of perimeter){
+   const vertical=w<d
+   box([x,y,2.076],[w-(vertical?.012:0),d-(vertical?0:.012),.722],0xf2efe7)
+ }
+ const [wallX,wallY,wallW,wallD]=wcWall
+ box([wallX,wallY,2.006],[wallW-.014,wallD-.013,.592],0xf0ede7)
  // Return of the timber screen, with a translucent white panel below its rail.
  for(const [y,d] of [[6.762,.432],[7.963,.15]]){
    box([7.817,y,1.04],[.037,d,2.08],0xf6f1df,0,16)

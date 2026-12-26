@@ -9,7 +9,7 @@
  * @property {string} asset
  * @property {string} portrait
  * @property {{eyes:number,height:number}} dimensions Metres above the feet
- * @property {{locomotion:{armSwing:number},facial:{jawAngle:number,lidAngle:number,lids:'pitch'|'lateral',ears:boolean},neck:Neck,tailBones:number,wings?:{amplitude:number}}} capabilities
+ * @property {{locomotion:{armSwing:number,armRest?:number,pincers?:boolean},facial:{jawAngle:number,lidAngle:number,lids:'pitch'|'lateral',ears:boolean},neck:Neck,tailBones:number,raisedTail?:boolean,tailLift?:number,wings?:{amplitude:number},trunkBones?:number}} capabilities
  * @property {Shirt} clothing
  */
 
@@ -40,7 +40,15 @@ export function validateDefinition(definition) {
   check(positive(dimensions?.eyes) && positive(dimensions.height) && dimensions.eyes<dimensions.height,'dimensions')
   const {locomotion,facial,neck,tailBones,wings}=capabilities??{}
   check(capabilities && Object.keys(capabilities).every(key=>
-    ['locomotion','facial','neck','tailBones','wings'].includes(key)),'capabilities')
+    ['locomotion','facial','neck','tailBones','raisedTail','tailLift','wings','trunkBones'].includes(key)),'capabilities')
+  if(capabilities.trunkBones!==undefined) check(Number.isSafeInteger(capabilities.trunkBones) &&
+    capabilities.trunkBones>0,'trunkBones')
+  if(capabilities.tailLift!==undefined) check(Number.isFinite(capabilities.tailLift) &&
+    Math.abs(capabilities.tailLift)<=Math.PI && tailBones>0 && !capabilities.raisedTail,'tailLift')
+  if(capabilities.raisedTail!==undefined) check(typeof capabilities.raisedTail==='boolean' &&
+    (!capabilities.raisedTail || tailBones>0),'raisedTail')
+  if(locomotion?.pincers!==undefined) check(typeof locomotion.pincers==='boolean','pincers')
+  if(locomotion?.armRest!==undefined) check(fraction(locomotion.armRest),'armRest')
   if(wings!==undefined) check(angle(wings?.amplitude),'wings')
   check(angle(locomotion?.armSwing),'locomotion')
   check(angle(facial?.jawAngle) && angle(facial.lidAngle) && ['pitch','lateral'].includes(facial.lids)
@@ -72,10 +80,12 @@ export function validateSkeleton({id,capabilities},skeleton) {
   for(const side of ['L','R']) {
     for(const part of ['Eye','Lid','Arm','Forearm','Hand','Thigh','Shin','Foot','Toe']) need(part+side)
     if(facial.ears) need('Ear'+side)
+    if(capabilities.locomotion.pincers) need('Fingers'+side)
     if(capabilities.wings) {
       need('Wing'+side)
       need('WingTip'+side)
     }
   }
   for(let i=0;i<tailBones;i++) need('Tail'+i)
+  for(let i=0;i<(capabilities.trunkBones??0);i++) need('Trunk'+i)
 }

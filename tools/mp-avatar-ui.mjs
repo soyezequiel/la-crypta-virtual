@@ -26,10 +26,29 @@ try {
     const extra=createCatalog([fixture]).get(fixture.id)
     characters.set(extra.id,extra)
     const dialog=document.querySelector('#visit')
-    const lab={dialog,relays:[],mesh:{peers:new Map()},owner:'0'.repeat(64)}
-    modelPanel(lab,{modelFor:()=>'',assignments:new Map()})
+    const lab={dialog,relays:[],mesh:{peers:new Map()},owner:'0'.repeat(64),topic:'selector'}
+    const auth={modelFor:()=>'',assignments:new Map()}
+    const panel=modelPanel(lab,auth)
+    // Come and go while the panel is hidden, then start a new visit.
+    const account='1'.repeat(64)
+    lab.mesh.peers.set('first',{account,name:'Sol'})
+    panel.refresh()
+    lab.mesh.peers.clear()
+    panel.refresh()
+    panel.dispose()
+    lab.actions=new Map([['change',{author:'2'.repeat(64),applied:1}]])
+    const reopened=modelPanel(lab,auth)
     dialog.showModal()
     document.querySelector('#open-models').click()
+    const accounts=document.querySelector('#model-accounts')
+    const previous=accounts.querySelector('optgroup[label="Visitas anteriores"]')
+    if (previous?.children.length!==2 || !previous.firstChild.text.startsWith('Sol · npub'))
+      throw Error('Falta una visita anterior')
+    for (const id of ['second','third']) lab.mesh.peers.set(id,{id,account,name:'Sol'})
+    reopened.refresh()
+    const matches=accounts.querySelectorAll('option[value="'+account+'"]')
+    if (matches.length!==1 || matches[0].parentElement.label!=='En línea')
+      throw Error('Cuenta repetida o desconectada')
     await Promise.all([...document.querySelectorAll('#model-options img')].map(img=>img.decode()))
     return [...characters.keys(),'']
   })

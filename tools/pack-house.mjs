@@ -9,17 +9,17 @@ import {trimPlants} from '../src/house-data.js'
 // Preserve chunk numbers, face order and all 20 bytes of each surviving vertex.
 export async function packHouse(dir){
   if(resolve(dir)===resolve('public'))throw Error('No se puede compilar sobre public/')
-  const [json,archive,chairs]=await Promise.all([
-    readFile('public/house.json'),readFile('public/house.bin'),readFile('src/chair-data.json'),
+  const [json,archive,chairs,furniture]=await Promise.all([
+    readFile('public/house.json'),readFile('public/house.bin'),readFile('src/chair-data.json'),readFile('src/furniture-data.json'),
     decoder.ready,encoder.ready
   ])
-  const meta=JSON.parse(json),reserved=JSON.parse(chairs).chunks
+  const meta=JSON.parse(json),reserved={...JSON.parse(chairs).chunks,...JSON.parse(furniture).chunks}
   const raw=gunzipSync(archive),parts=[]
   let offset=0
   for(const [id,c] of meta.chunks.entries()){
     const data=raw.subarray(offset,offset+c.v+c.i)
     offset+=data.length
-    // Chair runs address the original triangles. Shrub tips seed new leaves
+    // Furniture runs address the original triangles. Shrub tips seed new leaves
     // in order across chunks; keep those source meshes for the runtime pass.
     if(reserved[id]||c.leaf||c.glass||c.lo[1]>=-6.1&&c.lo[1]+c.size[1]<=13.18){
       parts.push(data);continue

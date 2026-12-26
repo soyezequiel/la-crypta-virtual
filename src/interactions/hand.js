@@ -2,6 +2,8 @@ export function handActions(bottles){
   const pickup=({pointer,sample})=>sample?sample.pickup:bottles.aim(pointer)
   const take=(_,target)=>bottles.pickTarget(target)
   return [
+    {id:'seat',intent:'sit',detect:ctx=>ctx.active&&bottles.seatTarget(pickup(ctx)),
+      execute:(_,seat)=>bottles.toggleSeat(seat)},
     {id:'grab',intent:'pickup',detect:pickup,execute:take},
     {id:'charge',intent:'charge',
       detect:({source})=>source==='key'?bottles.held:bottles.carrying,

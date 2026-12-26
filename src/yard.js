@@ -240,7 +240,7 @@ function cart(f){
 }
 const ivory=0xe9e8e2
 export function dailyYard(scene,home,art,doors){
- const block=(a,b,r)=>doors.addBarrier([...a,1.676],[...b,1.676],r)
+ const block=(a,b,r)=>doors.addBarrier([...a,1.676],[...b,1.676],r,true)
  laptopTable(yardUnit(scene,home,'Jardín · mesa de la notebook',[5.26,19.48,1.35],.032),art)
  block([4.712,19.463],[5.802,19.497],.376)
  cart(yardUnit(scene,home,'Jardín · cuenco sobre ruedas',[7.251,23.814,1.35],-.172))
@@ -259,13 +259,13 @@ export function dailyYard(scene,home,art,doors){
    seat.rod(foot,[.298*s,.267*t,.514+.146*t],.01,ink)
  }
  movableChair(scene,home,seat,'garden',[4.795,21.576,1.35],-.981)
- const lounge=yardUnit(scene,home,'Jardín · bancos contra la medianera',[0,0,1.35],0,[.79,.89,.96])
  for(const [x,y,h] of [[7.593,31.83,0],[8.329,31.83,0],[8.981,31.83,1],[8.981,31.09,1],[8.981,30.35,1],[8.235,30.35,2]]){
+   const lounge=yardUnit(scene,home,'Jardín · banco',[0,0,1.35],0,[.79,.89,.96])
    lounge.box([x,y,.195],[.716,.707,.383],0x222328,.024,3)
    if(h!==2)lounge.box([x+h*.274,y+(1-h)*.272,.514],[h?.169:.715,h?.701:.169,.335],0x27292a,.023,3)
    block([x-.134,y],[x+.134,y],.283)
+   lounge.build()
  }
- lounge.build()
 }
 export function yard(scene,home,art,kit){
  streamers(yardUnit(scene,home,'Jardín · guirnaldas y banderines',[0,0,0],0,[1.69,1.608,1.524]))

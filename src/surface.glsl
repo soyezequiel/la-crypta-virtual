@@ -2,7 +2,8 @@ uniform sampler2D windowDepth;
 uniform mat4 windowMatrix;
 uniform sampler2D table, lm, panos;
 uniform sampler2D map0,map1,map2,map3,map4,nr0,nr1,nr2,nr3,nr4;
-uniform vec3 boxes[60],sunDir;
+uniform vec3 boxes[60],sunDir,stageLamp;
+uniform vec4 firePoint;
 uniform vec3 candleCenters[5];
 uniform sampler2D tiles,flag;
 uniform float rowCut,night,party,neon,fireHeat;
@@ -278,10 +279,10 @@ void main(){
     }
     if(mat==106)base*=vec3(.78,.735,.63);
   }
-  if(p.y>33.13&&p.z<1.678&&p.z>1.344&&p.x>3.28&&p.x<7.98){
+  #ifdef PLATFORM
     if(mat==102)base*=vec3(.49,.87,.635);
     if(mat==20)base=vec3(.68,.436,.204)*(.36+texture(map1,p.xz*6.).g*1.44);
-  }
+  #endif
   if(p.z>3.38&&p.z<3.421&&p.x>6.42&&p.x<10.06&&p.y>.325&&p.y<3.2&&n.z>.8){
     vec3 stain=texture(map1,p.xy*.55).rgb;
     base=texture(tiles,(p.xy-vec2(6.544,.359))/.784).rgb*(.58+.68*stain.g);
@@ -666,7 +667,7 @@ void main(){
     vec3 l=p-vec3(5.8,-3.97,1.46);
     vec3 pool=vec3(.7,.342,.097)*exp(-.42*dot(l,l));
     pool+=vec3(.689,.32,.123)*exp(-1.6*length(p-vec3(8.05,.02,4.32)));
-    pool+=vec3(.381,.305,.209)*exp(-.65*length(p-vec3(5.35,34.1,2.1)));
+    pool+=vec3(.381,.305,.209)*exp(-.65*length(p-stageLamp));
     pool+=vec3(.47,.297,.129)*exp(-.57*length(p-vec3(6.18,31.96,3.18)));
     // Spill around the game table, with a soft footprint under its cabinet.
     if(p.y>17.34&&p.y<22.6&&p.x>6.6&&p.z<3.6){
@@ -683,6 +684,21 @@ void main(){
     if(frontGlass&&(mat==164||mat==28)&&p.y>3.14)emission=vec3(1.77,.077,.012)*(.13+.92*texture(map1,p.xz*.85).g);
     color=color*dim+emission*.84+base*(pool+vec3(.73,1.54,3.21)*glow);
   }
+  // Lightwell bedroom. Soften the old shelving shadow and add the bedside lamp.
+  if(p.z>=-.005&&p.z<2.9&&p.x>=6.489&&p.x<8.64&&p.y>3.555&&p.y<6.49){
+    if(mat==14&&p.y<3.568){
+      float blend=smoothstep(7.51,7.78,p.x)*(1.-smoothstep(1.02,1.35,p.z));
+      color=mix(color,max(color,base*vec3(.245,.162,.097)*(1.-.42*night)),blend);
+    }
+    vec3 lamp=vec3(6.726,4.93,.875)-p;
+    float shade=.25+.75*smoothstep(.08,.28,abs(lamp.z));
+    color+=base*vec3(.37,.18,.065)*shade*max(dot(n,normalize(lamp)),0.)/(.15+dot(lamp,lamp));
+    if(p.z<.01){
+      vec2 bed=abs(p.xy-vec2(7.53,4.11))-vec2(.963,.45);
+      vec2 table=abs(p.xy-vec2(6.775,4.92))-vec2(.216,.198);
+      color*=.25+.75*smoothstep(.0,.23,min(length(max(bed,0.)),length(max(table,0.))));
+    }
+  }
   // The static lighting atlas includes the old cue and ball shadows.
   // Only relight the flat bed. Keep the baked cushions and pocket rims.
   if(mat==103&&abs(p.z-3.856)<.001){
@@ -694,9 +710,11 @@ void main(){
   }
   if(p.y>24.&&p.y<32.){
     color+=neon*base*vec3(.51,.71,1.)*exp(-2.6*length(p-vec3(10.,28.92,2.86)));
-    vec3 toCoals=vec3(2.56,26.57,2.06)-p;
+  }
+  if(party*firePoint.w>.5&&abs(p.y-firePoint.y)<4.){
+    vec3 toCoals=firePoint.xyz-p;
     float openSky=1.;
-    if(p.z<1.56&&party>.5){
+    if(p.z<firePoint.z-.5){
       openSky=.35+.65*smoothstep(.06,.55,length(toCoals.xy));
       color*=openSky;
     }
