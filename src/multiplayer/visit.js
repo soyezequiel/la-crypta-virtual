@@ -5,6 +5,7 @@ import {authorize,isKey,kinds,now,owner,restoreIdentity} from './identity.js'
 import {changeVisit,holdVisit,readVisit} from './visit-state.js'
 import {keySigner} from './key-sign.js'
 import './visit.css'
+import {inviteToJoin} from './welcome.js'
 import {sameAccount} from '../portals/route.js'
 import {beginSession} from './session.js'
 import {startVisit} from './people.js'
@@ -298,5 +299,7 @@ export function mount(lab) {
     pageLeft = false
     if (event.persisted) resume()
   })
-  return resume()
+  return resume().then(() => {
+    if (!pageLeft && !lab.identity && !chooseAccount) inviteToJoin(button)
+  })
 }

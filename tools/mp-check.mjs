@@ -110,6 +110,7 @@ async function open(secret, touch=true) {
   },getPublicKey(secret))
   await page.goto(lab.url+'?multijugador=qa')
   await page.waitForSelector('#join',{timeout:90000})
+  assert(await page.isVisible('#nostr-welcome #join'))
   page.setDefaultTimeout(10000)
   return page
 }
@@ -125,9 +126,12 @@ async function reopen(page) {
     return {account,session,until}
   })
   const previous = await identity()
+  // Prove the restored session itself suppresses the invitation.
+  await page.evaluate(()=>sessionStorage.removeItem('crypta.nostr.welcome'))
   await page.reload({waitUntil:'domcontentloaded'})
   await page.waitForSelector('#enter',{timeout:90000})
   assert.deepEqual(await identity(),previous)
+  assert.equal(await page.locator('#nostr-welcome').count(),0)
   await page.click('#enter')
 }
 async function localAccess(page) {
@@ -166,6 +170,9 @@ async function localAccess(page) {
 try {
   const a = await open(key)
   await a.screenshot({path:'work/multiplayer/inicio.png'})
+  await a.tap('#welcome-later')
+  assert(await a.isVisible('.icons #join'))
+  assert.equal(await a.locator('#nostr-welcome').count(),0)
   await localAccess(a)
   await a.evaluate(()=>{crypta.multiplayer.game.home.neon.value=1-crypta.multiplayer.game.home.neon.value})
   await enter(a)
