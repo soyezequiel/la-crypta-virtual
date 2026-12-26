@@ -1,4 +1,4 @@
-export function sceneActions({pc,sound,tip,viewer,monument,walker,play,pay,pause,close,wall,wallInput}){
+export function sceneActions({pc,sound,tip,viewer,monument,travel,bottles,walker,play,pay,pause,close,wall,wallInput}){
   const {doors,camera}=walker
   return [
     {id:'wall',priority:30,
@@ -27,6 +27,9 @@ export function sceneActions({pc,sound,tip,viewer,monument,walker,play,pay,pause
       detect:({active,pointer})=>active&&(pointer?doors.hit(camera,pointer):doors.nearby(camera,walker.yaw)),
       describe:(_,door)=>door.blocked?'Dejá espacio para girar':(door.open?'Cerrar ':'Abrir ')+door.label,
       execute:(_,door)=>doors.operate(door)},
+    {id:'sky-portal',intent:'travel',
+      detect:()=>travel?.enabled&&!travel.button.hidden&&!bottles.carrying&&monument.nearby(),
+      execute:()=>travel.leave()},
     {id:'obelisk',priority:70,
       detect:({pointer})=>pointer?monument.hit(pointer):monument.nearby(),
       describe:()=>({label:monument.active?'Ocultar Obelisco':'Encender Obelisco',keepTip:true}),

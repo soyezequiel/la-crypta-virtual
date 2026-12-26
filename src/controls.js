@@ -78,12 +78,19 @@ export function controls(walker,viewer,go,views,sound,connect,recommended,destin
     walker.exitPhoto?.()
     if(go(id)===false)return tip('No hay lugar libre para acercarse a este objeto.')
     label(next)
+    state.atPortal=false
     close()
     wallSelected=id===52
     if(detail)detailView(walker,viewer,detail,()=>go(id))
     input.visit(id)
     if(stops[current][0]===85&&!$('#night').disabled){$('#night').checked=true;adjust();tip('Cielo nocturno · Los zaps encienden estrellas fugaces')}
     $('#enter span').textContent='Explorar'
+    return true
+  }
+  state.arrive=()=>{
+    if(!select(stops.findIndex(([id])=>id===79)))select(stops.findIndex(([id])=>id===8))
+    state.atPortal=true
+    $('#enter span').textContent='Continuar'
   }
   state.skyView=()=>{pause();select(stops.findIndex(([id])=>id===85))}
   state.wallView=()=>select(stops.findIndex(([id])=>id===52))
@@ -245,6 +252,7 @@ export function controls(walker,viewer,go,views,sound,connect,recommended,destin
     }
   }
   function begin(mobile){
+    state.atPortal=false
     close()
     resetInput()
     wallSelected=false
