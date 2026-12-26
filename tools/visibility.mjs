@@ -6,11 +6,19 @@ import assert from 'node:assert/strict'
 // video, exposure and camera are identical. Only this test build has the switch.
 const server=await createServer({server:{host:'127.0.0.1',port:5199,strictPort:true},plugins:[{
  name:'compare-visibility',enforce:'pre',transform(code,id){
-  if(!id.endsWith('/src/renderer.js'))return
-  const start=code.indexOf('visibility.prepare(camera,slowFrames>=3)')
-  const end=code.indexOf('const source=downsample?',start)
-  assert(start>=0&&end>start)
-  return code.slice(0,start)+'if(window.fullScene){camera.layers.disable(2);for(const {m} of fixed)m.visible=!m.userData.stored}else{camera.layers.enable(2);'+code.slice(start,end).replace('slowFrames>=3','true')+'}\n'+code.slice(end)
+  if(!id.endsWith('/src/scene-visibility.js'))return
+  const start=code.indexOf('collect(independent,inside,z)')
+  assert(start>=0)
+  const full=`if(window.fullScene){
+     camera.layers.disable(2)
+     collect(clusters,inside,z)
+     for(const {m} of fixed)m.visible=!m.userData.stored
+     return
+   }
+   camera.layers.enable(2)
+   level=2
+   `
+  return code.slice(0,start)+full+code.slice(start)
  }
 }]})
 await server.listen()

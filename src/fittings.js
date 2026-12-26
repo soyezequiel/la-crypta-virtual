@@ -82,25 +82,27 @@ export function workshop(scene,doors,night,weathering,panoramas=null){
        float exterior=(wp.y<.32||wp.y>17.32||wp.y>12.99&&wp.x<6.39||wp.z<3.&&wp.y<3.25&&wp.x<2.9)?1.:0.;
        float shade=.36+.36*n.z+.44*max(0.,dot(n,normalize(vec3(.2,-.7,.45))));
        vec3 light=mix(vec3(.48,.396,.32),vec3(1.15,1.13,1.12)*(.51+shade),exterior);
-       vec3 delta=wp-vec3(6.,-3.75,1.32);
-       float stepLight=exp(-.19*dot(delta,delta));
-       float spot=exp(-length(wp-vec3(5.07,0.,2.24))*2.);
-       vec3 moon=vec3(.014,.023,.045)+stepLight*vec3(.29,.17,.07)+spot*vec3(.64,.89,1.4);
-       if(wp.z>4.3&&wp.z<5.3&&wp.x>2.2&&wp.x<3.83&&wp.y>13.1&&wp.y<14.4)
-         moon+=vec3(.35,.235,.155)*exp(-length(wp-vec3(2.56,13.36,4.81)));
-       if(wp.y>29.){
-         moon+=vec3(.68,.381,.163)*exp(-.61*length(wp-vec3(6.1,32.,3.4)));
-         moon+=vec3(.41,.352,.283)*exp(-.46*length(wp-vec3(4.93,36.,2.6)));
+       if(night>0.){
+         vec3 delta=wp-vec3(6.,-3.75,1.32);
+         float stepLight=exp(-.19*dot(delta,delta));
+         float spot=exp(-length(wp-vec3(5.07,0.,2.24))*2.);
+         vec3 moon=vec3(.014,.023,.045)+stepLight*vec3(.29,.17,.07)+spot*vec3(.64,.89,1.4);
+         if(wp.z>4.3&&wp.z<5.3&&wp.x>2.2&&wp.x<3.83&&wp.y>13.1&&wp.y<14.4)
+           moon+=vec3(.35,.235,.155)*exp(-length(wp-vec3(2.56,13.36,4.81)));
+         if(wp.y>29.){
+           moon+=vec3(.68,.381,.163)*exp(-.61*length(wp-vec3(6.1,32.,3.4)));
+           moon+=vec3(.41,.352,.283)*exp(-.46*length(wp-vec3(4.93,36.,2.6)));
+         }
+         if(party*firePoint.w>.5&&abs(wp.y-firePoint.y)<4.){
+           vec3 towardFire=firePoint.xyz-wp;
+           float facing=.15+.85*max(0.,dot(n,normalize(towardFire)));
+           moon+=(1.+.8*fireHeat)*vec3(2.32,.77,.26)*exp(-2.9*length(towardFire))*facing;
+         }
+         if(wp.y>24.&&wp.y<32.){
+           moon+=neon*vec3(.68,.84,1.)*exp(-1.85*length(wp-vec3(9.96,28.92,2.86)));
+         }
+         light=mix(light,mix(vec3(.41,.303,.205),moon,exterior),night);
        }
-       if(party*firePoint.w>.5&&abs(wp.y-firePoint.y)<4.){
-         vec3 towardFire=firePoint.xyz-wp;
-         float facing=.15+.85*max(0.,dot(n,normalize(towardFire)));
-         moon+=(1.+.8*fireHeat)*vec3(2.32,.77,.26)*exp(-2.9*length(towardFire))*facing;
-       }
-       if(wp.y>24.&&wp.y<32.){
-         moon+=neon*vec3(.68,.84,1.)*exp(-1.85*length(wp-vec3(9.96,28.92,2.86)));
-       }
-       light=mix(light,mix(vec3(.41,.303,.205),moon,exterior),night);
        vec3 h=normalize(normalize(cameraPosition-wp)+normalize(vec3(.22,-.42,.87)));
        if(wp.y>3.36&&wp.y<3.55&&wp.x<2.75&&wp.z<2.25)light*=1.53;
        float spec=.067*pow(max(0.,dot(h,n)),26.);

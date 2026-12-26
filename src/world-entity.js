@@ -34,6 +34,8 @@ export function worldEntity(scene,id,name,records,{footprint,walkable=false,grou
     const matrix=display(pose)
     for(const r of records){
       r.m.userData.concealed=pose[4]
+      // Re-evaluate cached occlusion even if the camera did not move.
+      r.occlusionRevision=-1
       r.bounds.copy(r.rest).applyMatrix4(matrix)
       if(r.center)r.bounds.getCenter(r.center)
       for(const key of ['lo','min'])if(r[key])r.bounds.min.toArray(r[key])

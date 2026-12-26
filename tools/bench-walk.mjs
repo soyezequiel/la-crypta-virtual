@@ -1,3 +1,4 @@
+import {paths} from '../src/walk-paths.js'
 import assert from 'node:assert/strict'
 import {preview} from 'vite'
 import {launchTestBrowser} from './test-browser.mjs'
@@ -16,6 +17,7 @@ try{
  const cdp=await page.context().newCDPSession(page)
  await cdp.send('Network.enable')
  await cdp.send('Network.setBlockedURLs',{urls:['https://*','wss://*']})
+ const passes=process.argv.includes('--passes')
  const upgrade=process.argv.includes('--upgrade')
  const initial=upgrade?'performance':quality
  await page.addInitScript(q=>{
@@ -23,7 +25,7 @@ try{
    window.tasks=[]
    new PerformanceObserver(list=>{for(const task of list.getEntries())tasks.push(task.duration)}).observe({entryTypes:['longtask']})
  },initial)
- for(const pass of (upgrade?['cold']:['cold','warm'])){
+ for(const pass of (upgrade||passes?['cold']:['cold','warm'])){
    if(pass==='cold')await page.goto(server.resolvedUrls.local[0])
    else await page.reload()
    await page.waitForFunction(()=>window.crypta?.viewer.settled||document.querySelector('#retry')?.hidden===false,null,{timeout:120000})
@@ -49,7 +51,7 @@ try{
    await page.click('#settings')
  }
  await cdp.send('Emulation.setCPUThrottlingRate',{rate:Number(slow)})
- const result=await page.evaluate(async ({measureGpu,dt})=>{
+ const result=await page.evaluate(async ({measureGpu,dt,passes,paths})=>{
    const {viewer:v,renderer:r,camera:c,go}=crypta
    const gl=r.getContext(),pixel=new Uint8Array(4)
    const timer=measureGpu&&gl.getExtension('EXT_disjoint_timer_query_webgl2')
@@ -59,12 +61,7 @@ try{
    const sync=()=>gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,pixel)
    const render=r.render
    const out=[]
-   for(const [id,start,end,turn] of [
-     [4,[3.31,8.42,4.96],[5.3,8.54,4.96],1.45],
-     [8,[7.1,8.5,4.96],[7.15,12.3,4.96],.4],
-     [47,[7.6,17.5,2.92],[7.7,21,2.92],-.35],
-     [61,[3.35,8.6,4.96],[3.35,11.8,4.96],.22]
-   ]){
+   for(const [id,start,end,turn] of paths){
      go(id)
      const from=c.position.clone().fromArray(start),to=c.position.clone().fromArray(end)
      const frame=i=>{
@@ -113,6 +110,67 @@ try{
        }
        for(const q of queries)gl.deleteQuery(q)
      }
+     // Separate run: never nest TIME_ELAPSED queries or include their
+     // overhead in the frame measurement. Identify post passes by target.
+     if(passes){
+       const timings=new Map(),pending=[]
+       const sample=(key,value)=>{
+         if(!timings.has(key))timings.set(key,[])
+         timings.get(key).push(value)
+       }
+       let start
+       r.render=function(scene,camera){
+         const target=r.getRenderTarget()
+         const key=camera===c?'scene':!target?'present':target.width===1?'meter':
+           camera.isOrthographicCamera?'post':'mirror'
+         const before=performance.now()
+         if(camera===c)sample('cpuSetup',before-start)
+         const q=timer&&gl.createQuery()
+         if(q)gl.beginQuery(timer.TIME_ELAPSED_EXT,q)
+         render.call(this,scene,camera)
+         if(q){
+           gl.endQuery(timer.TIME_ELAPSED_EXT)
+           pending.push([q,key])
+         }
+         sample('cpu_'+key,performance.now()-before)
+       }
+       for(let i=0;i<48;i++){
+         start=performance.now()
+         frame(i)
+         sync()
+       }
+       if(pending.length){
+         const deadline=performance.now()+10000
+         while(!gl.getQueryParameter(pending.at(-1)[0],gl.QUERY_RESULT_AVAILABLE)){
+           if(gl.isContextLost()||performance.now()>deadline)throw Error('Pass timers unavailable')
+           await new Promise(nextFrame)
+         }
+         const valid=!gl.getParameter(timer.GPU_DISJOINT_EXT)
+         for(const [q,key] of pending){
+           if(valid)sample('gpu_'+key,gl.getQueryParameter(q,gl.QUERY_RESULT)/1e6)
+           gl.deleteQuery(q)
+         }
+       }
+       for(const [key,values] of timings)row[key]=+values.sort((a,b)=>a-b)[values.length>>1].toFixed(3)
+       const {width,height}=v.u.imageTex.value.image
+       row.size=width+'x'+height
+       // Measure dynamic index traffic separately from the timed draws.
+       // Three passes the offset and count in elements, not bytes.
+       let bytes=0
+       const update=gl.bufferSubData
+       gl.bufferSubData=function(target,offset,data,first=0,count=0){
+         if(target===gl.ELEMENT_ARRAY_BUFFER){
+           const unit=data.BYTES_PER_ELEMENT||1
+           bytes+=count?count*unit:data.byteLength-first*unit
+         }
+         return update.apply(this,arguments)
+       }
+       try{
+         for(let i=0;i<48;i++)frame(i)
+         sync()
+         row.indexBytes=Math.round(bytes/48)
+       }finally{gl.bufferSubData=update}
+     }
      // Isolate visibility + pass setup, excluding Three.js draw submission.
      r.render=()=>{}
      try{
@@ -127,8 +185,9 @@ try{
      out.push(row)
    }
    return {rows:out,error:gl.getError()}
- },{measureGpu:Number(slow)===1,dt:process.argv.includes('--slow-frames')?.08:1/60})
- console.table(result.rows)
+ },{paths,passes,measureGpu:Number(slow)===1,dt:process.argv.includes('--slow-frames')?.08:1/60})
+ if(passes)console.log(JSON.stringify(result.rows))
+ else console.table(result.rows)
  assert.equal(result.error,0)
  assert.deepEqual(errors,[])
 }finally{await browser.close();await server.close()}

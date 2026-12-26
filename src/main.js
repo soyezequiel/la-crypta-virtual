@@ -83,7 +83,9 @@ function frameMeter(){
   }
 }
 async function start(){
-  const measure=new URLSearchParams(location.search).get('fps')==='1'?frameMeter():null
+  const params=new URLSearchParams(location.search)
+  const testing=params.get('prueba30')==='1'
+  const measure=!testing&&params.get('fps')==='1'?frameMeter():null
   const scene=new T.Scene()
   // The root transform never moves. Children still update their own dirty matrices.
   scene.matrixAutoUpdate=false
@@ -298,7 +300,7 @@ async function start(){
   for(const type of ['play','playing','pause','ended','seeked','error'])pc.video.addEventListener(type,wake)
   window.crypta={plan,sound,table,play,bottles,mural,skyShow,cafe,pay,monument,doors,walker,go,views,viewer,camera,renderer,state,pc,layout,frames:0}
   const multiplayerTest=import.meta.env.MODE==='multiplayer-test' || import.meta.env.MODE==='multiplayer-local'
-  if (!multiplayerTest || new URLSearchParams(location.search).has('multijugador')) {
+  if (!testing && (!multiplayerTest || params.has('multijugador'))) {
     const {createWorld} = await import('./multiplayer/session.js')
     const world = createWorld({...window.crypta, home, smoke, sound, scene, wake})
     if (world) {
@@ -309,7 +311,9 @@ async function start(){
   }
   // Only share the two HUD picks with the prompt in this synchronous draw.
   const sample={coffee:null,pickup:null}
+  let test
   function draw(now){
+    if(test&&!test.step(now))return
     const elapsed=(now-last)*.001
     const delta=Math.max(0,Math.min(.08,elapsed))
     last=now
@@ -354,10 +358,10 @@ async function start(){
     window.crypta.tris=viewer.render(delta,cut,dynamic||trafficChanged||doorChanged,changed,pc.visible||cafe.steaming)
     trafficChanged=false
     cut=false
-    if(++window.crypta.frames===2){$('#loading').hidden=true;$('#menu').hidden=false;document.body.classList.add('ready')}
+    if(++window.crypta.frames===2&&!test){$('#loading').hidden=true;$('#menu').hidden=false;document.body.classList.add('ready')}
     const moving=state.active&&(walker.walking||walker.velocity.lengthSq()||
       walker.lift||walker.vz||walker.settling||refreshPending||doors.list.some(d=>!d.blocked&&d.t!==Number(d.open)))
-    scheduled=Boolean(visitors||kicking||table.moving||streak||writing||brewing||bottlesMoving||moving||!viewer.settled||smoke.visible||pc.visible)
+    scheduled=Boolean(test||visitors||kicking||table.moving||streak||writing||brewing||bottlesMoving||moving||!viewer.settled||smoke.visible||pc.visible)
     measure?.(now,renderer.info.render.frame!==before,state.active&&scheduled,viewer)
     if(scheduled)requestAnimationFrame(draw)
     else if(pendingTextures.size)flushTextures()
@@ -370,6 +374,11 @@ async function start(){
   await new Promise(resolve=>requestAnimationFrame(resolve))
   reflection(renderer,scene,environment,home.clusters)
   $('#progress').value=98
+  if(testing){
+    const {frameTest}=await import('./frame-test.js')
+    test=frameTest(window.crypta)
+    $('#loading').hidden=true
+  }
   scheduled=false
   wake()
 }

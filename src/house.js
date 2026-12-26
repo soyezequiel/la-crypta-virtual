@@ -1,3 +1,4 @@
+import {surfaceProfile,usesGardenMaps} from './surface-profile.js'
 import {mosaic} from './exteriors'
 import {clearCloth} from './billiards'
 import {fitBedroomFurniture} from './bedroom'
@@ -155,6 +156,19 @@ export async function loadHouse(scene,report,quality){
     uniforms:{...u,...gardenMaps},defines:{GARDEN:1},
     side:T.DoubleSide,vertexShader:vertex,fragmentShader:surface
   })
+  // Share all texture and lighting uniforms, including those mutated when
+  // switching quality. A program may omit only unreachable shader branches.
+  function variant(base,defines){
+    const mat=new T.ShaderMaterial({uniforms:base.uniforms,defines:{...base.defines,...defines},
+      side:base.side,vertexShader:vertex,fragmentShader:surface})
+    mat.userData.surfaceOrder=base.id
+    return mat
+  }
+  const variants={
+    interior:variant(materials[0],{INTERIOR:1}),
+    exterior:variant(garden,{EXTERIOR:1}),
+    foliage:variant(garden,{EXTERIOR:1,FOLIAGE:1})
+  }
   const clusters=[],walls=[],shrubTips=[]
   let trimmedLeaves=0
   let pos=0,last=performance.now()
@@ -192,7 +206,7 @@ export async function loadHouse(scene,report,quality){
     fitBedroomFurniture(c,hi,short.array)
     clearCloth(c,short.array)
     const chairFilter=chairs.detach(id,c,short.array,index)
-    const opaque=hi[1]>13.18&&c.lo[0]<10.42&&hi[2]>1.30?garden:materials[0]
+    const opaque=usesGardenMaps(c)?garden:materials[0]
     const partsFilter=detachFurniture(id,c,index,scene,clusters,c.glass?materials[1]:opaque,g)
     const filter=partsFilter&&chairFilter?ix=>partsFilter(chairFilter(ix)):partsFilter||chairFilter
     if(filter)index=filter(index)
@@ -203,7 +217,7 @@ export async function loadHouse(scene,report,quality){
     const material=c.leaf?new T.ShaderMaterial({
       uniforms:{...u,origin:{value:new T.Vector3(...c.lo)}},defines:c.glass?{MOVING:1,PANE:1}:{MOVING:1},transparent:c.glass,depthWrite:!c.glass,
       side:T.DoubleSide,vertexShader:vertex,fragmentShader:surface
-    }):c.glass?materials[1]:opaque
+    }):c.glass?materials[1]:variants[surfaceProfile(c,short.array,meta.materials)]??opaque
     const m=new T.Mesh(g,material)
     if(c.event)m.userData.garden='event'
     m.position.fromArray(c.lo);m.scale.fromArray(c.size)
@@ -215,11 +229,14 @@ export async function loadHouse(scene,report,quality){
       bounds.expandByVector(new T.Vector3(0,.29,.41))
     }
     if(!c.event)panels(c,short.array,g.index.array,m,walls)
-    const cluster={m,leaf:c.leaf,center,lo:c.lo,hi,bounds,ranges:runs(c,short.array,index,0,count)}
+    const solid=!c.leaf&&!c.glass
+    const hasMotion=solid&&c.count>=3000
+    const batchable=solid&&!hasMotion&&!c.event
+    const cluster={m,leaf:c.leaf,center,lo:c.lo,hi,bounds,batchable,ranges:runs(c,short.array,index,0,count)}
     clusters.push(cluster)
     // The stream reuses its scratch buffer. Retain only the vertex bitset
     // needed if the visitor switches to Performance after the initial load.
-    if(!c.leaf&&!c.glass&&c.count>=3000)pending.set(id,{cluster,filter,live:c.mask?bytes.slice(c.v+c.i,c.v+c.i+c.mask):null})
+    if(hasMotion)pending.set(id,{cluster,filter,live:c.mask?bytes.slice(c.v+c.i,c.v+c.i+c.mask):null})
     scene.add(m)
     if(performance.now()-last>44){
       report(49+Math.floor(40*pos/meta.bytes))

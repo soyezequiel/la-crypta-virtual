@@ -22,7 +22,7 @@
     "test:lifecycle:stress": "node tools/mp-lifecycle.mjs --stress",
     "build:multiplayer": "vite build --mode multiplayer-test --base=./ --outDir work/multiplayer/site",
     "test:multiplayer": "node tools/multiplayer-test.mjs",
-    "test": "node tools/routes.mjs && node tools/crossings.mjs && node tools/motion.mjs && node tools/occlusion.mjs && node tools/acoustics.mjs && node tools/fluids.mjs && node tools/interaction-geometry.mjs && node tools/bottle-physics.mjs && node tools/billiards.mjs",
+    "test": "node tools/routes.mjs && node tools/crossings.mjs && node tools/motion.mjs && node tools/occlusion.mjs && node tools/visibility-sectors.mjs && node tools/surface-draws.mjs && node tools/acoustics.mjs && node tools/fluids.mjs && node tools/interaction-geometry.mjs && node tools/bottle-physics.mjs && node tools/billiards.mjs",
     "test:wall": "node tools/wall-unit.mjs && node tools/wall-access.mjs && node tools/wall-live.mjs && node tools/wall-phone.mjs",
     "bench:sonora": "node tools/sonora-bench.mjs",
     "test:sonora": "node tools/sonora.mjs",

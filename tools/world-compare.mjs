@@ -1,12 +1,14 @@
 import assert from 'node:assert/strict'
 import {preview} from 'vite'
+import {paths} from '../src/walk-paths.js'
 import {launchTestBrowser} from './test-browser.mjs'
 import {PNG} from 'pngjs'
 import {writeFileSync} from 'node:fs'
 
 const [, ,before,after='dist']=process.argv
 const slow=process.argv.includes('--slow-frames')
-assert(before,'Uso: node tools/world-compare.mjs ruta/al/dist/anterior [dist]')
+const walking=process.argv.includes('--walk')
+assert(before,'Uso: node tools/world-compare.mjs ruta/al/dist/anterior [dist] [--slow-frames] [--walk]')
 // Use one rasterization path for procedural canvas textures. The gravel
 // alone draws 39k ellipses and Chromium can switch backends between loads.
 const browser=await launchTestBrowser(['--disable-accelerated-2d-canvas'])
@@ -21,8 +23,14 @@ async function capture(outDir,visit){
       r.continue():r.fulfill({json:{}}))
     p.on('pageerror',error=>errors.push(error.message))
     p.on('console',m=>{if(/GL_INVALID|Shader Error|FRAMEBUFFER_INCOMPLETE|CONTEXT_LOST/.test(m.text()))errors.push(m.text())})
+    if(process.env.WORLD_QUALITY)await p.addInitScript(q=>localStorage.setItem('crypta.graphics.desktop',q),process.env.WORLD_QUALITY)
+    // Walk captures can outlast the next refresh of the live score board.
+    // Pause background timers after boot and advance animation manually.
+    if(walking)await p.clock.install()
     await p.goto(url)
     await p.waitForFunction(()=>window.crypta?.viewer.settled,null,{timeout:90000})
+    if(process.env.WORLD_QUALITY)assert.equal(await p.evaluate(()=>crypta.viewer.quality),process.env.WORLD_QUALITY)
+    if(walking)await p.clock.pauseAt(new Date(await p.evaluate(()=>Date.now()+250)))
     const count=await p.evaluate(()=>{
       // Each go() wakes the simulation. Step its clock explicitly so fire,
       // steam and reflections do not depend on PNG encoding or IPC latency.
@@ -39,6 +47,32 @@ async function capture(outDir,visit){
       return crypta.views.length
     })
     const ids=process.env.WORLD_VIEWS?.split(',').map(Number)??Array.from({length:count},(_,i)=>i+1)
+    if(walking){
+      // Reuse all 48 samples of the synchronized benchmark. A culling
+      // error at a doorway may last only one frame between camera stops.
+      for(const night of [0,1])for(const [id,start,end,turn] of paths){
+        if(!ids.includes(id))continue
+        await p.evaluate(({night,id})=>{
+          const {viewer,go}=crypta
+          viewer.u.night.value=night
+          go(id)
+          window.step()
+          viewer.render(1/60,true)
+        },{night,id})
+        for(let frame=0;frame<48;frame++){
+          const png=await p.evaluate(({start,end,turn,t,slow})=>{
+            const {camera,viewer,renderer}=crypta
+            const from=camera.position.clone().fromArray(start),to=camera.position.clone().fromArray(end)
+            camera.position.lerpVectors(from,to,t)
+            camera.rotation.set(Math.PI/2-.08,0,(1-t)*turn,'ZXY')
+            viewer.render(slow?.08:1/60,false,true)
+            return renderer.domElement.toDataURL().split(',')[1]
+          },{start,end,turn,t:frame/47,slow})
+          visit(`${night}:${id}-${frame}`,Buffer.from(png,'base64'))
+        }
+      }
+      return
+    }
     for(const night of [0,1])for(const id of ids){
       const png=await p.evaluate(({id,night,slow})=>{
         const {viewer,renderer,go,camera}=crypta
@@ -49,7 +83,7 @@ async function capture(outDir,visit){
         if(slow){
           // Return to the same pose in motion, after several slow frames.
           const yaw=camera.rotation.z
-          for(const offset of [.02,.015,.01,.005,0]){
+          for(const offset of [.035,.03,.025,.02,.015,.01,.005,0]){
             camera.rotation.z=yaw+offset
             viewer.render(.08,false,true)
           }
@@ -64,6 +98,7 @@ try{
   const reference=new Map(),changes=[]
   await capture(before,(key,bytes)=>reference.set(key,bytes))
   const total=reference.size
+  assert(total>0,'No se eligió ninguna vista para comparar')
   await capture(after,(key,bytes)=>{
     const expected=reference.get(key)
     reference.delete(key)

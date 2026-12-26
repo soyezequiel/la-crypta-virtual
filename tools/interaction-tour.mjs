@@ -29,7 +29,11 @@ for(const mobile of [false,true])await scene({dir,mobile},async page=>{
  await action()
  assert.equal(await count(),3)
  if(!mobile){
-  await page.mouse.click(400,225)
+  // Pointer lock is virtual in this browser. Moving from the entry button
+  // back to the centre would turn the camera after the capture grace period.
+  // Send a real click at the current aim, with no intervening mousemove.
+  await page.mouse.down()
+  await page.mouse.up()
   assert.equal(await count(),4)
  }
  // In exploration, check coordinate taps separately from the centre button.

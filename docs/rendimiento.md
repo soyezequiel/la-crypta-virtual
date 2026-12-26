@@ -1,5 +1,197 @@
 # Rendimiento del recorrido 3D
 
+## Visibilidad por sectores, shaders y agrupación
+
+Se comparó esta versión con la que ya incluía el recorte de vegetación por celdas, las actualizaciones parciales de índices y el recorrido de prueba de 30 FPS.
+
+1. **Visibilidad por sectores.** Cuando la cámara entra en una celda de 1 × 1 × 0,5 m, se calcula qué sectores pueden quedar tapados por paneles opacos. La caché guarda hasta 32 celdas. Una pared tiene que cubrir todos los rayos posibles entre la celda y el sector, incluido el borde diagonal de los paneles triangulares. Si queda una abertura, falta el panel o la cámara está demasiado cerca, se comprueba la vista actual. Las puertas y los objetos móviles quedan fuera del descarte fijo.
+2. **Shaders especializados.** Las superficies opacas fijas del interior, el exterior y la vegetación usan variantes que comparten texturas, materiales e iluminación. El código general sigue disponible para piezas mixtas y móviles. La vegetación conserva la elección de la zona de reflejos por píxel.
+3. **Agrupación por material y sector.** Se combinan piezas opacas fijas de menos de 1.024 índices. Cada una conserva sus vértices cuantizados y su transformación. Antes de agruparlas se comprueba qué superficies pueden tocarse, incluido el desplazamiento del pasto. Las piezas próximas, las del mismo shader y las que se pueden mover conservan su orden relativo. Cada cuadro parte del orden de profundidad anterior y lo actualiza con la cámara actual. Las listas por shader permiten agrupar dibujos consecutivos tras un solo ordenamiento. Las consultas de interacción, los espejos y los mapas de sombras usan los objetos originales.
+
+Durante los cuadros lentos, el recorte por celdas también alcanza mallas de la construcción que atraviesan varias habitaciones. Cada celda mantiene una lista de sus tramos de índices. Al cambiar de visibilidad se actualizan sus bits y se saltan bloques de hasta 32 tramos ocultos a la vez.
+
+Los 54 grupos de esta escena suman 40.819 vértices y 84.822 índices, unos 1,97 MB en búferes de geometría adicionales. La caché y las tablas de CPU también ocupan memoria. Se mantienen la resolución, las muestras, las texturas, los efectos, las sombras y los niveles de detalle de cada perfil.
+
+### Carga de trabajo por etapa
+
+Se usó Chromium con perfil Rendimiento, una ventana de 1.316 × 993 y la misma resolución interna de 690 × 521 en movimiento en ambas versiones. Cada tramo incluye 48 cuadros de calentamiento y 96 de medición, con un intervalo de entrada de 80 ms para activar el recorte adicional. Las llamadas y los triángulos son promedios por cuadro de la pasada principal. La especialización de los shaders conserva la geometría y la cantidad de llamadas de la etapa de visibilidad.
+
+| Tramo | Llamadas anteriores | Con visibilidad | Con shaders | Con agrupación | Reducción total | Triángulos antes → después |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Billar | 293 | 262 | 262 | 212 | 27,6 % | 421.460 → 405.410 |
+| Hall | 369 | 342 | 342 | 272 | 26,3 % | 533.881 → 517.119 |
+| Jardín | 489 | 489 | 489 | 376 | 23,1 % | 492.627 → 492.627 |
+| Comedor | 386 | 373 | 373 | 291 | 24,6 % | 708.693 → 699.098 |
+
+La reducción de llamadas tiene un costo. El recorte de mallas grandes y la agrupación pueden aumentar las transferencias de índices cuando se mueve la cámara. El ahorro de tiempo depende del procesador, la GPU y el controlador.
+
+### Mediciones locales
+
+En Chromium con un Ryzen 7 5700X3D y una RTX 3080 Ti, el recorrido de `?prueba30=1` promedió 60 FPS en cada tramo. La tabla muestra una prueba adicional con la CPU del proceso del navegador limitada con un factor de 4 en DevTools. Se alternó el orden de las dos compilaciones durante tres pasadas por versión. Cada tramo tuvo un segundo de estabilización y cuatro de medición.
+
+| Tramo | FPS anteriores, mediana (rango) | FPS nuevos, mediana (rango) | p95 nuevo en cada pasada, ms |
+| --- | ---: | ---: | ---: |
+| Billar | 42,8 (40,9–55,5) | 41,4 (40,8–47,1) | 33,4 / 33,4 / 49,9 |
+| Hall | 30,5 (29,1–48,5) | 42,2 (34,1–45,3) | 33,4 / 33,4 / 66,7 |
+| Jardín | 30,1 (28,9–55,8) | 47,4 (43,9–51,3) | 33,4 / 33,4 / 33,4 |
+| Comedor | 30,6 (27,3–49,0) | 42,1 (31,1–50,5) | 33,4 / 33,4 / 50,0 |
+
+La nueva versión superó los 30 FPS de promedio en los 12 tramos medidos con CPU limitada. Hubo cuadros por encima del presupuesto de 33,3 ms. La variación entre pasadas fue grande y la prueba mantuvo la GPU local. Para confirmar el objetivo en la PC de bajos recursos hace falta ejecutar `?prueba30=1` en ese equipo.
+
+En una prueba distinta con lectura sincronizada de un píxel y el recorte adicional activo, las medianas de cinco pasadas en milisegundos fueron 5,9 → 7,2 en billar, 7,7 → 7,5 en el hall, 4,3 → 5,1 en el jardín y 6,8 → 7,2 en el comedor. Esta medición fuerza una espera por cuadro. En esta GPU, reducir la cantidad de dibujos no aceleró todos los tramos. En la prueba de giros y apertura de puertas no hubo compilaciones nuevas de shaders ni cargas de texturas tras la preparación inicial.
+
+### Verificación visual y funcional
+
+Se compararon las imágenes de la compilación anterior y la nueva a 960 × 540. Se usaron las 88 vistas y las 48 posiciones de cada uno de los cuatro recorridos, de día y de noche, con cuadros lentos en los tres perfiles.
+
+| Perfil | Vistas fijas idénticas | Cuadros de caminata idénticos | Valores de canal distintos en total |
+| --- | ---: | ---: | ---: |
+| Rendimiento | 175 de 176 | 384 de 384 | 1 |
+| Equilibrada | 175 de 176 | 384 de 384 | 2 |
+| Alta | 165 de 176 | 382 de 384 | 28 |
+
+Coincidieron píxel por píxel 1.665 de las 1.680 imágenes. En las otras 15, cada diferencia fue de un nivel sobre 255. La imagen con más cambios tuvo 11 valores de canal distintos. Los tres perfiles conservaron sus ajustes.
+
+También se comparó el recorte con la escena completa en las 88 cámaras en horizontal y vertical con densidad de píxeles 3. Las pruebas cubren las sombras con puertas en movimiento, los cambios de calidad, los controles de escritorio y táctiles y la edición de muebles con dos clientes locales. Se verificaron el movimiento y el uso de sillas, además de la recogida, rotura y restauración de velas en escritorio y en pantalla táctil.
+
+En la prueba de interacción de escritorio, Playwright envía el clic sin mover antes el cursor desde el botón de entrada. Con la captura de puntero simulada, ese desplazamiento podía girar la cámara si pasaban más de 120 ms y hacer fallar la misma comprobación en ambas versiones. Se mantienen las cuatro activaciones esperadas y el comportamiento de los controles del juego.
+
+### Cómo reproducir la comparación
+
+Guardá la compilación anterior en una carpeta aparte y ejecutá `npm run build`. Con `WORLD_QUALITY` en `performance`, `balanced` o `high`, ejecutá `node tools/world-compare.mjs ruta/anterior dist --slow-frames` para comprobar las 88 vistas de día y de noche. Al agregar `--walk` se comparan las 48 posiciones de cada uno de los cuatro tramos, también de día y de noche. La prueba avanza la animación manualmente y pausa los temporizadores del televisor durante las caminatas. Conserva el límite de un nivel sobre 255 en menos de 52 valores de canal por imagen.
+
+Para medir la carga de trabajo, ejecutá `node tools/bench-walk.mjs dist performance 1 --wide --slow-frames --passes` y repetí con la carpeta anterior. El intervalo de entrada de 80 ms activa el recorte adicional. Los tiempos sincronizados incluyen una lectura de GPU y son distintos de los intervalos reales de presentación que mide `?prueba30=1`.
+
+## Menos cálculos de visibilidad y actualizaciones parciales
+
+La referencia de esta etapa es la versión con `?prueba30=1` y el recorte por celdas de medio metro. Se mantienen el umbral de descarte, la calidad de los tres perfiles y el orden de los triángulos.
+
+* El índice de paredes distribuye las direcciones según `x / (profundidad + abs(x))`. Se aplica la misma transformación monótona a los bordes de cada pared y al centro de cada caja. Los rayos casi paralelos a la pared quedan repartidos entre más casillas. La decisión final sigue comprobando la caja completa contra la pared real.
+* Las celdas de cada malla se consultan en orden de cantidad de triángulos. Al superar el 55 % visible se puede omitir el resto de la búsqueda y usar los rangos originales. El orden de consulta es independiente del de dibujo.
+* Una celda recuerda dónde aparece por primera vez en la secuencia de índices. Si cambia el conjunto visible, se conserva el inicio de la secuencia hasta el primer cambio. Si solo se acorta la parte final, basta con cambiar el límite de dibujo. Cuando queda pendiente una transferencia se incluye también en la siguiente actualización.
+
+En Rendimiento, los tres recorridos interiores de 48 cuadros a 1316 × 993 con intervalos de entrada de 80 ms pasaron de unas 47.700 a 33.900 comprobaciones de panel por cuadro en billar, de 52.000 a 35.900 en el hall y de 51.000 a 35.200 en el comedor. Son consultas a candidatos en CPU. Una pared todavía tiene que cubrir completamente la caja para poder ocultarla.
+
+En los tres perfiles se compararon las 88 cámaras de día y de noche a 960 × 540 con ocho cuadros lentos por vista. Las 352 capturas en Rendimiento y Equilibrada coincidieron píxel por píxel. De las 176 en Alta, 167 coincidieron y en nueve variaron de uno a tres valores de canal por imagen en un nivel sobre 255.
+
+### Mediciones de esta etapa
+
+En Chromium con RTX 3080 Ti, perfil Rendimiento y ventana de 1316 × 993, se alternaron dos compilaciones sin minificar en tres repeticiones por versión. Se usaron los trayectos de `bench-walk`, con 48 cuadros de calentamiento, 96 de medición y un intervalo de entrada de 80 ms. La tabla muestra las medianas de las tres corridas. El cuadro sincronizado incluye una lectura de un píxel. La preparación de CPU se mide sin enviar los dibujos. Las transferencias se cuentan en otra serie de 48 cuadros.
+
+| Tramo | Índices actualizados (bytes por cuadro) | Preparación CPU (ms) | Cuadro sincronizado (ms) | Triángulos en ambas versiones |
+| --- | ---: | ---: | ---: | ---: |
+| Billar | 331.632 → 284.802 | 1,386 → 1,269 | 5,4 → 5,0 | 421.460 |
+| Hall | 594.317 → 494.531 | 1,963 → 1,761 | 5,7 → 5,7 | 533.881 |
+| Jardín | 268 → 268 | 0,466 → 0,447 | 4,0 → 3,9 | 492.627 |
+| Comedor | 752.278 → 549.709 | 2,021 → 1,775 | 5,9 → 5,7 | 708.693 |
+
+El dato `indexBytes` de `node tools/bench-walk.mjs dist performance 1 --wide --slow-frames --passes` suma los bytes de `bufferSubData` para índices de elementos y excluye la reserva inicial. La diferencia depende de la cámara y del modo de visibilidad activo. Para conocer los FPS en la PC de destino hace falta usar el recorrido en ese equipo.
+
+## Recortes durante cuadros lentos y prueba de 30 FPS
+
+### Medición en la PC de destino
+
+Abrí el recorrido con `?prueba30=1` en la dirección. Si ya hay parámetros, agregá `&prueba30=1`. Conservá el perfil y el tamaño de ventana al comparar versiones. Se usan el perfil guardado o el recomendado, sin modificar las preferencias ni iniciar una sesión multijugador.
+
+La cámara recorre billar, hall, entrada al jardín y comedor, en los mismos trayectos que `tools/bench-walk.mjs`. Cada tramo dedica un segundo a estabilizar la imagen en movimiento y al menos cuatro segundos a tomar muestras. Cambiar de pestaña o redimensionar la ventana reinicia el tramo actual. El enlace de salida abre el recorrido habitual.
+
+El panel muestra FPS promedio, percentil 95 del intervalo entre cuadros dibujados y resolución interna. Un promedio de 30 FPS puede incluir tirones. Para comprobar la regularidad, compará el p95 con 33,3 ms. El contador usa los tiempos de animación del navegador y el avance del renderizador, sin pedir lecturas de la GPU. Los resultados numéricos quedan en `window.crypta.frameTest`. Para medir mientras caminás libremente, usá `?fps=1`.
+
+### Cambios en la carga de dibujo
+
+* En el nivel de descarte más exigente del interior, las mallas grandes de vegetación y algunos objetos fijos se comprueban en celdas de medio metro. La caja de cada celda abarca los tres vértices de cada triángulo y los desplazamientos previstos del pasto, el sendero y la bandera. Se conservan las superficies que podrían verse por aberturas.
+* Cuando queda visible hasta el 55 % de los índices de una malla, se copian sus tramos visibles en el orden original. Se reutiliza el resultado mientras se vean las mismas celdas. Si se supera el umbral se vuelve a los grupos originales. Los índices y rangos de dibujo se restauran antes de las consultas de interacción, espejos y sombras. Una vez activado el nivel superior, se conserva al mejorar de 60 a 45 ms para evitar alternar entre los dos niveles. Siguen vigentes los límites de CPU, movimiento y recuperación por debajo de 25 ms. Esta estrategia requiere memoria para las celdas y los índices temporales, además de tiempo de CPU para seleccionarlos.
+* Se consideran más fragmentos de pared y antepechos hacia el jardín. Se excluyen los materiales del camino que cambian de altura. La iluminación de los objetos decorativos omite el cálculo nocturno durante el día. El material de la casa evita otra lectura del mapa de iluminación cuando ya tiene la muestra del vértice.
+* Los tres perfiles conservan sus presupuestos de píxeles, muestras, texturas, efectos y sombras. En 528 comparaciones a 960 × 540 contra la versión ya refactorizada, 520 imágenes coincidieron exactamente. En las otras ocho, todas de Alta, cambiaron entre uno y siete valores de canal por imagen en un nivel sobre 255. En Alta y Rendimiento se usaron ocho cuadros lentos por vista y en Equilibrada el primer cuadro.
+
+### Comparación contra la refactorización anterior
+
+En Chromium con la RTX 3080 Ti y una ventana de 1316 × 993 se comparó la compilación guardada en `work/fps30/base` con la optimización. Se usó `node tools/bench-walk.mjs dist performance 1 --wide --slow-frames --passes` cambiando la carpeta y el perfil en cada pasada. El intervalo de entrada de 80 ms activa el cálculo adicional. La GPU sigue siendo la local. La preparación de CPU se mide sin enviar los dibujos, la GPU mediante consultas de WebGL y el cuadro completo con una lectura sincronizada de un píxel.
+
+| Perfil | Tramo | Triángulos | Llamadas | Preparación CPU (ms) | GPU (ms) | Cuadro sincronizado (ms) |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Rendimiento | Billar | 499.018 → 421.460 | 312 → 293 | 1,01 → 1,62 | 1,17 → 1,05 | 4,40 → 5,20 |
+| Rendimiento | Hall | 654.040 → 533.881 | 398 → 369 | 1,16 → 2,87 | 1,19 → 2,84 | 4,40 → 8,10 |
+| Rendimiento | Jardín | 492.627 → 492.627 | 489 → 489 | 0,68 → 0,59 | 1,27 → 2,83 | 5,50 → 5,80 |
+| Rendimiento | Comedor | 788.970 → 708.693 | 420 → 386 | 1,35 → 2,73 | 1,76 → 1,49 | 6,90 → 6,70 |
+| Alta | Billar | 1.210.463 → 930.771 | 485 → 335 | 1,53 → 2,61 | 3,27 → 2,89 | 6,90 → 7,70 |
+| Alta | Hall | 1.389.296 → 1.004.894 | 510 → 420 | 1,63 → 3,83 | 2,92 → 3,89 | 7,30 → 10,50 |
+| Alta | Jardín | 1.039.362 → 1.039.362 | 498 → 498 | 0,62 → 0,66 | 2,85 → 2,85 | 5,50 → 5,60 |
+| Alta | Comedor | 2.018.142 → 1.737.724 | 638 → 423 | 1,92 → 3,81 | 3,98 → 3,85 | 8,40 → 10,10 |
+
+La reducción de geometría en los tres interiores fue del 10 al 18 % en Rendimiento y del 14 al 28 % en Alta. La preparación de CPU aumentó y el cuadro sincronizado tardó más en varias vistas. Los tiempos variaron incluso en el jardín, donde se enviaron los mismos triángulos y llamadas. Por eso el recorte adicional se reserva para cuadros lentos con margen de CPU.
+
+Se repitió Rendimiento tres veces por versión, alternando el orden y con los mismos 48 cuadros de preparación y 96 de medición. Las medianas de las tres corridas muestran el costo del cálculo adicional cuando se fuerza la ruta lenta sobre esta GPU.
+
+| Tramo | GPU (ms) | Envío CPU (ms) | Cuadro sincronizado (ms) |
+| --- | ---: | ---: | ---: |
+| Billar | 1,268 → 1,082 | 1,5 → 2,2 | 4,1 → 4,7 |
+| Hall | 1,352 → 1,237 | 1,9 → 3,0 | 4,5 → 5,6 |
+| Jardín | 1,219 → 1,243 | 1,5 → 1,6 | 4,0 → 3,8 |
+| Comedor | 1,639 → 1,489 | 1,9 → 3,0 | 4,8 → 5,9 |
+
+La prueba con `?prueba30=1` en Rendimiento en este equipo dio 60 FPS de promedio y p95 de 17 ms en cada tramo a 690 × 521 internos. A esa cadencia no se activa el nivel más costoso. Queda pendiente medir la PC de bajos recursos con la nueva versión.
+
+## Visibilidad por sectores y ajuste durante el recorrido
+
+La referencia para este cambio es `c199919`. La cámara principal usa `scene-visibility.js` para seleccionar las mallas antes del dibujo. El renderizador restaura los rangos de índices y la proyección de la cámara al terminar la pasada, incluso ante errores de dibujo. Las sombras y los espejos conservan sus propias cámaras.
+
+### Cómo se decide qué dibujar
+
+1. `visibility-sectors.js` agrupa las piezas estáticas por ambiente y posición. Cada sector abarca las cajas completas de sus piezas. Las paredes que tapan otras superficies, las puertas y los muebles del constructor se evalúan aparte. Al confirmar un cambio de posición se invalida el resultado anterior de visibilidad del mueble, incluso con la cámara inmóvil.
+2. Las aberturas se determinan por la proyección de las superficies opacas del modelo. En cuadros lentos se pueden comprobar por separado dos mitades de un sector. Para descartarlo, ambas tienen que quedar cubiertas. Si hay dudas se comprueban sus piezas individualmente. La clasificación de ambientes del audio solo ayuda a formar grupos. El sonido puede atravesar una puerta y una ventana puede dejar ver el exterior.
+3. `visibility.js` calcula los límites de cada 512 triángulos y une pares para obtener grupos de 1.024. La vegetación que ocupa la misma celda comparte una primera comprobación por cuadro. Si la celda puede verse, se examinan sus partes. Se conservan el orden de los índices, los materiales, la geometría para interacciones y los modelos de movimiento del perfil seleccionado.
+4. `visibility-budget.js` regula el trabajo según los intervalos de animación y el tiempo de envío anterior. Al acumular tres cuadros lentos (40 ms o más) prioriza la vegetación. Con lentitud sostenida (55 ms o más para alcanzar el nivel superior) en el interior usa bloques de 512 también para otras mallas grandes y separa más tramos ocultos. En exteriores conserva el nivel de vegetación porque hay menos paredes que tapen la escena. Si el envío supera la mitad del intervalo, reduce el trabajo. Al detenerse, saltar de vista o volver a menos de 25 ms recupera la ruta normal.
+5. El shader de las sombras de contacto recorre las sillas cercanas hasta la primera posición vacía y salta los puntos fuera del radio de influencia. La luz de ventana mantiene las 16 muestras. Ningún nivel cambia la resolución, las texturas, el suavizado ni los efectos del perfil.
+
+Se descartó una variante de bloques de 256 triángulos. En el comedor en Alta, con las partes de vegetación activas, la preparación de CPU pasó de 2,34 a 4,47 ms. La división más fina puede aumentar las llamadas de dibujo y cuesta memoria adicional para los límites. Hay que medir CPU y GPU junto con los triángulos.
+
+### Resultados locales con intervalos de 80 ms
+
+En Chromium con una RTX 3080 Ti y una ventana de 1316 × 993, se usaron los cuatro trayectos de `bench-walk`. La tabla compara la repetición de referencia más próxima a la compilación final con la última corrida de esa compilación. Se muestran promedios de triángulos y llamadas para la pasada principal, y medianas en ms para el cuadro entero. La última columna incluye la espera de lectura de un píxel.
+
+| Perfil | Trayecto | Triángulos antes → después | Llamadas | GPU (ms) | Cuadro sincronizado (ms) |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Rendimiento | Billar | 540.086 → 499.018 | 278 → 312 | 1,24 → 1,18 | 4,40 → 4,20 |
+| Rendimiento | Hall | 693.670 → 654.040 | 364 → 398 | 1,40 → 1,20 | 5,30 → 4,30 |
+| Rendimiento | Entrada al jardín | 492.755 → 492.627 | 490 → 489 | 1,15 → 1,25 | 4,30 → 4,30 |
+| Rendimiento | Comedor | 813.476 → 788.970 | 399 → 420 | 1,71 → 1,82 | 5,70 → 6,10 |
+| Alta | Billar | 1.294.269 → 1.210.463 | 383 → 485 | 3,40 → 3,34 | 8,50 → 7,50 |
+| Alta | Hall | 1.453.881 → 1.389.296 | 441 → 510 | 3,38 → 3,12 | 8,30 → 7,40 |
+| Alta | Entrada al jardín | 1.039.489 → 1.039.362 | 498 → 498 | 2,90 → 2,86 | 5,90 → 5,80 |
+| Alta | Comedor | 2.091.979 → 2.018.142 | 527 → 638 | 4,10 → 4,00 | 9,40 → 8,80 |
+
+En los interiores se enviaron entre 3,0 % y 7,6 % menos triángulos. El descarte más preciso aumenta las llamadas. En el comedor en Rendimiento la última medición del cuadro pasó de 5,7 a 6,1 ms. En una corrida anterior de ese mismo interior dio 5,1 ms con los mismos 788.970 triángulos y 420 llamadas. También varió la referencia, de 5,0 a 5,7 ms. En la entrada al jardín, dividir todas las mallas en bloques pequeños apenas reducía la geometría y el cuadro pasó de 4,3 a 4,7 ms en Rendimiento. Al reservar ese nivel para interiores volvió a 4,3 ms.
+
+Estas diferencias dependen del equipo y la carga de cada corrida. Para comprobar el efecto en la PC de bajos recursos, abrí la misma vista con `?fps=1`, conservá el perfil y el tamaño de ventana y repetí el mismo recorrido en ambas versiones. Conviene registrar también una traza de Chrome con los tiempos entre cuadros y los picos al girar.
+
+### Cómo reproducir la comparación
+
+Compilá la referencia en otra carpeta y usá la misma versión de las herramientas para ambos directorios. Desde PowerShell en CryptaWeb se puede ejecutar la siguiente serie.
+
+```powershell
+npm run build
+node tools/bench-walk.mjs dist performance 1 --wide --slow-frames --passes
+node tools/bench-walk.mjs dist high 1 --wide --slow-frames --passes
+$env:WORLD_QUALITY='performance'
+node tools/world-compare.mjs ../CryptaWeb-base/dist dist --slow-frames
+$env:WORLD_QUALITY='high'
+node tools/world-compare.mjs ../CryptaWeb-base/dist dist --slow-frames
+$env:WORLD_QUALITY='balanced'
+node tools/world-compare.mjs ../CryptaWeb-base/dist dist
+Remove-Item Env:WORLD_QUALITY
+npm test
+npm run test:visibility
+npm run test:shadows
+npm run test:quality
+npm run build:multiplayer
+npm run test:builder
+```
+
+Con `--passes` se usa un arranque en frío y se agrega una serie independiente de 48 cuadros. El resultado JSON distingue el envío de CPU y, si hay temporizadores válidos de WebGL, los tiempos de GPU para la escena, la exposición, los efectos y la presentación. Los valores de CPU pueden redondearse a cero por la resolución del reloj. La medición del cuadro completo sigue usando 96 cuadros por trayecto. El argumento `--slow-frames` simula intervalos de 80 ms y conserva la placa real del equipo de prueba.
+
+En Chromium, a 960 × 540, se compararon las 88 vistas de día y de noche por perfil. En Rendimiento y Alta se giró la cámara durante ocho cuadros lentos. En Equilibrada se comparó el primer cuadro de cada vista. De las 528 imágenes, 520 coincidieron píxel por píxel. En las 8 restantes, todas de Alta, cambiaron entre 1 y 8 valores de canal por imagen en un nivel sobre 255. Además se compararon las 88 vistas contra el dibujo sin oclusión en las dos orientaciones de una pantalla táctil emulada. Los cinco mapas de sombras coincidieron con el redibujado completo en los 13 estados comprobados.
+
 ## Segunda captura de la PC de bajos recursos (`020a5fa`)
 
 Chrome registró 108 cuadros dibujados durante unos 10,9 segundos de exploración, cerca de 10 FPS. Entre callbacks de animación pasaron 97,3 ms de mediana y 147,3 ms en el percentil 95. Cada callback ocupó una mediana de 8,6 ms. La ventana era de 1316 × 993, frente a 890 × 993 en la captura anterior. Cambiaron el recorrido y el área de la ventana (+48 %); tampoco se ve el perfil elegido. Para la próxima medición, `?fps=1` muestra el perfil y la resolución interna del último cuadro junto al contador.

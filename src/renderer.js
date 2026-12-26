@@ -1,5 +1,8 @@
+import {drawBatches} from './draw-batches.js'
+import {surfaceOrder} from './surface-order.js'
 import * as T from 'three'
-import {occlusion,fixtureRuns} from './visibility'
+import {sceneVisibility} from './scene-visibility.js'
+import {visibilityBudget} from './visibility-budget.js'
 import {createMirrors} from './mirrors'
 import {shadowRegions} from './shadow-regions.js'
 import {profiles} from './quality'
@@ -26,25 +29,16 @@ const quad=(frag,uniforms)=>new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMate
  vertexShader:vs,fragmentShader:frag,uniforms,depthWrite:false,depthTest:false
 }))
 export function optics(renderer,scene,camera,{clusters,walls,sun,sky,night,setTextureQuality,loadOriginals,loadMotion,bottles,chairs},doors,quality){
+ renderer.setOpaqueSort(surfaceOrder)
  const props=[...bottles,...chairs]
  let profile=profiles[quality]
  const prime=depthPanels(scene,camera,walls.filter(w=>!w.nx))
  const mirrors=createMirrors(scene,camera,doors,night)
- const visibility=occlusion(walls),fixed=[]
+ const view=sceneVisibility(camera,clusters,walls,doors)
+ const {visibility,fixed}=view
  function addStatic(m,bounds=new T.Box3().setFromObject(m),item={}){
-   Object.assign(item,{m,bounds,lo:bounds.min.toArray(),hi:bounds.max.toArray(),ranges:fixtureRuns(m),fast:m.geometry.userData.fast})
-   fixed.push(item)
+   view.addStatic(m,bounds,item)
    regions.register(item)
- }
- for(const c of clusters){
-   if(c.leaf){
-     if(!c.m.geometry.boundingBox)c.m.geometry.computeBoundingBox()
-     c.doorBox=new T.Box3()
-   }
-   if(!c.leaf&&!c.ranges&&!c.m.geometry.attributes.materialId)c.ranges=fixtureRuns(c.m)
-   c.min=c.bounds.min.toArray()
-   c.max=c.bounds.max.toArray()
-   if(c.hi[1]>28&&c.lo[1]<32)c.min[2]=Math.min(c.min[2],1.347)
  }
  const shadow=new T.OrthographicCamera(-16,16,24,-24,.1,78)
  const pivot=new T.Vector3(5,11,3)
@@ -152,6 +146,7 @@ export function optics(renderer,scene,camera,{clusters,walls,sun,sky,night,setTe
  const aperture={windowDepth:{value:local.depthTexture},candleCenters:{value:candleCenters},chairFeet:{value:chairFeet},
    windowMatrix:{value:new T.Matrix4().multiplyMatrices(windowCam.projectionMatrix,windowCam.matrixWorldInverse)}}
  for(const {m} of clusters)Object.assign(m.material.uniforms,aperture)
+ const batches=drawBatches(scene,clusters)
 
  function sceneTarget(samples){
    const rt=target(1,1,{count:2,samples,depthTexture:new T.DepthTexture(1,1)})
@@ -201,7 +196,6 @@ export function optics(renderer,scene,camera,{clusters,walls,sun,sky,night,setTe
    float grain=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))-.5;
    gl_FragColor=vec4(linearToOutputTexel(vec4(rgb,1.)).rgb+grain*.009,1.);
  }`,u)
- const frustum=new T.Frustum(),viewProjection=new T.Matrix4()
  const lastPos=new T.Vector3(), lastRot=new T.Quaternion()
  let frame=0,stats=0
  function resetView(){
@@ -279,12 +273,13 @@ export function optics(renderer,scene,camera,{clusters,walls,sun,sky,night,setTe
    refreshShadows()
    renderer.setRenderTarget(null)
  }
- let index=0,doorRevision,slowFrames=0,submitMs=0
+ const budget=visibilityBudget()
+ let index=0,submitMs=0
  function render(dt,cut=false,dynamic=false,plume=false,holdVideo=false){
    if(plume)frame=Math.min(frame,4)
    if(dynamic)u.lens.value.set(1/camera.projectionMatrix.elements[0],1/camera.projectionMatrix.elements[5])
    const moved=lastPos.distanceToSquared(camera.position)>1e-9||lastRot.angleTo(camera.quaternion)>.00001
-   const travel=quality==='performance'&&!cut&&(moved||doorRevision!==doors.revision)
+   const travel=quality==='performance'&&!cut&&(moved||view.doorsChanged())
    const downsample=travel&&travelHDR.width>1
    if(dynamic||cut||moved||travel){
      frame=0
@@ -295,9 +290,7 @@ export function optics(renderer,scene,camera,{clusters,walls,sun,sky,night,setTe
    // Spend extra CPU on culling only during sustained low frame rates
    // with time left after draw submission. Ignore idle frames and cuts.
    const start=performance.now()
-   if(!moved||cut||dt<.025)slowFrames=0
-   else if(submitMs>dt*500)slowFrames=Math.max(0,slowFrames-1)
-   else if(dt>=.04)slowFrames=Math.min(4,slowFrames+1)
+   const level=budget(dt,moved,cut,submitMs)
    u.frame.value=frame
    if(!frame){
      chairShadows()
@@ -312,52 +305,24 @@ export function optics(renderer,scene,camera,{clusters,walls,sun,sky,night,setTe
      offsets[8]=((frame*.754877666%1)-.5)*1.8/u.size.value.x
      offsets[9]=((frame*.569840296%1)-.5)*1.8/u.size.value.y
    }
-   const {x,y,z}=camera.position
-   const inside=y>.35&&y<12.95&&x>.28&&x<10.09
-   // Use tight world-space boxes for fixed geometry. Doors move out of their rest boxes.
-   camera.updateMatrixWorld()
-   frustum.setFromProjectionMatrix(viewProjection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))
-   if(doorRevision!==doors.revision){
-     doorRevision=doors.revision
-     for(const c of clusters)if(c.leaf){
-       c.doorBox.copy(c.m.geometry.boundingBox).applyMatrix4(c.m.matrix).expandByScalar(.002)
-       c.doorBox.min.toArray(c.min)
-       c.doorBox.max.toArray(c.max)
-       c.occlusionRevision=-1
-     }
-   }
+   view.update()
    if(!frame && mirrors.active)mirrors.render(renderer,quality,clusters,fixed)
-   for(const {m,lo,hi,center,bounds,doorBox} of clusters){
-     m.visible=!m.userData.stored&&!(inside && ((z<2.82&&lo[2]>6.12)||(z>6.35&&hi[2]<3.06))) &&
-       center.distanceToSquared(camera.position)<(inside?38:68)**2 &&
-       frustum.intersectsBox(doorBox||bounds)
-   }
-   visibility.prepare(camera,slowFrames>=3)
-   for(const cluster of clusters){
-     const {m,min,max,ranges}=cluster
-     if(!m.visible)continue
-     if(visibility.hidden(cluster,min,max))m.visible=false
-     else if(ranges||travel&&cluster.fast)visibility.trim(cluster,frustum,travel)
-   }
-   for(const item of fixed){
-     const {m,lo,hi,bounds,ranges}=item
-     m.visible=!m.userData.stored&&frustum.intersectsBox(bounds)&&!visibility.hidden(item,lo,hi)
-     if(m.visible&&(ranges||travel&&item.fast))visibility.trim(item,frustum,travel)
-     const car=m.userData.car
-     if(m.visible&&car){
-       const distance=quality==='performance'?10:quality==='balanced'?18:28
-       m.geometry=m.position.distanceToSquared(camera.position)>distance*distance?car.far:car.near
-     }
-   }
-   prime()
    const source=downsample?travelHDR:hdr
-   u.imageTex.value=source.texture
-   u.attrs.value=source.textures[1]
-   u.depth.value=source.depthTexture
-   renderer.setRenderTarget(source)
-   try{renderer.render(scene,camera)}finally{visibility.restore()}
-   stats=renderer.info.render.triangles
-   camera.projectionMatrix.elements[8]=camera.projectionMatrix.elements[9]=0
+   try{
+     view.select(quality,travel,level)
+     prime()
+     if(camera.layers.isEnabled(2))batches.select(view.viewProjection,view.candidates)
+     u.imageTex.value=source.texture
+     u.attrs.value=source.textures[1]
+     u.depth.value=source.depthTexture
+     renderer.setRenderTarget(source)
+     renderer.render(scene,camera)
+     stats=renderer.info.render.triangles
+   }finally{
+     batches.restore()
+     visibility.restore()
+     camera.projectionMatrix.elements[8]=camera.projectionMatrix.elements[9]=0
+   }
    u.historyTex.value=accumulation[index].texture
    u.previous.value=meterTargets[index].texture
    index=1-index
@@ -394,7 +359,7 @@ export function optics(renderer,scene,camera,{clusters,walls,sun,sky,night,setTe
    await submitted(renderer.getContext())
  }
  return {render,u,mirrors,refreshShadows,resetView,addStatic,prepare,
-   inView:bounds=>frustum.intersectsBox(bounds),
+   inView:view.inView,
    setQuality,get quality(){return quality},get settled(){return frame>=profile.frames}}
 }
 

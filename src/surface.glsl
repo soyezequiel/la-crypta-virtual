@@ -19,10 +19,12 @@ layout(location=1) out vec4 properties;
 const float PI=3.14159265;
 int zone(vec3 p){
   if(p.y<.25)return 17;
+#if !defined(INTERIOR)
   if(p.y>13.15 && (p.x<6.38||p.y>17.32)){
     if(p.x>6.34&&p.z>5.94&&p.y<17.64)return 19;
     return 16;
   }
+#endif
   if(p.z<3.0){
     if(p.x<2.96)return 15;
     if(p.y<7.4)return 13;
@@ -59,9 +61,10 @@ float windowLight(vec3 p,vec3 n){
   vec3 q=(windowMatrix*vec4(p+n*.009,1.)).xyz*.5+.5;
   if(any(greaterThan(abs(q.xy-.5),vec2(.49))))return 0.;
   float sum=0.;
+  float spread=.00024+.00095*p.y;
   vec2 off=vec2(1,0);
   for(int i=0;i<16;i++){
-    float radius=sqrt((float(i)+.1)/16.)*(.00024+.00095*p.y);
+    float radius=sqrt((float(i)+.1)/16.)*spread;
     sum+=step(q.z-.00042,textureLod(windowDepth,q.xy+off*radius,0.).r);
     off=mat2(-.737,.676,-.676,-.737)*off;
   }
@@ -84,7 +87,12 @@ void main(){
 #endif
   vec2 uv=vec2(dot(U,texP*scale),dot(T,texP*scale));
   vec3 stamp=vec3(1),nr=vec3(.5);
+#ifdef FOLIAGE
+  // These vegetation materials all use the untextured patina below.
+  const int id=0;
+#else
   int id=int(a.w);
+#endif
   if(id==1){
     if(b.z>1.5)uv=vWood;
     else if(b.z<.5){uv=uv.yx;vec3 q=U;U=T;T=q;}
@@ -132,9 +140,15 @@ void main(){
   n.xy=mat2(rot.x,rot.y,-rot.y,rot.x)*n.xy;
 #endif
   rough=clamp(rough+(nr.b-.54)*.3,.055,.98);
-  vec3 enc=texture(lm,vAtlas).rgb;
-  vec3 gi=vAtlas.y<rowCut?detail:12.*enc*enc*enc;
+  // Vertex-lit foliage already has its atlas sample. The light atlas
+  // has one level, so this lookup does not need implicit derivatives.
+  vec3 gi=detail;
+  if(vAtlas.y>=rowCut){
+    vec3 enc=textureLod(lm,vAtlas,0.).rgb;
+    gi=12.*enc*enc*enc;
+  }
   if(b.w>.5)gi=max(gi,vec3(.23,.29,.21));
+#if !defined(INTERIOR)
   if(mat>=29&&mat<=36&&p.y>18.3){
     float blade=smoothstep(1.341,1.39,p.z);
     gi=max(gi,vec3(.28,.33,.35))*(.46+.43*blade);
@@ -147,6 +161,8 @@ void main(){
     if(mat==102)gi=mix(gi,vec3(.88,.95,1.04),lawn);
     if(mat>=29&&mat<=36)gi=mix(gi,vec3(.84,.92,1.)*(.46+.43*smoothstep(1.341,1.39,p.z)),lawn);
   }
+#endif
+#if !defined(EXTERIOR)
   // Approximate daylight spill through the changing apertures.
   if(p.z<2.92&&p.y<7.0&&p.x<4.2){
     float gate=exp(-1.08*abs(p.y-3.33)-.9*abs(p.x-1.62))*step(3.26,p.y)*step(p.x,2.84);
@@ -160,10 +176,12 @@ void main(){
     float hall=exp(-.72*abs(p.y-2.89));
     gi+=vec3(.107,.079,.056)*hall*(.8+.2*n.z);
   }
+#endif
 #ifdef MOVING
   if(restP.y>3.1&&restP.y<3.4&&restP.z<2.2)gi=max(gi,vec3(.148,.098,.062)*(.58+.38*p.z));
   if(restP.x>2.8&&restP.x<3.06&&restP.z<2.1)gi=max(gi,vec3(.165,.117,.091));
 #endif
+#if !defined(FOLIAGE)
   // Rebalance the artificial fill in the two rear rooms against the video.
   // Keep incident daylight at the opening and the cold reflection on the floor.
   float rear=smoothstep(6.32,6.65,p.x)*(1.-smoothstep(10.05,10.5,p.x));
@@ -205,6 +223,8 @@ void main(){
   if(mat==135 && p.z>6.0 && p.y>15.2 && p.y<15.28 && p.x>7.33 && p.x<9.44){
     gi=max(gi,vec3(.92,.79,.77)*(1.-smoothstep(.032,.071,abs(p.z-8.014))));
   }
+#endif
+#if !defined(EXTERIOR)
   if(mat==73&&p.x>.255&&p.x<.36&&p.y>3.42&&p.y<6.89&&p.z>8.24&&p.z<9.24){
     base=vec3(.72,.647,.56)*(.95+.16*texture(map1,p.yz*.62).g);
     n=normalize(worldN)*(gl_FrontFacing?1.:-1.);
@@ -296,6 +316,8 @@ void main(){
   }
   if(p.z>=3.38&&p.z<5.93&&p.x>6.44&&p.x<10.06&&p.y>.328&&p.y<3.2)
     gi+=vec3(.312,.212,.136)*(.72+.19*n.z);
+#endif
+#if !defined(INTERIOR) && !defined(FOLIAGE)
   if(p.y>18.19&&p.y<22.53&&p.x>6.38&&p.z<1.49&&(mat==8||mat==73||mat==106||mat==108)){
     vec2 q=vec2(p.x+p.y,p.z);
     float dirt=texture(map1,q*vec2(2.52,.181)).r;
@@ -307,10 +329,14 @@ void main(){
     if(p.x>8.31)base*=.44;
     rough=.86;
   }
+#endif
+#if !defined(FOLIAGE)
   if(p.x>6.53&&p.x<8.4&&p.y>12.5&&p.y<17.32&&p.z<2.56){
     gi+=vec3(.363,.261,.219)*(.73+.225*n.z);
     if(mat==83)rough=.152;
   }
+#endif
+#if !defined(EXTERIOR)
   if(p.x>3.07&&p.x<4.13&&p.y>.319&&p.y<3.39&&p.z<2.78){
     gi+=vec3(.42,.359,.302);
     if(p.z<1.151&&abs(n.z)<.42&&(mat==9||mat==14||mat==73||mat==8||mat==135)){
@@ -321,6 +347,8 @@ void main(){
       rough=.21;
     }
   }
+#endif
+#if !defined(FOLIAGE)
   // Diagonal basket parquet in the vestibule and continuous oak chevrons after the sill.
   if(mat>=126&&mat<=132&&p.z>3.06&&p.z<8.){
     float bounce=1.-smoothstep(.15,2.5,length(p.xy-vec2(7.07,9.72)));
@@ -362,6 +390,7 @@ void main(){
        (vec3(.53,.52,.47)+bounce*vec3(.16,.207,.249))*(1.-.86*night);
     rough=.405+.083*offset.x+.08*joint;
   }
+#endif
 #ifdef MOVING
   bool portal=restP.x>8.73&&restP.x<8.86&&restP.y<1.78&&restP.z>3.38;
   bool lateral=restP.x>2.99&&restP.x<3.11&&restP.y>1.68&&restP.y<2.62&&restP.z<2.1;
@@ -379,6 +408,7 @@ void main(){
     rough=.378;
   }
 #endif
+#if !defined(EXTERIOR)
   if(p.x<.361&&p.y>8.1&&p.y<12.8&&p.z>3.4&&p.z<5.93){
     float d=length(p.yz-vec2(10.42,4.918));
     gi+=vec3(.11,.135,.147)*smoothstep(8.1,8.7,p.y)*(1.-smoothstep(12.05,12.8,p.y))+vec3(1.68,1.6,.64)*exp(-14.*abs(d-.31))+vec3(.45,.66,.41)*exp(-5.*d);
@@ -389,6 +419,8 @@ void main(){
     vec2 edge=abs(fract(q)-.5);
     base*=1.-.62*smoothstep(.492,.5,max(edge.x,edge.y));
   }
+#endif
+#if !defined(INTERIOR) && !defined(FOLIAGE)
   if(mat==2&&p.y>17.4&&p.y<18.2&&p.z>5.50&&p.x>7.2&&p.x<9.3){
     vec2 printUV=vec2(vWood.x,mix(vWood.y,(6.96-p.z)/1.305,.77));
     base=texture(flag,printUV).rgb;
@@ -396,6 +428,8 @@ void main(){
     rough=.91;
     gi=clamp(gi,vec3(.43),vec3(1.6))*(.91+.23*n.y);
   }
+#endif
+#if !defined(EXTERIOR)
   if(mat==102&&p.y<0.){
     base=texture(map3,p.xy*.64).rgb*vec3(.62,.95,.67);
     gi=mix(gi,vec3(.83,.93,.86),.66);
@@ -438,7 +472,8 @@ void main(){
     float spill=exp(-.66*length(p-vec3(10.05,11.75,4.42)))+.52*exp(-length(p-vec3(9.,9.59,1.65)));
     gi=gi*.78+vec3(.48,.47,.46)*(.69+spill);
   }
-#ifdef GARDEN
+#endif
+#if defined(GARDEN) && !defined(FOLIAGE)
   bool west=mat==8&&abs(p.x-.14)<.008&&p.y>13.10&&p.y<36.36;
   if(west||(p.y>13.13&&p.y<34.36)){
     if(mat==8&&absN.x>.92&&(west||abs(p.x-10.26)<.008)){
@@ -509,7 +544,7 @@ void main(){
     }
   }
 #endif
-  #if !defined(MOVING) && !defined(PANE)
+  #if !defined(MOVING) && !defined(PANE) && !defined(EXTERIOR)
   // The mantel lightmap includes the five original candle shadows. Restore
   // the wood grain and shade only the candles still touching the shelf.
   if(abs(p.z-4.432)<.002 && p.x<1. && p.x>.48 && abs(p.y-5.628)<.89){
@@ -529,6 +564,7 @@ void main(){
   vec3 F0=mix(vec3(.039),base,metal);
   vec3 F=F0+(max(vec3(1.-rough),F0)-F0)*pow(1.-nv,5.);
   vec3 env=reflection(p,R,rough);
+#if !defined(FOLIAGE)
   if(R.y>.02 && n.z>.8 && (office+wash)>.0){
     vec3 door=office>0.?vec3(8.38,14.86,7.15):vec3(7.42,17.24,1.06);
     vec3 hit=p+R*((door.y-p.y)/R.y);
@@ -537,6 +573,7 @@ void main(){
     float aperture=1.-smoothstep(-softness,softness,max(edge.x,edge.y));
     env+=vec3(1.55,2.62,3.7)*aperture*max(office,wash);
   }
+#endif
   float ao=clamp(dot(gi,vec3(.56,1.25,.22))+.08,0.,1.);
   vec3 spec=F*env*(1.-rough*.72)*sqrt(ao)*1.35;
   vec3 color=base*(1.-metal)*(1.-F)*(gi+.003)+spec+emission;
@@ -546,10 +583,15 @@ void main(){
   float a2=pow(rough,4.),den=1.+nh*nh*(a2-1.);
   float k=(rough+1.)*(rough+1.)*.125;
   float vis=.25/((nv*(1.-k)+k)*(nl*(1.-k)+k));
+#ifdef EXTERIOR
+  const float shaft=0.;
+#else
   float shaft=nl>0.&&night<1.?windowLight(p,n):0.;
+#endif
   vec3 key=vec3(15.,10.,5.9)*(1.-night);
   color+=key*shaft*base*nl*(1.-metal)/PI;
   color+=key*max(shaft,smoothstep(1.65,4.,gi.r))*nl*F*vis*a2/(PI*den*den);
+#if !defined(INTERIOR)
   // Sunlit courtyard seen through the kitchen glass. The original bake
   // had a solid side wall and closed shutters, including on the inner trim.
   if((p.x<6.43&&p.y>13.18)||p.y>17.34){
@@ -559,6 +601,7 @@ void main(){
     color+=interior*(2.6*color+base*vec3(.84,.94,.99));
     if(mat>=59&&mat<=71)color+=interior*base*vec3(3.5,5.1,2.3);
   }
+#if !defined(FOLIAGE)
   if(mat==52&&p.x>6.64&&p.y>15.105&&p.z>6.01&&p.z<6.156){
     vec2 q=fract((p.xy-vec2(6.68,15.133))/.31);
     float edge=min(min(q.x,q.y),min(1.-q.x,1.-q.y));
@@ -569,6 +612,9 @@ void main(){
     color*=.58+.42*smoothstep(.084,.409,foot);
     rough=.61;
   }
+#endif
+#endif
+#if !defined(EXTERIOR)
   if(p.z>3.362&&p.z<5.94&&p.x>6.135&&p.x<10.039&&p.y>6.74&&p.y<12.978){
     float hall=smoothstep(6.74,7.554,p.y)*(1.-smoothstep(11.996,12.98,p.y));
     float stair=smoothstep(8.4,10.06,p.y)*smoothstep(7.463,8.413,p.x);
@@ -616,6 +662,8 @@ void main(){
   if((mat==94||mat==95)&&p.y>11.9&&p.y<13.1&&p.x>6.736&&p.x<8.07&&p.z>3.36&&p.z<5.58){
     color=vec3(.56,.514,.443)*(.64+.25*n.y+.16*n.z+.11*base.r);
   }
+#endif
+#if !defined(INTERIOR)
   if(p.y>=17.42&&p.y<22.57&&p.x>6.401&&p.x<10.423&&p.z<3.22){
     float sun=smoothstep(17.61,20.7,p.y)*(.26+.51*n.z);
     if(mat==106&&p.x>8.25&&p.z<1.44){
@@ -659,16 +707,22 @@ void main(){
     rough=.947;
   }
   #endif
+#endif
   if(night>.0){
+#ifdef FOLIAGE
+    const vec3 dim=vec3(.012,.021,.05);
+#else
     bool frontGlass=p.y<3.39&&p.x<2.847&&p.z<6.04&&p.z>3.31;
     bool outdoors=(p.x<2.85&&p.y<3.39)||frontGlass||p.y<.316||p.y>17.34||(p.y>13.17&&p.x<6.42)||p.x<0.||p.x>10.4;
     vec3 dim=outdoors?vec3(.012,.021,.05):vec3(.748,.653,.577);
+#endif
     float glow=exp(-2.65*length(p-vec3(5.09,0.,2.267)));
     vec3 l=p-vec3(5.8,-3.97,1.46);
     vec3 pool=vec3(.7,.342,.097)*exp(-.42*dot(l,l));
     pool+=vec3(.689,.32,.123)*exp(-1.6*length(p-vec3(8.05,.02,4.32)));
     pool+=vec3(.381,.305,.209)*exp(-.65*length(p-stageLamp));
     pool+=vec3(.47,.297,.129)*exp(-.57*length(p-vec3(6.18,31.96,3.18)));
+#if !defined(INTERIOR)
     // Spill around the game table, with a soft footprint under its cabinet.
     if(p.y>17.34&&p.y<22.6&&p.x>6.6&&p.z<3.6){
       vec3 offset=p-vec3(9.4,19.12,1.56);
@@ -676,14 +730,20 @@ void main(){
       float shade=mix(.31,1.,smoothstep(-.14,.19,max(edge.x,edge.y)+p.z));
       pool+=vec3(.49,.309,.176)*shade*exp(-.49*dot(offset,offset))*smoothstep(17.34,17.9,p.y);
     }
+#endif
+#if !defined(INTERIOR) && !defined(FOLIAGE)
     if(p.y>13.17&&p.y<15.6&&p.x<4.7&&p.z>3.2&&p.z<5.9){
       vec3 offset=p-vec3(2.56,13.36,4.81);
       pool+=vec3(.25,.175,.10)*exp(-1.35*dot(offset,offset));
     }
     if(mat==83&&p.y>32.8&&p.y<32.87&&p.z>4.1)emission=vec3(6.,3.28,1.17);
+#endif
+#if !defined(FOLIAGE)
     if(frontGlass&&(mat==164||mat==28)&&p.y>3.14)emission=vec3(1.77,.077,.012)*(.13+.92*texture(map1,p.xz*.85).g);
+#endif
     color=color*dim+emission*.84+base*(pool+vec3(.73,1.54,3.21)*glow);
   }
+#if !defined(EXTERIOR)
   // Lightwell bedroom. Soften the old shelving shadow and add the bedside lamp.
   if(p.z>=-.005&&p.z<2.9&&p.x>=6.489&&p.x<8.64&&p.y>3.555&&p.y<6.49){
     if(mat==14&&p.y<3.568){
@@ -699,6 +759,8 @@ void main(){
       color*=.25+.75*smoothstep(.0,.23,min(length(max(bed,0.)),length(max(table,0.))));
     }
   }
+#endif
+#if !defined(FOLIAGE)
   // The static lighting atlas includes the old cue and ball shadows.
   // Only relight the flat bed. Keep the baked cushions and pocket rims.
   if(mat==103&&abs(p.z-3.856)<.001){
@@ -708,9 +770,12 @@ void main(){
     color=base*(.49+.17*nap-.07*dot(q,q))*(.67+.33*smoothstep(0.,.085,edge))
       *mix(vec3(1.),vec3(.65,.48,.37),night);
   }
+#endif
+#if !defined(INTERIOR)
   if(p.y>24.&&p.y<32.){
     color+=neon*base*vec3(.51,.71,1.)*exp(-2.6*length(p-vec3(10.,28.92,2.86)));
   }
+#endif
   if(party*firePoint.w>.5&&abs(p.y-firePoint.y)<4.){
     vec3 toCoals=firePoint.xyz-p;
     float openSky=1.;
