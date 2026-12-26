@@ -5,6 +5,7 @@ import {authorize,isKey,kinds,now,owner,restoreIdentity} from './identity.js'
 import {changeVisit,holdVisit,readVisit} from './visit-state.js'
 import {keySigner} from './key-sign.js'
 import './visit.css'
+import {sameAccount} from '../portals/route.js'
 import {beginSession} from './session.js'
 import {startVisit} from './people.js'
 import {share} from './shared.js'
@@ -48,7 +49,7 @@ export function mount(lab) {
   if (!lab.test) find('#alias').hidden=find('#simulate').hidden=true
   const notice = text => find('p').textContent = text
   const storageKey = `${lab.topic}:visit`
-  let attempt, restoring, approval, activeVisit, previousLock, pageLeft = false
+  let attempt, restoring, approval, activeVisit, previousLock, pageLeft = false, chooseAccount = false
   lab.owner = owner
   lab.dialog = dialog
   lab.connect = () => {
@@ -123,6 +124,7 @@ export function mount(lab) {
     lab.game.state.microphone.stopTest()
     const stored=lab.identity && readVisit(storageKey)===activeVisit?.record
     notice(lab.identity ? lab.profile.name+(stored?'':' · Esta visita no se recuperará al recargar.') :
+      chooseAccount?'No se pudo confirmar la cuenta guardada. Elegí con cuál entrar o volvé para explorar a solas.':
       (lab.test?'Ensayo local · ':'')+'La sesión dura cuatro horas y se recupera al volver desde este navegador.')
     dialog.showModal()
   }
@@ -174,6 +176,7 @@ export function mount(lab) {
     })
   }
   function connect(identity,saved,record,release,signer) {
+    chooseAccount=false
     activeVisit = {record,release}
     lab.identity = identity
     lab.signer = signer
@@ -256,6 +259,16 @@ export function mount(lab) {
         signer = localSigner(hexToBytes(saved.guestKey))
         if (signer.getPublicKey() !== identity.account) throw Error('La cuenta cambió')
       } else if (!['extension','byPhone','guest','nsec'].includes(saved.mode)) throw Error('Sesión inválida')
+      if (saved.mode==='extension' && (lab.game.travel?.pending || chooseAccount)) {
+        if (lab.game.travel?.pending) document.querySelector('#status').textContent='Confirmando tu cuenta Nostr…'
+        const match = await sameAccount(signer,identity.account)
+        if (restoring!==current || pageLeft) return
+        if (!match) {
+          chooseAccount=true
+          button.textContent='Elegir cuenta Nostr'
+          return
+        }
+      }
       // A persisted page can return before the lock callback has settled.
       if (previousLock) await previousLock
       if (restoring!==current) return

@@ -9,7 +9,7 @@ import {sceneActions} from './scene.js'
 
 // The scene outlives visits. Look up replaceable owner methods at dispatch time.
 export function interactions(world){
-  const {walker,bottles,cafe,wall,pay,monument}=world
+  const {walker,bottles,cafe,wall,pay,monument,travel}=world
   const modal=()=>pay.active||wall.active
   return function connect({state,canvas,button,touch,tip,pause,close,pauseForWall}){
     const list=registry(()=>{if(state.active)walker.onInput?.()})
@@ -42,6 +42,10 @@ export function interactions(world){
     list.group(sceneActions({...world,tip,pause,close,wallInput:{hold,cancel,open}}))
     const show=prompt(button,document.querySelector('#tip'))
     const preview=context('interact','mouse',true,false)
+    function showPortal(on){
+      if(travel.button.hidden===on)travel.button.hidden=!on
+    }
+    state.portalPrompt=()=>showPortal(travel.enabled&&!modal()&&!bottles.carrying&&monument.nearby())
     state.prompt=sample=>{
       preview.inputType=touch.hidden?'mouse':'touch'
       preview.active=state.active
@@ -50,6 +54,7 @@ export function interactions(world){
       const selected=actions.resolve(preview)
       if(timer!==undefined&&selected.definition?.id!=='wall')cancel()
       show(selected,!touch.hidden,preview)
+      showPortal(travel.enabled&&selected.status==='available'&&selected.definition.id==='obelisk')
       preview.sample=null
     }
     state.interactions={register:list.register,group:list.group,enable:list.enable,send}
@@ -58,7 +63,7 @@ export function interactions(world){
       const status=actions.dispatch(context(intent,type,state.active,modal(),null,source,x,y))
       return status==='executed'||status==='consumed'
     }
-    const input=bindInput({state,canvas,button,walker,send,modal,releaseInteract:cancel,
+    const input=bindInput({state,canvas,button,walker,send,modal,releaseInteract:cancel,portal:travel.button,
       buttons:{...bottles.buttons,...cafe.buttons},
       carrying:()=>bottles.carrying,chargeSource:()=>bottles.chargeSource})
     return {...input,modal,

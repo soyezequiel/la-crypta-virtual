@@ -25,7 +25,7 @@ function fixture(){
  const pay={target:hit('postnet'),open:record('postnet')}
  const play={target:hit('play'),execute:record('play')}
  const pc={nearby:hit('laptop'),hit:hit('laptop'),toggle:record('laptop')}
- const world={pay,play,pc,walker:{doors},viewer:{resetView(){}},tip(){},pause(){},close(){},
+ const world={pay,play,pc,bottles,travel:{enabled:true,button:{hidden:false},leave:record('travel')},walker:{doors},viewer:{resetView(){}},tip(){},pause(){},close(){},
   wall:{target:hit('wall'),open:record('wall')},
   wallInput:{hold:record('wall-hold'),open:record('wall-bar')},
   monument:{nearby:hit('obelisk'),hit:hit('obelisk'),toggle:record('obelisk')},
@@ -34,6 +34,27 @@ function fixture(){
  list.group([...sceneActions(world),...handActions(bottles),...coffeeActions(cafe)])
  return {world,cafe,bottles,targets,calls,...resolver(list)}
 }
+
+test('the personal portal rechecks the miniature, hand and modal without touching the shared switch',()=>{
+ const {world,targets,calls,resolve,dispatch}=fixture()
+ const ctx=context('travel','keyboard',true,false)
+ targets.add('obelisk')
+ assert.equal(resolve(ctx).definition.id,'sky-portal')
+ assert.deepEqual(calls,[])
+ targets.delete('obelisk')
+ assert.equal(dispatch(ctx),'none')
+ targets.add('obelisk')
+ targets.add('held')
+ assert.equal(dispatch(ctx),'none')
+ targets.delete('held')
+ assert.equal(dispatch({...ctx,modal:true}),'blocked')
+ assert.equal(dispatch(ctx),'executed')
+ assert.equal(dispatch(context('travel','ui',false,false)),'executed')
+ world.travel.enabled=false
+ assert.equal(dispatch(ctx),'none')
+ assert.equal(dispatch(context('interact','keyboard',true,false)),'executed')
+ assert.deepEqual(calls,['travel','travel','obelisk'])
+})
 
 test('Q uses the seat action without overriding pickup, including touch and paused input',()=>{
  const {bottles,targets,calls,dispatch}=fixture()

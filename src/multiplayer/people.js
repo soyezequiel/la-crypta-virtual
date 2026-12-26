@@ -94,7 +94,10 @@ export function startVisit(lab) {
   life.add(()=>{
     lab.mesh=lab.avatars=lab.status=lab.frame=lab.refreshCharacters=null
   })
-  restore(game,key)
+  // The portal selects the final view after the shared house has been restored.
+  // A first-time visitor may also choose Nostr from the arrival screen.
+  if (!game.travel?.pending && !state.atPortal) restore(game,key)
+  state.atPortal=false
   // Claims travel with presence. Simultaneous arrivals converge by session id.
   game.bottles.occupied=(body,contest=false)=>{
     const id=lab.ids.get(body)
