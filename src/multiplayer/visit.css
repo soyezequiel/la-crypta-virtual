@@ -182,6 +182,8 @@ body:has(#menu:not([hidden])) #presence {display:none}
 #builder canvas {display:block;width:100%;border-radius:12px;cursor:grab;touch-action:none;outline-offset:2px}
 #builder canvas:active {cursor:grabbing}
 #builder .builder-map span {position:absolute;left:10px;top:10px;border-radius:14px;padding:5px 10px;background:#17130fe0;color:#ffe8c8;font-size:13px;pointer-events:none}
+#builder #builder-multi {position:absolute;right:10px;top:10px;width:auto;margin:0;padding:5px 10px;font-size:13px;background:#17130fe0;color:#ffe8c8}
+#builder #builder-multi[aria-pressed=true] {background:#ffcf90;color:#342214}
 #builder .map-zoom {position:absolute;right:10px;bottom:10px}
 #builder .map-zoom button {width:34px;height:34px;font-size:22px;margin:4px 0 0;background:#211b16e6}
 #builder select {min-width:0;flex:1;padding:8px}

@@ -5,7 +5,7 @@ import {contains} from './footprint.js'
 // world coordinates to the current pose, never from one edit to the next.
 // move() also runs during a synchronous builder preview. commit() is reserved
 // for persistent effects such as collision bounds, sound and tour destinations.
-export function worldEntity(scene,id,name,records,{footprint,walkable=false,components=[]}={}){
+export function worldEntity(scene,id,name,records,{footprint,walkable=false,groundCover=false,components=[]}={}){
   const box=new Box3(),root=new Group()
   root.matrixAutoUpdate=false
   scene.add(root)
@@ -43,11 +43,11 @@ export function worldEntity(scene,id,name,records,{footprint,walkable=false,comp
     return true
   }
   const event=records.some(r=>r.m.userData.garden==='event')
-  return {id,name,origin,event,w,h,radius:Math.hypot(w,h)/2,display,set,
+  return {id,name,origin,event,w,h,groundCover,radius:Math.hypot(w,h)/2,display,set,
     get pose(){return pose},get floor(){return pose[3]},get hidden(){return pose[4]},
     get stored(){return !!records[0].m.userData.stored},
     blocks(x,y,level,from){
-      if(walkable||Math.abs(level-pose[3])>.36||pose[4]||this.stored)return false
+      if(walkable||groundCover||Math.abs(level-pose[3])>.36||pose[4]||this.stored)return false
       return contains(this,pose,x,y,.18)&&!(from&&contains(this,pose,from.x,from.y,.18))
     }}
 }

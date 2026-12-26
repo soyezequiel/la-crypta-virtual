@@ -1,4 +1,6 @@
+import {Vector3} from 'three'
 import {worldEntity,tourView} from './world-entity.js'
+import {patioGravel} from './furniture.js'
 import data from './furniture-data.json'
 import floorURL from './furniture-floor.bin?url'
 
@@ -58,6 +60,8 @@ export function roomPlan({home,scene,walker,doors,sound,smoke,table,pc,futbol,pa
   const destinations=new Map()
   const speaker=id=>({commit(matrix,angle,hidden){sound.moveEventPiece(id,matrix,hidden)}})
   const lamp=home.stageLamp.clone()
+  const [gx,gy,,gz]=patioGravel,gravelCenter=new Vector3()
+  home.gravelCover.set(gx,gy,1,0)
   const definitions={
     stage:{view:53,walkable:true,footprint:[5.66,34.76,-.3525,1.35,3.98,1.94],
       components:[speaker('stage'),{move(matrix,angle,hidden){
@@ -74,11 +78,18 @@ export function roomPlan({home,scene,walker,doors,sound,smoke,table,pc,futbol,pa
     game:{view:72,components:[futbol]},
     pos:{view:82,components:[pay]},
     obelisk:{view:79,components:[monument,speaker('obelisk')]},
+    rattanGravel:{footprint:patioGravel,groundCover:true,components:[{
+      move(matrix,angle,hidden){
+        gravelCenter.set(gx,gy,gz).applyMatrix4(matrix)
+        const onLawn=!hidden&&Math.abs(gravelCenter.z-gz)<.05
+        home.gravelCover.set(onLawn?gravelCenter.x:-100,gravelCenter.y,Math.cos(angle),Math.sin(angle))
+      }
+    }]},
     rattanTable:{view:62},balcony:{view:63},office2:{view:64}
   }
   const labels=new Map(data.list.map(o=>[o.id,o.name]))
   for(const [key,label] of Object.entries({brazier:'Brasero',coin:'Moneda de Bitcoin',balcony:'Mesa del balcón',bed:'Cama',nightstand:'Mesa de luz',stack1:'Mesas apiladas 1',
-    stack2:'Mesas apiladas 2',fridge:'Heladera del patio',stool:'Mesa auxiliar del patio'}))labels.set(key,label)
+    stack2:'Mesas apiladas 2',fridge:'Heladera del patio',stool:'Mesa auxiliar del patio',rattanGravel:'Grava de los sillones'}))labels.set(key,label)
   let couch=0,bench=0
   for(const record of [...home.clusters,...extras]){
     const {m}=record

@@ -5,6 +5,7 @@ import {seed} from './artwork'
 
 const ink=0x24282b, steel=0x989997, cream=0xf4ecda, pine=0xaf6e36
 const pi=Math.PI
+export const patioGravel=[2.95,30.11,0,1.35,3.44,2.84]
 
 // Dimensions in metres, Z up. Profiles are listed as [radius, height] from the base.
 export function furnish(kit,party=false){
@@ -54,13 +55,10 @@ export function furnish(kit,party=false){
         g.ellipse(x,y,r,r*.72,random()*pi,0,2*pi)
         g.fill()
       }
-      g.fillStyle='#241c18'
-      g.filter='blur(15px)'
-      for(const [x,y,width,height] of [[1.74,30.25,.843,1.68],[2.97,29.89,.84,1.24],[4.17,29.91,.83,1.78],[3.23,31,.78,.62]]){
-        g.fillRect((x-width/2-1.23)*w/3.44,(31.53-y-height/2)*h/2.84,width*w/3.44,height*h/2.84)
-      }
     })
-    add(new T.PlaneGeometry(3.44,2.84),[2.95,30.11,1.361],0xffffff,0,gravel)
+    const [gx,gy,,floor,w,h]=patioGravel
+    kit.moveWith('rattanGravel')
+    add(new T.PlaneGeometry(w,h),[gx,gy,floor+.011],0xffffff,0,gravel)
     kit.moveWith('rattanTable')
     const x=2.97,y=29.89,z=1.768
     barrier([4.17,29.39,1.64],[4.17,30.43,1.64],.39)

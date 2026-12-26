@@ -84,6 +84,21 @@ export function journal(lab,accept,apply) {
     }
   }
   let nextRetry = 0, delay = 1000, changed = false
+  let nextRecovery=0,recoveryDelay=1000,recoveryOffset=0
+  function resetRecovery() {
+    nextRecovery=recoveryOffset=0
+    recoveryDelay=1000
+  }
+  function recover(time) {
+    if (!log.missing.size || time<nextRecovery) return
+    const ids=[...log.missing]
+    if (recoveryOffset>=ids.length) recoveryOffset=0
+    const page=ids.slice(recoveryOffset,recoveryOffset+32)
+    lab.mesh.recover?.(page)
+    recoveryOffset=(recoveryOffset+page.length)%ids.length
+    nextRecovery=time+recoveryDelay
+    recoveryDelay=Math.min(30000,recoveryDelay*2)
+  }
   function track(event) {
     pending.set(event.id,event)
     lab.pending = true
@@ -122,7 +137,14 @@ export function journal(lab,accept,apply) {
         return
       }
     }
+    const recovered=log.missing.has(event.id)
     if (!admin && log.ingest(event)) {
+      if (!log.missing.size) resetRecovery()
+      else if (recovered) {
+        // A recovered change can reveal its own missing predecessor.
+        nextRecovery=0
+        recoveryDelay=1000
+      }
       trace('applied',event)
       if (lab.loaded) {
         changed = true
@@ -180,13 +202,19 @@ export function journal(lab,accept,apply) {
     if (!lab.loaded) replay()
     lab.loaded = true
     lab.game?.wake?.()
-    if (log.missing.size) lab.resync?.()
+    if (log.missing.size) {
+      lab.resync?.()
+      nextRecovery=0
+    }
     delay = 1000
     nextRetry = 0
     lab.status()
   }
   retry = setInterval(()=>{
-    if (!lab.loaded || !pending.size || Date.now()<nextRetry) return
+    if (!lab.loaded) return
+    const time=Date.now()
+    recover(time)
+    if (!pending.size || time<nextRetry) return
     const sockets=[...lab.mesh.sockets.values()]
     if (!sockets.some(ws=>ws.caughtUp) || sockets.some(ws=>!ws.caughtUp)) return
     const self=lab.identity.session
@@ -195,7 +223,7 @@ export function journal(lab,accept,apply) {
       const sender=online.includes(event.pubkey)?event.pubkey:online.sort()[0]
       if (sender===self || event.kind===kinds.admin) lab.mesh.publish(event)
     }
-    nextRetry = Date.now()+delay
+    nextRetry = time+delay
     delay = Math.min(30000,delay*2)
   },500)
   checkpoint = setInterval(()=>{
@@ -221,6 +249,7 @@ export function journal(lab,accept,apply) {
     for (const [id,e] of pending) if (e.kind!==kinds.admin) clear(id)
     batch.clear()
     changed = false
+    resetRecovery()
     log.reset(generation)
   }
   return {...log,commit,sync,receive,reset,pending,track,retryDeferred,close}

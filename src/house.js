@@ -99,6 +99,7 @@ export async function loadHouse(scene,report,quality){
   }
   flag.colorSpace=T.SRGBColorSpace;flag.anisotropy=8
   const u={firePoint:{value:new T.Vector4(2.56,26.57,2.06,1)},stageLamp:{value:new T.Vector3(5.35,34.1,2.1)},fireHeat:{value:0},breeze:{value:0},flag:{value:flag},night:{value:0},party:{value:0},neon:{value:1},tiles:{value:mosaic()},
+    gravelCover:{value:new T.Vector4(-100,0,1,0)},
     table:{value:lookup(meta.materials)},lm:{value:textures[0]},panos:{value:textures[1]},
     rowCut:{value:(meta.rows+.5)/meta.width},sunDir:{value:new T.Vector3(.186,-1,.41).normalize()},
     // The same 60 probe vectors are sent for every door material.
@@ -257,7 +258,7 @@ export async function loadHouse(scene,report,quality){
   function loadMotion(){
     if(!compactStart)return motionIndices().then(applyMotion,e=>console.warn(e))
   }
-  const home={firePoint:u.firePoint,stageLamp:u.stageLamp.value,fireHeat:u.fireHeat,breeze:u.breeze,clusters,walls,shrubTips,setTextureQuality,loadOriginals,loadMotion,materials:meta.materials,probes:boxes,night:u.night,party:u.party,neon:u.neon,weathering:u.map1,houseBrick:u.map2,brick:u.map4,grass:u.map3,panoramas:u.panos,openings:meta.openings,sky,sun:u.sunDir.value,chairs:[]}
+  const home={firePoint:u.firePoint,stageLamp:u.stageLamp.value,gravelCover:u.gravelCover.value,fireHeat:u.fireHeat,breeze:u.breeze,clusters,walls,shrubTips,setTextureQuality,loadOriginals,loadMotion,materials:meta.materials,probes:boxes,night:u.night,party:u.party,neon:u.neon,weathering:u.map1,houseBrick:u.map2,brick:u.map4,grass:u.map3,panoramas:u.panos,openings:meta.openings,sky,sun:u.sunDir.value,chairs:[]}
   chairs.build(scene,home)
   return home
 }

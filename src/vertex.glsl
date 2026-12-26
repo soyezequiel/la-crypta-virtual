@@ -2,7 +2,8 @@ attribute float materialId;
 attribute vec2 atlas, wood;
 attribute vec2 direction;
 uniform sampler2D lm;
-uniform float rowCut,breeze;
+uniform float rowCut,breeze,party;
+uniform vec4 gravelCover;
 varying vec3 worldP, worldN, detail;
 varying vec2 vAtlas, vWood;
 flat varying int mat;
@@ -33,9 +34,11 @@ void main(){
   }
   if(mat>=153&&mat<=157&&worldP.y>18.37&&worldP.z<1.4)worldP.z-=.009;
 #endif
-  // Tuck grass blades under the gravel by the outdoor coffee table.
-  if(mat>=29&&mat<=36&&all(lessThan(abs(worldP.xy-vec2(2.95,30.11)),vec2(1.72,1.42))))
-    worldP.z=min(worldP.z,1.347);
+  if(party>.5&&mat>=29&&mat<=36){
+    vec2 delta=worldP.xy-gravelCover.xy;
+    vec2 local=vec2(dot(delta,gravelCover.zw),dot(delta,vec2(-gravelCover.w,gravelCover.z)));
+    if(all(lessThan(abs(local),vec2(1.72,1.42))))worldP.z=min(worldP.z,1.347);
+  }
   if(mat>=29&&mat<=36&&worldP.x>8.7&&abs(worldP.y-29.15)<1.4){
     vec2 bed=(worldP.xy-vec2(9.65,29.15))/vec2(.83,1.25);
     float rim=length(bed)+.08*sin(worldP.y*13.)+.06*sin(worldP.x*19.);

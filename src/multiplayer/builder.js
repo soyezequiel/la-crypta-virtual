@@ -64,6 +64,7 @@ export function builderPanel(lab,auth){
     <div class="builder-map">
       <canvas tabindex="0" width="768" height="768" aria-label="Vista satelital de la casa"></canvas>
       <span>Vista satelital</span>
+      <button id="builder-multi" type="button" aria-pressed="false">Selección múltiple</button>
       <div class="map-zoom"><button aria-label="Acercar">+</button><button aria-label="Alejar">−</button></div>
     </div>
     <div id="builder-edit">
@@ -90,7 +91,7 @@ export function builderPanel(lab,auth){
     </div>`
   dialog.querySelector('#members').prepend(open)
   dialog.append(panel)
-  const [back,plus,minus,move,hide,left,right,reset,undo,west,north,south,east,preview,save]=panel.querySelectorAll('button')
+  const [back,multi,plus,minus,move,hide,left,right,reset,undo,west,north,south,east,preview,save]=panel.querySelectorAll('button')
   const [zone,select,destination]=panel.querySelectorAll('select')
   const canvas=panel.querySelector('canvas'),status=panel.querySelector('output')
   const caption=panel.querySelector('.builder-map span'),controls=panel.querySelector('#builder-edit')
@@ -99,7 +100,10 @@ export function builderPanel(lab,auth){
   for(const [i,z] of zones.entries())zone.add(new Option(z[0],i))
   destination.add(new Option('Elegir destino',''))
   for(const [i,r] of rooms.entries())destination.add(new Option(r[0],i))
-  let pieces,grid,selected,drag,history,pending=false,generation,party,waiting=false
+  let pieces,grid,selection=[],selected,drag,history,pending=false,generation,party,waiting=false
+  let multiselect=false
+  let syncReady
+  const canSave=()=>lab.loaded&&!lab.incomplete
   let camera,frame,walk,view,stage,table
   // Adjoining rooms at slightly different heights share the overhead view.
   function inView(p){
@@ -125,7 +129,9 @@ export function builderPanel(lab,auth){
   const previousStatus=lab.status
   lab.status=()=>{
     previousStatus()
-    if(waiting&&!panel.hidden&&!lab.pending){waiting=false;status.textContent='Guardado en Nostr.'}
+    if(panel.hidden)return
+    if(waiting&&!lab.pending){waiting=false;status.textContent='Guardado en Nostr.'}
+    else if(!pending&&!waiting&&syncReady!==canSave())draw()
   }
   life.add(()=>{lab.status=previousStatus})
   back.onclick=()=>walk?togglePreview():close()
@@ -136,6 +142,7 @@ export function builderPanel(lab,auth){
     grid=plan.grid(party)
     history=[]
     pieces=[]
+    multiselect=false
     camera=builderCamera(game,canvas)
     for(const p of plan.items.values())if(!p.stored)pieces.push(draft(p,p.pose))
     for(const [i,b] of game.bottles.chairs.entries()){
@@ -173,60 +180,78 @@ export function builderPanel(lab,auth){
     if(to<0)return false
     walk=null
     zone.value=String(to)
-    switchZone(p.id)
+    switchZone([p])
     return true
   }
-  function switchZone(id){
+  function switchZone(group){
     const [,z,base]=zones[zone.value]
     view={x:5.5,y:base+5.5,z,span:11}
-    options(id)
+    choose(group??visible().sort(byZone).slice(0,1))
+    options()
     draw()
   }
-  function options(id){
-    const list=visible()
-    const here=p=>inZone(p,zones[zone.value])
-    list.sort((a,b)=>Number(here(b))-Number(here(a)))
+  const byZone=(a,b)=>Number(inZone(b,zones[zone.value]))-Number(inZone(a,zones[zone.value]))
+  function options(){
     select.replaceChildren()
-    for(const p of list)select.add(new Option(p.name+(p.hidden?' · oculto':''),p.id))
-    if(list.some(p=>p.id===id))select.value=id
-    selected=list.find(p=>p.id===select.value)
+    for(const p of visible().sort(byZone))select.add(new Option(p.name+(p.hidden?' · oculto':''),p.id))
+    select.value=selected?.id??''
+  }
+  function choose(group){
+    selection=group
+    selected=group.at(-1)
+    select.value=selected?.id??''
+  }
+  function choosePiece(p,add){
+    if(!p)return
+    choose(!add?[p]:selection.includes(p)?selection.filter(other=>other!==p):[...selection,p])
   }
   zone.onchange=()=>switchZone()
   select.onchange=()=>{
-    selected=pieces.find(p=>p.id===select.value)
+    choosePiece(pieces.find(p=>p.id===select.value),multiselect)
     if(selected&&view.span<11)center(selected.pose[0],selected.pose[1])
     draw()
   }
+  multi.onclick=()=>{multiselect=!multiselect;draw()}
   function onDeck(p){
     return p===table&&stage&&!stage.hidden&&Math.abs(p.floor-stage.floor-.268)<.03&&
       contains(stage,stage.pose,p.pose[0],p.pose[1],-.24)
   }
   // Keep the table on the platform until it is moved off it. Both poses
   // belong to one undo step and one signed furniture event.
-  function snapshot(p){
-    const carry=p===stage&&table&&(onDeck(table)||stage.hidden&&
+  function snapshot(anchor=selected){
+    const poses=new Map(selection.map(p=>[p,p.pose]))
+    const carry=poses.has(stage)&&table&&(onDeck(table)||stage.hidden&&
       Math.abs(table.floor-stage.floor)<.03&&contains(stage,stage.pose,table.pose[0],table.pose[1],-.24))
-    return {p,pose:p.pose,zone:zone.value,top:carry?table.pose:null}
+    if(carry)poses.set(table,table.pose)
+    return {anchor,group:selection,poses,zone:zone.value,carry}
   }
-  function position(step,pose){
-    const {p,top}=step
-    if(p===table&&stage&&!stage.hidden&&Math.abs(pose[3]-stage.floor)<.31){
+  function position({poses,carry},next){
+    for(const [p,origin] of poses)if(p!==table)p.pose=next(p,origin)
+    if(!poses.has(table))return
+    const top=poses.get(table)
+    if(carry){
+      const [x,y,a]=poses.get(stage),[u,v,b,z,hidden]=stage.pose
+      const t=b-a,c=Math.cos(t),s=Math.sin(t),dx=top[0]-x,dy=top[1]-y
+      table.pose=[u+dx*c-dy*s,v+dx*s+dy*c,Math.atan2(Math.sin(top[2]+t),Math.cos(top[2]+t)),
+        z+(hidden?0:.268),top[4]]
+      return
+    }
+    let pose=next(table,top)
+    if(stage&&!stage.hidden&&Math.abs(pose[3]-stage.floor)<.31){
       const raised=contains(stage,stage.pose,pose[0],pose[1],-.24)
       pose=[...pose.slice(0,3),stage.floor+(raised?.268:0),pose[4]]
     }
-    p.pose=pose
-    if(!top)return
-    const [x,y,a]=step.pose,t=pose[2]-a,c=Math.cos(t),s=Math.sin(t)
-    const dx=top[0]-x,dy=top[1]-y
-    table.pose=[pose[0]+dx*c-dy*s,pose[1]+dx*s+dy*c,Math.atan2(Math.sin(top[2]+t),Math.cos(top[2]+t)),
-      pose[3]+(p.hidden?0:.268),top[4]]
+    table.pose=pose
+  }
+  function restore({poses}){
+    for(const [p,pose] of poses)p.pose=pose
   }
   function warning(p){
     if(p.hidden||same(p.pose,p.start))return ''
     const [x,y,a]=p.pose,c=Math.cos(a),s=Math.sin(a)
     if(x<0||x>10.4||!zones.some(z=>inZone(p,z)))return 'Usá el selector de destino para cambiar de zona.'
     for(const b of game.bottles.chairs){
-      if(b===p.body||b.mode==='stored'||pieces.some(o=>o.body===b))continue
+      if(p.groundCover||b===p.body||b.mode==='stored'||pieces.some(o=>o.body===b))continue
       const pos=b.group.position
       if(Math.abs(p.floor-(pos.z-b.h/2))<.28&&contains(p,p.pose,pos.x,pos.y,b.r*.72))return 'Hay una silla en ese lugar.'
     }
@@ -237,8 +262,11 @@ export function builderPanel(lab,auth){
       }
     }
     for(const other of pieces){
-      if(other===p||other.hidden||Math.abs(p.floor-other.floor)>.2)continue
-      if(overlap(p,other)&&!(same(p.pose,p.origin)&&same(other.pose,other.origin)))return 'Se superpone con '+other.name+'.'
+      if(p.groundCover||other.groundCover||other===p||other.hidden||Math.abs(p.floor-other.floor)>.2)continue
+      if(!overlap(p,other)||same(p.pose,p.origin)&&same(other.pose,other.origin))continue
+      const sameTranslation=p.pose[2]===p.start[2]&&other.pose[2]===other.start[2]&&[0,1,3].every(i=>
+        Math.abs((p.pose[i]-p.start[i])-(other.pose[i]-other.start[i]))<.001)
+      if(!sameTranslation)return 'Se superpone con '+other.name+'.'
     }
     return ''
   }
@@ -258,7 +286,7 @@ export function builderPanel(lab,auth){
     ctx.translate(-view.x,-view.y)
     for(const p of visible()){
       if(p.hidden)continue
-      const active=p===selected
+      const active=selection.includes(p)
       ctx.save()
       ctx.translate(p.pose[0],p.pose[1])
       ctx.rotate(p.pose[2])
@@ -286,14 +314,17 @@ export function builderPanel(lab,auth){
   }
   function draw(){
     waiting=false
+    syncReady=canSave()
     const edits=changed(),bad=edits.find(p=>warning(p))
     const disabled=!selected||pending
+    const single=selection.length===1
     undo.disabled=!history.length||pending
     save.hidden=!!walk
-    save.disabled=!edits.length||!!bad||pending
+    save.disabled=!edits.length||!!bad||pending||!syncReady
     hide.textContent=selected?.hidden?'Mostrar':'Ocultar'
-    left.disabled=right.disabled=disabled||selected.hidden
-    reset.disabled=hide.disabled=destination.disabled=disabled
+    left.disabled=right.disabled=disabled||!single||selected.hidden
+    reset.disabled=hide.disabled=disabled||!single
+    destination.disabled=disabled
     move.disabled=disabled||!destination.value
     preview.disabled=pending
     plus.disabled=view.span<=3
@@ -302,23 +333,39 @@ export function builderPanel(lab,auth){
     controls.hidden=!!walk
     steps.hidden=!walk
     caption.textContent=walk?'Prueba local · sin publicar':'Vista satelital'
+    multi.hidden=!!walk
+    multi.disabled=pending
+    multi.setAttribute('aria-pressed',String(multiselect))
     panel.querySelector('.map-zoom').hidden=!!walk
     preview.textContent=walk?'Volver a editar':'Probar en 3D'
+    const editStatus=bad?bad.name+' · '+warning(bad):
+      !edits.length?'':!syncReady?'Recuperando el historial de Nostr. Tus cambios siguen en el plano.':
+      edits.length+(edits.length===1?' cambio':' cambios')+' sin guardar'
+    const selectionStatus=selection.length>1?selection.length+' seleccionados. Arrastrá uno para moverlos juntos.':
+      multiselect?'Tocá un objeto para agregarlo o quitarlo de la selección.':''
     status.textContent=walk?'Tocá un objeto para editarlo. Arrastrá para mirar y usá las flechas para caminar.':
-      bad?bad.name+' · '+warning(bad):!selected?'Sin muebles disponibles en esta zona.':
-      edits.length?edits.length+(edits.length===1?' cambio':' cambios')+' sin guardar':
-      'Tocá un objeto para seleccionarlo o arrastralo para moverlo.'
+      [selectionStatus,editStatus].filter(Boolean).join(' ')||
+      (select.options.length?'Arrastrá para mover. Usá Shift + clic para seleccionar varios.':'Sin muebles disponibles en esta zona.')
     repaint()
   }
   function put(p,pose,to){
     if(pending||!p||same(pose,p.pose))return
     const before=snapshot(p)
-    history.push(before)
-    position(before,pose)
-    if(to!==undefined){
+    position(before,()=>pose)
+    finishEdit(before,to)
+  }
+  function finishEdit(before,to){
+    if([...before.poses].some(([p,pose])=>!same(p.pose,pose)))history.push(before)
+    if(to!==undefined&&to>=0){
       zone.value=String(to)
-      switchZone(p.id)
-    }else{options(p.id);draw()}
+      switchZone(before.group)
+    }else{options();draw()}
+  }
+  function translate(before,dx,dy,dz=0,show=false){
+    if(!dx&&!dy&&!dz&&!show)return restore(before)
+    position(before,(p,[x,y,a,z,hidden])=>[
+      x+dx,y+dy,a,z+dz,show?false:hidden
+    ])
   }
   function turn(delta){
     const [x,y,a,z]=selected.pose,b=a+delta*Math.PI/12
@@ -331,30 +378,29 @@ export function builderPanel(lab,auth){
   undo.onclick=()=>{
     const step=history.pop()
     if(!step)return
-    step.p.pose=step.pose
-    if(step.top)table.pose=step.top
+    restore(step)
     zone.value=step.zone
-    switchZone(step.p.id)
+    switchZone(step.group)
   }
   destination.onchange=draw
   move.onclick=()=>{
-    const [,to,cx,cy]=rooms[destination.value],z=zones[to][1],p=selected,old=p.pose
-    const [xmin,xmax,ymin,ymax]=roomBounds[destination.value],before=snapshot(p)
+    const [,to,cx,cy]=rooms[destination.value],z=zones[to][1],before=snapshot()
+    const [xmin,xmax,ymin,ymax]=roomBounds[destination.value]
+    const [x,y]=selected.pose,floor=before.carry&&selected===table?stage.floor:selected.floor
     // Search out from the chosen room, keeping the current orientation.
     for(let ring=0;ring<=15;ring++)for(let i=0;i<Math.max(1,8*ring);i++){
       const t=i*Math.PI/(4*ring||1),r=ring*.18
-      const pose=[round(cx+r*Math.cos(t)),round(cy+r*Math.sin(t)),old[2],z,false]
-      if(pose[0]<xmin||pose[0]>xmax||pose[1]<ymin||pose[1]>ymax)continue
-      position(before,pose)
-      const fits=inZone(p,zones[to])&&!warning(p)&&(!before.top||!warning(table))
-      p.pose=old
-      if(before.top)table.pose=before.top
-      if(fits){
-        put(p,pose,to)
+      const dx=round(cx+r*Math.cos(t))-x,dy=round(cy+r*Math.sin(t))-y
+      translate(before,dx,dy,z-floor,selection.length===1)
+      if([...before.poses.keys()].every(p=>{
+        const [u,v]=p.pose
+        return u>=xmin&&u<=xmax&&v>=ymin&&v<=ymax&&inZone(p,zones[to])&&!warning(p)
+      })){
         destination.value=''
-        move.disabled=true
+        finishEdit(before,to)
         return
       }
+      restore(before)
     }
     status.textContent='No hay espacio libre cerca del destino. Probá girarlo o despejar la zona.'
   }
@@ -371,7 +417,7 @@ export function builderPanel(lab,auth){
   plus.onclick=()=>zoom(-2)
   minus.onclick=()=>zoom(2)
   function clear(x,y,z){
-    return floorAt(x,y,z)&&!pieces.some(p=>p!==stage&&!p.hidden&&Math.abs((p.support??p.floor)-z)<.26&&contains(p,p.pose,x,y,.17))
+    return floorAt(x,y,z)&&!pieces.some(p=>p!==stage&&!p.groundCover&&!p.hidden&&Math.abs((p.support??p.floor)-z)<.26&&contains(p,p.pose,x,y,.17))
   }
   function togglePreview(){
     if(walk)walk=null
@@ -423,24 +469,35 @@ export function builderPanel(lab,auth){
         p=list.find(p=>contains(p,p.pose,x,y))||list.find(p=>contains(p,p.pose,x,y,pad))
       }
     }
-    if(p){selected=p;select.value=p.id;draw()}
+    const add=multiselect||e.shiftKey||e.ctrlKey||e.metaKey
+    const wasSelected=selection.includes(p)
+    if(p&&!wasSelected){choosePiece(p,add);draw()}
     canvas.focus({preventScroll:true})
-    drag={id:e.pointerId,u,v,p,...(p?snapshot(p):{}),x:e.clientX,y:e.clientY,scale:view.span/r.width,
+    drag={id:e.pointerId,u,v,p,add,wasSelected,before:p?snapshot(p):null,x:e.clientX,y:e.clientY,scale:view.span/r.width,
       cx:view.x,cy:view.y,yaw:walk?.yaw,pitch:walk?.pitch}
     canvas.setPointerCapture(e.pointerId)
   }
   canvas.onpointermove=e=>{
     if(!drag||drag.id!==e.pointerId)return
-    const {p,pose}=drag,dx=e.clientX-drag.x,dy=e.clientY-drag.y
+    const {before}=drag,dx=e.clientX-drag.x,dy=e.clientY-drag.y
     if(!drag.moved&&Math.hypot(dx,dy)<(e.pointerType==='touch'?5:3))return
     drag.moved=true
     if(walk){
       walk.yaw=drag.yaw-dx*.009
       walk.pitch=Math.max(-1.4,Math.min(1.4,drag.pitch+dy*.009))
-    }else if(p){
+    }else if(before){
       const base=zones[zone.value][2]
-      position(drag,[Math.max(0,Math.min(10.4,round(pose[0]+dx*drag.scale))),
-        Math.max(base,Math.min(base+10.99,round(pose[1]-dy*drag.scale))),...pose.slice(2)])
+      const [x,y]=before.poses.get(before.anchor)
+      const limits=[-x,10.4-x,Math.min(0,base-y),Math.max(0,base+10.99-y)]
+      for(const [u,v] of before.poses.values()){
+        limits[0]=Math.max(limits[0],Math.min(0,-u))
+        limits[1]=Math.min(limits[1],Math.max(0,10.4-u))
+        limits[2]=Math.max(limits[2],Math.min(0,-v))
+        limits[3]=Math.min(limits[3],Math.max(0,37-v))
+      }
+      const [minX,maxX,minY,maxY]=limits
+      translate(before,Math.max(minX,Math.min(maxX,dx?round(x+dx*drag.scale)-x:0)),
+        Math.max(minY,Math.min(maxY,dy?round(y-dy*drag.scale)-y:0)))
       draw()
     }else center(drag.cx-dx*drag.scale,drag.cy+dy*drag.scale)
     repaint()
@@ -448,31 +505,37 @@ export function builderPanel(lab,auth){
   canvas.onpointercancel=e=>{if(drag?.id===e.pointerId)drag.cancelled=true}
   canvas.onlostpointercapture=e=>{
     if(!drag||drag.id!==e.pointerId)return
-    const {p,pose,top,u,v,moved,cancelled}=drag
+    const {p,before,add,wasSelected,u,v,moved,cancelled}=drag
     drag=null
     if(walk&&!moved&&!cancelled&&focusPiece(camera.pick(pieces,view,eyeView(),u,v)))return
-    if(p&&!same(p.pose,pose))history.push({p,pose,zone:zone.value,top})
+    if(before){
+      if(cancelled)restore(before)
+      else if(moved){finishEdit(before);return}
+      else if(wasSelected)choosePiece(p,add)
+    }
     draw()
   }
   panel.onkeydown=e=>{
-    if(pending||e.target===zone||e.target===destination)return
+    if(pending||drag||e.target===zone||e.target===destination)return
     const key=walk?({KeyW:'ArrowUp',KeyS:'ArrowDown',KeyA:'ArrowLeft',KeyD:'ArrowRight'}[e.code]||e.key):e.key
     const delta={ArrowUp:[0,1],ArrowDown:[0,-1],ArrowLeft:[-1,0],ArrowRight:[1,0]}[key]
     if(!delta)return
     e.preventDefault()
     e.stopPropagation()
     if(walk)return step(...delta)
-    if(!selected||selected.hidden)return
+    if(!selection.some(p=>!p.hidden))return
+    const before=snapshot()
     const [x,y]=selected.pose
-    const pose=[round(x+delta[0]*.05),round(y+delta[1]*.05),...selected.pose.slice(2)]
-    if(inView({...selected,pose})&&zones.some(z=>inZone({...selected,pose},z)))put(selected,pose)
+    translate(before,delta[0]?round(x+delta[0]*.05)-x:0,delta[1]?round(y+delta[1]*.05)-y:0)
+    if([...before.poses.keys()].every(p=>inView(p)&&zones.some(z=>inZone(p,z))))finishEdit(before)
+    else restore(before)
   }
   save.onclick=async()=>{
     if(walk||pending||drag||save.disabled)return
     const edits=changed(),{shared}=lab
     const stale=p=>p.body?!usable(lab,p.body)||p.head!==shared.log.head(p.id):
       !same(plan.items.get(p.id).pose,p.start)
-    if(!lab.loaded||lab.incomplete){status.textContent='Esperá a que termine la sincronización.';return}
+    if(!canSave()){draw();return}
     if(generation!==lab.generation||party!==layout.active||edits.some(stale)){
       status.textContent='La casa cambió. Volvé a abrir el plano para actualizarlo.'
       return

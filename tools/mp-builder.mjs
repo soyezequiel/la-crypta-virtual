@@ -2,13 +2,14 @@ import {launchTestBrowser} from './test-browser.mjs'
 import assert from 'node:assert/strict'
 import {generateSecretKey,getPublicKey,finalizeEvent} from 'nostr-tools/pure'
 import {startLab,loopback} from './mp-lab.mjs'
+import {authorize,kinds} from '../src/multiplayer/identity.js'
 
 const owner=generateSecretKey(),guest=generateSecretKey()
 const server=await startLab()
 const browser=await launchTestBrowser([...loopback,'--enable-unsafe-swiftshader',
   '--disable-background-timer-throttling','--disable-renderer-backgrounding'])
 const errors=[]
-async function join(secret){
+async function join(secret,prepare){
   const page=await browser.newPage({viewport:{width:1120,height:820}})
   page.setDefaultTimeout(30000)
   page.on('pageerror',e=>{errors.push(e.message);console.error(e.stack)})
@@ -24,6 +25,7 @@ async function join(secret){
     window.pool=crypta.plan.items.get('pool')
     window.aimSeat=()=>crypta.walker.place(['Sillas',null,[3.544,12.14,4.96],[3.544,11.17,4.067]])
   },[getPublicKey(owner),getPublicKey(secret)])
+  await prepare?.(page)
   await page.click('#join')
   await page.click('#extension')
   await page.waitForFunction(()=>lab.loaded&&crypta.state.active)
@@ -201,6 +203,64 @@ try{
   await a.waitForFunction(()=>!lab.pending&&crypta.plan.items.get('stage').pose[1]<27)
   const observer=await join(generateSecretKey())
   await observer.waitForFunction(()=>crypta.layout.active&&crypta.plan.items.get('stage').pose[1]<27)
+  const patioIds=['rattan1','rattan2','rattanGravel']
+  const patioPoses=page=>page.evaluate(ids=>ids.map(id=>crypta.plan.items.get(id).pose),patioIds)
+  const patioStart=await patioPoses(a)
+  const patioPoint=async (x,y)=>{
+    const box=await a.locator('#builder canvas').boundingBox()
+    return [box.x+x*box.width/11,box.y+(37-y)*box.height/11]
+  }
+  await a.selectOption(areaSelect,'8')
+  await a.mouse.click(...await patioPoint(...patioStart[0]))
+  await a.keyboard.down('Shift')
+  await a.mouse.click(...await patioPoint(...patioStart[1]))
+  await a.keyboard.up('Shift')
+  await a.click('#builder-multi')
+  await a.selectOption(itemSelect,'rattanGravel')
+  await a.click('#builder-multi')
+  assert.match(await a.textContent('#builder output'),/3 seleccionados/)
+  const dragPatio=async()=>{
+    const [x,y]=patioStart[0],point=await patioPoint(x,y),target=await patioPoint(x+.35,y)
+    await a.mouse.move(...point)
+    await a.mouse.down()
+    await a.mouse.move(...target,{steps:4})
+    await a.mouse.up()
+  }
+  await dragPatio()
+  assert.match(await a.textContent('#builder output'),/3 cambios sin guardar/)
+  assert.deepEqual(await patioPoses(observer),patioStart)
+  await a.getByRole('button',{name:'Deshacer',exact:true}).click()
+  assert(await a.isDisabled('#save-builder'))
+  await a.selectOption('#builder-edit select','13')
+  await a.click('#builder-move')
+  assert.equal(await a.inputValue(areaSelect),'7')
+  assert.match(await a.textContent('#builder output'),/3 cambios sin guardar/)
+  await a.getByRole('button',{name:'Deshacer',exact:true}).click()
+  assert.equal(await a.inputValue(areaSelect),'8')
+  assert(await a.isDisabled('#save-builder'))
+  await dragPatio()
+  await a.click('#save-builder')
+  await observer.waitForFunction(([ids,x])=>ids.every((id,i)=>crypta.plan.items.get(id).pose[0]>x[i]+.3),
+    [patioIds,patioStart.map(p=>p[0])])
+  const patioMoved=await patioPoses(observer)
+  for(const [i,pose] of patioMoved.entries()){
+    assert(Math.abs(pose[0]-patioStart[i][0]-.35)<.025)
+    assert.deepEqual(pose.slice(1),patioStart[i].slice(1))
+  }
+  // Select the exposed gravel on the map, then move it independently.
+  await a.mouse.click(...await patioPoint(patioMoved[2][0]+.1,patioMoved[2][1]-1.2))
+  assert.equal(await a.inputValue(itemSelect),'rattanGravel')
+  await a.locator('#builder canvas').press('ArrowRight')
+  assert.match(await a.textContent('#builder output'),/1 cambio sin guardar/)
+  await a.click('#save-builder')
+  await observer.waitForFunction(x=>crypta.plan.items.get('rattanGravel').pose[0]>x+.03,patioMoved[2][0])
+  assert.deepEqual((await patioPoses(observer)).slice(0,2),patioMoved.slice(0,2))
+  assert(await observer.evaluate(()=>{
+    const {plan,home}=lab.game,gravel=plan.items.get('rattanGravel')
+    const [x,y,,z]=gravel.pose
+    return !gravel.blocks(x,y,z)&&Math.abs(home.gravelCover.x-x)<.0001&&Math.abs(home.gravelCover.y-y)<.0001
+  }))
+  console.log('Selección múltiple, arrastre, traslado, deshacer y grava independiente en dos clientes OK')
   const info=await observer.evaluate(()=>{
     const {plan,walker,layout,sound}=crypta
     const stage=plan.items.get('stage'),coin=plan.items.get('coin'),table=plan.items.get('round1')
@@ -215,6 +275,7 @@ try{
   await observer.evaluate(()=>crypta.go(53))
   await observer.waitForFunction(()=>crypta.sound.atStage())
   await observer.screenshot({path:'work/escenario-guardado.png'})
+  await a.selectOption(itemSelect,'coin')
   await a.click('#builder-hide')
   await a.click('#save-builder')
   await observer.waitForFunction(()=>crypta.plan.items.get('coin').hidden)
@@ -249,6 +310,54 @@ try{
   console.log('Selección directa, prueba en 3D, traslado y ocultación del brasero OK')
   await observer.close()
   console.log('Escenario y moneda · giro, mesa, piso, interacción, ocultación y recuperación OK')
+  await a.close()
+  let allowRecovery=false,parentId
+  const firstRecovery=Promise.withResolvers()
+  const recovering=await join(owner,async page=>{
+    const {topic,generation}=await page.evaluate(()=>({topic:lab.topic,generation:lab.generation}))
+    const identity=await authorize(topic,{signEvent:e=>finalizeEvent(e,owner)})
+    const data={grant:identity.grant,generation,object:'sky'}
+    const until=Date.now()+900000
+    const chain=[]
+    for(let i=0;i<7;i++){
+      chain.push(identity.sign(kinds.change,{...data,previous:chain.at(-1)?.id??null,value:{night:i%2===1,until}}))
+    }
+    identity.close()
+    parentId=chain[0].id
+    const omitted=new Set(chain.slice(0,-1).map(event=>event.id))
+    for(const relay of server.relays.values())for(const event of chain)relay.store.set(event.id,event)
+    await page.routeWebSocket(/\/relay\/(first|second)$/,client=>{
+      const relay=client.connectToServer()
+      relay.onMessage(message=>{
+        const [type,sub,event]=JSON.parse(message)
+        if(type==='EVENT'&&omitted.has(event.id)&&(sub==='house'||!allowRecovery))return
+        client.send(message)
+      })
+      client.onMessage(message=>{
+        const [type,,filter]=JSON.parse(message)
+        if(type==='REQ'&&filter.ids?.some(id=>omitted.has(id)))firstRecovery.resolve()
+        relay.send(message)
+      })
+    })
+  })
+  await recovering.waitForFunction(()=>lab.incomplete)
+  await recovering.evaluate(()=>document.exitPointerLock())
+  await recovering.click('#join')
+  await recovering.click('#open-builder')
+  await recovering.selectOption(areaSelect,'2')
+  await recovering.selectOption(itemSelect,'pool')
+  await recovering.locator('#builder canvas').press('ArrowRight')
+  assert(await recovering.isDisabled('#save-builder'))
+  assert.match(await recovering.textContent('#builder output'),/Tus cambios siguen en el plano/)
+  const requestTimeout=setTimeout(()=>firstRecovery.reject(Error('No se pidió el evento ausente')),5000)
+  try {await firstRecovery.promise} finally {clearTimeout(requestTimeout)}
+  allowRecovery=true
+  await recovering.waitForFunction(id=>!lab.incomplete&&lab.shared.log.events.has(id)&&
+    !document.querySelector('#save-builder').disabled,parentId,{timeout:15000})
+  await recovering.click('#save-builder')
+  await recovering.waitForFunction(()=>pool.pose[0]>pool.origin[0]&&!lab.pending)
+  await recovering.close()
+  console.log('Recuperación de un evento omitido por los relés y guardado del borrador sin recargar OK')
   assert.deepEqual(errors,[])
   console.log('Ocupación, liberación y restauración en dos clientes OK')
 }finally{await browser.close();await server.close()}

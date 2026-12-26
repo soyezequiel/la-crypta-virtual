@@ -233,6 +233,16 @@ export function mesh(lab, handlers) {
   function queryProfile(ws,key) {
     send(ws,'REQ','profile-'+key.slice(0,12),{authors:[key],kinds:[0],limit:1})
   }
+  let recoveryId=0
+  function recover(ids) {
+    const sub='recover-'+ ++recoveryId
+    for (const ws of sockets.values()) {
+      if (!ws.caughtUp) continue
+      if (ws.recovery) send(ws,'CLOSE',ws.recovery)
+      ws.recovery=sub
+      send(ws,'REQ',sub,{ids,kinds:[kinds.change],'#t':[topic]})
+    }
+  }
   function connect(url,retry=1000) {
     if (stopped) return
     const ws = new WebSocket(url)
@@ -254,6 +264,10 @@ export function mesh(lab, handlers) {
         if (type === 'EOSE' && id === 'house') {
           ws.caughtUp=true
           handlers.synced?.(url)
+        }
+        if ((type==='EOSE'||type==='CLOSED') && id===ws.recovery) {
+          if (type==='EOSE') send(ws,'CLOSE',id)
+          ws.recovery=null
         }
         if (type === 'OK') handlers.ack?.(id,event,url,ws)
       } catch { /* Ignore malformed frames. */ }
@@ -286,7 +300,7 @@ export function mesh(lab, handlers) {
     sockets.clear()
     seen.clear()
   }
-  const network={peers,sockets,broadcast,transmit,publish,drop,announce,close}
+  const network={peers,sockets,broadcast,transmit,publish,recover,drop,announce,close}
   lifecycle.add(()=>network.close())
   lab.profile.account = identity.account
   for (const url of relays) connect(url)
