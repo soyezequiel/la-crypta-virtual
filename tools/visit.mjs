@@ -48,6 +48,10 @@ try{
     const go=i=>p.evaluate(id=>crypta.go(id),i)
     const use=()=>mobile?p.tap('#use'):p.keyboard.press('e')
     const label=txt=>p.waitForFunction(s=>!document.querySelector('#use').hidden&&document.querySelector('#use span').textContent===s,txt)
+    await p.evaluate(()=>{
+      const [x,y,,floor]=crypta.plan.items.get('pool').pose
+      crypta.walker.place(['Pool',null,[x,y+1.68,floor+1.56],[x,y,floor+.78]])
+    })
     if(mobile){
       await p.tap('#enter')
       const input=await p.context().newCDPSession(p)
@@ -64,11 +68,12 @@ try{
     await p.waitForFunction(()=>crypta.table.moving)
     await p.waitForFunction(()=>!crypta.table.moving)
     assert(await p.evaluate(xs=>crypta.table.balls.some((b,i)=>i>0&&b.x!==xs[i]),positions))
+    await go(3)
     if(mobile)await p.tap('#pause')
     else await p.keyboard.press('Escape')
     await p.waitForSelector('#menu')
     await p.waitForSelector('#grip-aim',{state:'hidden'})
-    assert.equal(await p.textContent('#name'),'Salón de billar')
+    assert.equal(await p.textContent('#name'),'Comedor')
     if(mobile)await p.tap('#enter')
     else await p.click('#enter')
     await p.waitForFunction(()=>crypta.state.active)

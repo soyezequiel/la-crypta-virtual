@@ -244,6 +244,13 @@ try {
   const {candle,water,cup}=await inventoryTest(a,b)
   const total=lab.relays.get('first').store.size
   const chairId = 'chair/3544,10979,3824'
+  // Make the dining seat available for the handoff without publishing a setup event.
+  for(const p of [a,b])await p.evaluate(id=>{
+    const {plan,layout,multiplayer}=crypta
+    plan.apply(new Map([['pool',plan.items.get('pool').origin]]),layout.active)
+    const seat=multiplayer.shared.adapters.get(id)
+    seat.write({...seat.read(),mode:'home',concealed:false})
+  },chairId)
   async function pickup(p) {
     await p.evaluate(()=>{
       crypta.walker.place(['Prueba',null,[3.544,12.14,4.96],[3.544,11.17,4.067]])
@@ -330,7 +337,11 @@ try {
   },lights)
   await b.waitForFunction(()=>!crypta.multiplayer.pending)
   console.log('Neón, brasero y Obelisco OK')
-  for (const p of [a,b]) await p.evaluate(()=>crypta.layout.apply(true))
+  for (const p of [a,b]) await p.evaluate(()=>{
+    const {plan,layout}=crypta
+    layout.apply(true)
+    plan.apply(new Map([['stage',plan.items.get('stage').origin]]),true)
+  })
   await a.evaluate(()=>{
     window.realClock=Date.now
     Date.now=()=>window.realClock()+4000
@@ -455,7 +466,7 @@ try {
   await c.evaluate(async()=>{
     const l=crypta.multiplayer
     l.owner=l.identity.account
-    if (!await l.admin.act('party',null,true) || !crypta.layout.active) throw Error('montaje')
+    if (!await l.admin.act('party',null,false) || crypta.layout.active) throw Error('montaje')
   })
   await c.waitForFunction(()=>!crypta.multiplayer.pending)
   lab.online(false)
@@ -465,7 +476,8 @@ try {
     l.shared.log.commit('door/kitchen',true)
     l.shared.begin(id)
     if (!l.pending || !await l.admin.act('reset')) throw Error('restaurar')
-    if (crypta.layout.active || l.shared.leases.size || l.shared.log.head(id)) throw Error('reserva')
+    if (!crypta.layout.active || l.shared.leases.size || l.shared.log.head(id)) throw Error('reserva')
+    if (!l.objects.get(id).concealed || crypta.plan.items.get('pool').pose[1]!==10.43) throw Error('distribución')
   },chairId)
   lab.online(true)
   await c.waitForFunction(()=>!crypta.multiplayer.pending)

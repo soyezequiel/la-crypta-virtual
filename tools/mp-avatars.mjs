@@ -30,27 +30,27 @@ GLTFLoader.prototype.loadAsync=async function(url) {
   return this.parseAsync(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.length),'')
 }
 
-// Captured from b57e658 at 17 ms steps. Round transforms to 1e-9 before hashing.
+// Distance-based gait and cloth at 17 ms steps. Round transforms to 1e-9.
 const fingerprints={
   "tigre": [
-    "d5017aa91dcf42019b309b9a411ec1fc130aa698f8f80920921ba6bc12806a18",
-    "266dedc1c0949e6366bb745097d4a5e7348f20fb012115cf226854c1870e1e31"
+    "d98a77e5a9a8724a7c9f2e4cb6ea4eca759e8343e7e1bc879cee289a4bc3390a",
+    "2020e5e63544ec70b63e457dbf1b3a5b7f822bb5f2a522edc77528d802af744c"
   ],
   "gorila": [
-    "c9dd61259d362d20ae7400ef46655d5b8f9b0021bf22b5abba88508a0d3fcfb2",
-    "91b65fa5dfea5cbee143ca159404b89a39b32f216733385f017f0765aa12f7a4"
+    "f98a09035a87d7806af4eadd1e76f043487dcc08bc8046df8c10b159e7ead81b",
+    "1ed2fd7378525d6d694adbf2d7f26020d18044c39051ecb33f116bc9f8100c3a"
   ],
   "pantera": [
-    "0dea54e2d423f3352fe6739f67b782160655e7ce412e3882fa2932e35026bb57",
-    "91c52eb9161b65c7563feb57d5c443c226a3cf539c594610c1bf489b10c625b9"
+    "b02f77606759fff00bb52be89c6427c5f9fd7312964e79e1c22948731783f6f9",
+    "ffc401da549d06d9ebe36a086f820a9ea830c5bb7db7c4331572e3bbdfebfb6f"
   ],
   "avestruz": [
-    "5067c10b209275660343369308bbfdb65f6d9e72774959f1de68528afc4bb5d9",
-    "7a6494f260e88ee924c39d8e03b6647a9ea2b31e19ac4ec14610587f310afdcd"
+    "e2967c035270747234d3014776dd2b91de14c4d8051402fe73fc58f24cacd35b",
+    "23d2f0c66cf814134bac16b220543ca317620f03596ad728bde6e6a465c8827b"
   ],
   "oso": [
-    "48d024124e5f8ebfcede27f1ac71fa0bea57fb4451593d399a4fa378f93dbd18",
-    "69d47a69f72d9c4c9deaed309a2789fb36da3caeb14534f02b0b375f4bfd64cd"
+    "18b2cf7a8fb407bf30432965c08ce667dcbe9315ca7f3a40cdcb53adb86d70be",
+    "4326f0ae62f8a2a8071f094fee2be7aaff1c7ab44f75be56e5e16dc43d1295a9"
   ]
 }
 const original={

@@ -31,6 +31,9 @@ try{
     await p.goto(server.resolvedUrls.local[0])
     await p.waitForSelector('#enter',{timeout:90000})
     await p.evaluate(()=>{
+      // Expose the stage and clear its original listening spot for this test.
+      const {plan,layout}=crypta
+      plan.apply(new Map([...plan.items.values()].filter(p=>p.event).map(p=>[p.id,p.origin])),layout.active)
       const slider=document.querySelector('#ambience')
       slider.value=0
       slider.dispatchEvent(new Event('input',{bubbles:true}))

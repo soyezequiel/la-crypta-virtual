@@ -1,3 +1,5 @@
+import {defaultParty} from './furniture-defaults.js'
+
 // Only the portable furniture and stage change. The house, sign, paths and wall stay put.
 export function collectSetup(scene,doors,kind,assemble){
  const index=scene.children.length,n=doors.barriers.length
@@ -7,7 +9,7 @@ export function collectSetup(scene,doors,kind,assemble){
  return result
 }
 
-export function gardenLayout(scene,home,walker,sound,viewer,checkbox){
+export function gardenLayout(scene,home,walker,sound,viewer,checkbox,plan){
  const shapes=[]
  scene.traverse(m=>{if(m.userData.garden)shapes.push(m)})
  const obstacles=walker.doors.barriers.filter(b=>b.garden)
@@ -40,6 +42,7 @@ export function gardenLayout(scene,home,walker,sound,viewer,checkbox){
      spans[i]=enabled?z:44
      clearance[i]=enabled?space:15
    }
+   plan.updateFloor(enabled)
    sound.setEvent(enabled)
    const p=walker.camera.position
    if(move&&p.y>17.7&&p.y<38.2&&p.z<4.5&&walker.level>=42&&
@@ -62,7 +65,9 @@ export function gardenLayout(scene,home,walker,sound,viewer,checkbox){
      checkbox.checked=active
    }else apply(checkbox.checked)
  }
- apply(false,false)
+ checkbox.defaultChecked=defaultParty
+ apply(defaultParty,false)
+ plan.apply(new Map(),defaultParty)
  return layout
 }
 

@@ -36,7 +36,7 @@ export function createWorld(scene) {
   for (const door of scene.doors.list) initial.set(ids.get(door),door.open)
   const slots=new Map()
   for (const b of [...scene.bottles.chairs,...scene.bottles.items]) {
-    initial.set(ids.get(b),{...poseOf(b),volume:b.liquid?.volume})
+    initial.set(ids.get(b),{...poseOf(b),volume:b.liquid?.volume,...(b.concealed?{concealed:true}:{})})
     if (b.stack) slots.set(b,{home:b.home.clone(),tier:b.tier})
   }
 

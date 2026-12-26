@@ -195,7 +195,7 @@ export function controls(walker,viewer,go,views,sound,connect,recommended,destin
     motion.checked=motion.defaultChecked
     if(!$('#night').disabled){
       $('#night').checked=false
-      if($('#party').checked)$('#party').click()
+      if($('#party').checked!==$('#party').defaultChecked)$('#party').click()
     }
     for(const e of document.querySelectorAll('input[type=range]'))e.value=e.defaultValue
     state.microphone.reset()

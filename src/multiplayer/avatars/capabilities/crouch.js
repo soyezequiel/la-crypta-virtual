@@ -16,9 +16,9 @@ export function bindSquat(thigh,shin,foot) {
   const upper=Math.atan2(knee.z-hip.z,hip.y-knee.y)
   const lower=Math.atan2(ankle.z-knee.z,knee.y-ankle.y)
   const pose={thigh:0,shin:0,foot:0}
-  return (amount,stride,lift)=>{
-    const y=hip.y-ankle.y-amount*(hipDrop+.055*lift)
-    const z=ankle.z-hip.z+amount*(hipBack+.095*stride)
+  return (amount,stride,lift,travel=0,rise=0,height=0)=>{
+    const y=hip.y-ankle.y+rise-height-amount*(hipDrop+.055*lift)
+    const z=ankle.z-hip.z+travel+amount*(hipBack+.095*stride)
     const d=Math.hypot(y,z),axis=Math.atan2(z,y)
     pose.thigh=upper-axis-angle((a*a+d*d-b*b)/(2*a*d))
     pose.foot=axis-angle((b*b+d*d-a*a)/(2*b*d))-lower

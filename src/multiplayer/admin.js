@@ -3,6 +3,7 @@ import {kinds,template,signAsAccount,now,isKey} from './identity.js'
 import {characters} from './characters.js'
 import {builderPanel} from './builder.js'
 import {modelPanel} from './model-panel.js'
+import {defaultParty} from '../furniture-defaults.js'
 
 const durations=[900,3600,86400,-1]
 export function authority(lab) {
@@ -37,7 +38,7 @@ export function authority(lab) {
     accepted.clear()
     repairs.clear()
     const poses=new Map()
-    let generation='initial',party=false
+    let generation='initial',party=defaultParty
     const ordered=[...records.values()].sort((a,b)=>a.time-b.time || a.data.order-b.data.order ||
       (a.id<b.id?-1:1))
     for (const {data,id,key,time} of ordered) {
@@ -55,7 +56,7 @@ export function authority(lab) {
       } else if (data.generation!==generation) continue
       else if (op==='reset') {
         generation=id
-        party=false
+        party=defaultParty
         poses.clear()
         repairs.clear()
       } else if(op==='furniture'&&key===lab.owner){
@@ -109,7 +110,7 @@ export function manage(lab) {
     if(plan?.apply(poses,layout.active))viewer.refreshShadows(true)
   }
   life.add(()=>arrange(new Map()))
-  life.add(()=>layout.apply(false))
+  life.add(()=>layout.apply(defaultParty))
   life.add(()=>{
     lab.updateMembers=lab.admin=lab.adminEvent=lab.sendAdmin=lab.blocked=lab.reconcile=null
     delete bottles.repair
@@ -195,6 +196,6 @@ export function manage(lab) {
     }).catch(()=>notice('No se pudo firmar la reposición.'))
     return true
   }
-  layout.apply(false)
+  layout.apply(defaultParty)
   roster()
 }

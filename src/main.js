@@ -249,7 +249,7 @@ async function start(){
   const details=reception(scene)
   let shadowTime=0,refreshPending=false
   let cut=true,last=performance.now()
-  const layout=gardenLayout(scene,home,walker,sound,viewer,$('#party'))
+  const layout=gardenLayout(scene,home,walker,sound,viewer,$('#party'),plan)
   viewer.showFlight=on=>{
     for(const {m} of home.clusters)if(m.userData.garden==='flight')m.userData.stored=!on
     viewer.refreshShadows()
@@ -257,10 +257,11 @@ async function start(){
   function go(id){
     const item=plan.destinations.get(id)
     if(!layout.intent&&item?.event)layout.apply(true)
-    if(!layout.intent&&id===47)layout.apply(false)
     const view=views[id-1]
     if(item?.hidden||item?.stored)return false
-    if(item&&item.pose!==item.origin){
+    // A different piece can also block an unchanged destination's camera.
+    const [x,y,z]=view[2]
+    if(item&&(item.pose!==item.origin||walker.height(x,y,Math.round((z-1.16)*25))===null)){
       if(!visitEntity(walker,item,view))return false
     }else walker.place(view)
     viewer.u.frame.value=0;cut=true

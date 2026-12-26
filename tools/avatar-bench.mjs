@@ -56,7 +56,7 @@ try {
       if (capture) {
         const png=Buffer.from(row.png.split(',')[1],'base64')
         await writeFile(dir+'/avatars.png',png)
-        if(check) assert(png.equals(await readFile('docs/avatars/baseline.png')),'PNG differs. Check renderer and image.')
+        if(check) assert(png.equals(await readFile('docs/avatars/gait-v3.png')),'PNG differs. Check renderer and image.')
         delete row.png
       }
       assert.equal(row.after.geometries,0)

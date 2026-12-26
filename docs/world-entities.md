@@ -11,14 +11,16 @@ El plano de `src/room-plan.js` agrupa las mallas por su identificador de mueble.
 
 ## Cambio de posición
 
-El estado confirmado es `[x, y, giro, piso, oculto]`. Las coordenadas se expresan en metros y el giro en radianes. Para las distribuciones anteriores de tres valores, la entidad conserva el piso original y se muestra. Al restaurar se recupera la referencia de `origin`.
+El estado confirmado es `[x, y, giro, piso, oculto]`. Las coordenadas se expresan en metros y el giro en radianes. Para las distribuciones anteriores de tres valores, la entidad conserva el piso original y se muestra.
+
+La distribución inicial se edita en `src/furniture-defaults.js`. El plano toma de ahí la posición de reposición (`defaultPose`) y usa la posición de la malla (`origin`) para las piezas sin cambios. Las transformaciones de geometría y cámara siempre parten de la malla original. Las sillas ocultas conservan su posición de origen para que sus identificadores de Nostr sigan siendo válidos.
 
 Cada componente puede implementar dos métodos. Ambos reciben una matriz de Three.js que transforma las coordenadas originales del mundo, el giro absoluto y el indicador de ocultación. No acumules desplazamientos entre ediciones. Si necesitás guardar la matriz, copiá su valor.
 
 - `move(matrix, angle, hidden)` acompaña el dibujo y la prueba local del constructor. La vista previa repone la posición confirmada al terminar, incluso si falla el dibujo.
 - `commit(matrix, angle, hidden, atOrigin)` se ejecuta después de actualizar la geometría y sus límites, una vez por cambio confirmado. Usalo para fuentes de audio y destinos de cámara. La vista previa no lo llama.
 
-El camino de entrada para una distribución completa es `plan.apply(poses, party)`. Las piezas ausentes vuelven al origen. La administración multijugador sigue validando los permisos y reconstruyendo las posiciones a partir de los eventos firmados. Las sillas y los objetos que se llevan en la mano conservan sus reservas e historiales.
+El camino de entrada para una distribución completa es `plan.apply(poses, party)`. Las piezas ausentes vuelven a `defaultPose`. La administración multijugador sigue validando los permisos y reconstruyendo las posiciones a partir de los eventos firmados. Las sillas y los objetos que se llevan en la mano conservan sus reservas e historiales.
 
 ## Comprobaciones
 

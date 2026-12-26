@@ -1,6 +1,7 @@
 import {Vector3} from 'three'
 import {worldEntity,tourView} from './world-entity.js'
 import {patioGravel} from './furniture.js'
+import {furnitureDefaults} from './furniture-defaults.js'
 import data from './furniture-data.json'
 import floorURL from './furniture-floor.bin?url'
 
@@ -10,37 +11,29 @@ export async function floorChanges(){
   return new Uint8Array(await response.arrayBuffer())
 }
 
-// Keep the authored grid for solo play. The sparse patch contains the floors
-// below the furniture and the headroom of each storey in those cells.
+// Clear the baked obstacles below movable pieces in both solo and shared visits.
 function navigation(walker,bytes){
-  const view=new DataView(bytes.buffer),original=bytes.slice()
+  const view=new DataView(bytes.buffer)
   const {spans,clearance}=walker
-  const cell=i=>view.getUint32(i,true)*5
-  for(let i=0;i<bytes.length;i+=14){
-    const k=cell(i)
-    original.set(spans.subarray(k,k+5),i+4)
-    original.set(clearance.subarray(k,k+5),i+9)
-  }
-  function patch(grid,space,values,party){
+  function patch(grid,space,party){
     for(let i=0;i<bytes.length;i+=14){
-      const k=cell(i)
+      const k=view.getUint32(i,true)*5
       if(!party&&k>=37*25*1500&&grid[k]===44)continue
-      grid.set(values.subarray(i+4,i+9),k)
-      space?.set(values.subarray(i+9,i+14),k)
+      grid.set(bytes.subarray(i+4,i+9),k)
+      space?.set(bytes.subarray(i+9,i+14),k)
     }
   }
-  let enabled=false,lastParty
+  let lastParty
   return {
     grid(party){
       const copy=spans.slice()
-      patch(copy,null,bytes,party)
+      patch(copy,null,party)
       return copy
     },
-    use(on,party){
-      if(enabled===on&&(!on||party===lastParty))return
+    use(party){
+      if(party===lastParty)return
       lastParty=party
-      patch(spans,clearance,on?bytes:original,party)
-      enabled=on
+      patch(spans,clearance,party)
     }
   }
 }
@@ -109,6 +102,7 @@ export function roomPlan({home,scene,walker,doors,sound,smoke,table,pc,futbol,pa
     const {view,components=[],...options}=definitions[id]??{}
     if(view)components.push(tourView(views,view))
     const piece=worldEntity(scene,id,name,group,{...options,components})
+    piece.defaultPose=furnitureDefaults.get(id)??piece.origin
     if(view)destinations.set(view,piece)
     items.set(id,piece)
   }
@@ -116,17 +110,19 @@ export function roomPlan({home,scene,walker,doors,sound,smoke,table,pc,futbol,pa
     for(const piece of items.values())if(piece.blocks(x,y,floor,from))return true
     return false
   }
+  function updateFloor(party){
+    nav.use(party)
+    const stage=items.get('stage')
+    doors.platform=party&&stage&&!stage.hidden?stage:null
+  }
+  doors.furniture=blocks
   function apply(poses,party){
     let changed=false
-    for(const piece of items.values())if(piece.set(poses.get(piece.id)||piece.origin))changed=true
-    const on=poses.size>0
-    nav.use(on,party)
-    const stage=items.get('stage')
-    doors.platform=on&&party&&stage&&!stage.hidden?stage:null
-    doors.furniture=on?blocks:null
+    for(const piece of items.values())if(piece.set(poses.get(piece.id)??piece.defaultPose))changed=true
+    updateFloor(party)
     if(!changed)return false
     doors.revision++
     return true
   }
-  return {items,apply,grid:nav.grid,extras,destinations}
+  return {items,apply,updateFloor,grid:nav.grid,extras,destinations}
 }

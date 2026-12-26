@@ -144,14 +144,14 @@ export function builderPanel(lab,auth){
     pieces=[]
     multiselect=false
     camera=builderCamera(game,canvas)
-    for(const p of plan.items.values())if(!p.stored)pieces.push(draft(p,p.pose))
+    for(const p of plan.items.values())if(!p.stored)pieces.push(draft({...p,origin:p.defaultPose},p.pose))
     for(const [i,b] of game.bottles.chairs.entries()){
       if(!usable(lab,b))continue
       const {position,rotation}=b.group
       const id=lab.ids.get(b)
       const base=b.stack?game.bottles.chairs.find(o=>o.stack===b.stack&&!o.tier)?.home:b.home
-      const origin=[b.home.x,b.home.y,2*Math.atan2(b.rotation.z,b.rotation.w),(base||b.home).z-b.h/2,false]
-      const pose=b.mode==='home'?origin:[position.x,position.y,rotation.z,position.z-b.h/2,!!b.concealed]
+      const origin=[b.home.x,b.home.y,2*Math.atan2(b.rotation.z,b.rotation.w),(base||b.home).z-b.h/2,b.hiddenAtHome]
+      const pose=b.mode==='home'&&!b.hiddenAtHome?origin:[position.x,position.y,rotation.z,position.z-b.h/2,!!b.concealed]
       pieces.push(draft({id,body:b,name:b.name+' '+(i+1),head:lab.shared.log.head(id),origin,
         w:b.r*1.48,h:b.r*1.48,radius:b.r*1.1},pose))
     }
@@ -552,7 +552,7 @@ export function builderPanel(lab,auth){
         if(!p.body){p.start=p.pose;continue}
         const [x,y,a]=p.pose
         if(stale(p)||!shared.begin(p.id)){message='Una silla está ocupada. Volvé a abrir el plano.';continue}
-        const value=same(p.pose,p.origin)
+        const value=!p.hidden&&same(p.pose,p.origin)
           ?{mode:'home',p:p.body.home.toArray(),q:p.body.rotation.toArray()}
           :{mode:p.hidden?'stored':'rest',concealed:p.hidden,p:[x,y,p.floor+p.body.h/2],q:[0,0,Math.sin(a/2),Math.cos(a/2)]}
         if(!shared.finish(p.id,value)){message='No se pudo guardar una silla.';continue}

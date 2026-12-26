@@ -2,6 +2,7 @@ import * as T from 'three'
 import data from './chair-data.json'
 import {fixture,steel,walnut} from './pieces'
 import {chairBody,stackFrame} from './chairs.js'
+import {hiddenChairTypes} from './furniture-defaults.js'
 
 // Detach the original meshes while the house is decoded. Keep both index
 // buffers free of stationary copies, including during reduced-detail travel.
@@ -63,6 +64,12 @@ export function movableChair(scene,home,unit,type,base,angle,stack=0,tier=0){
  group.rotation.z=angle
  unit.build(group)
  const body=chairBody(group,type,stack,tier)
+ body.hiddenAtHome=hiddenChairTypes.has(type)
+ if(body.hiddenAtHome){
+   body.concealed=true
+   body.mode='stored'
+   group.visible=false
+ }
  group.name=body.name
  scene.add(group)
  home.chairs.push(body)

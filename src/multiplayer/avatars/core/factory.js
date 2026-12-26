@@ -76,6 +76,8 @@ function createAnimal({model:name,clothing,capabilities,dimensions:{eyes,height}
           y=Math.atan2(body.position.z+eyes-.5*crouch-camera.position.z,Math.hypot(dx,dy))*interest
         }
       }
+      stateInput.position=root.position
+      stateInput.yaw=yaw
       stateInput.walking=walking
       stateInput.down=down
       stateInput.sitting=root.sitting

@@ -36,6 +36,18 @@ try{
   const ids=await a.evaluate(()=>[...crypta.plan.items.keys()])
   console.log(ids.length,'muebles')
   for(const id of ['pool','dining','game','divan','arm1','outside','rattan1','rattanTable','balcony','nightstand'])assert(ids.includes(id))
+  // Start the drag, stacking and seat tests with the original meshes exposed.
+  assert(await a.evaluate(async()=>{
+    const {plan,bottles}=crypta
+    const chair=bottles.chairs[1],id=lab.ids.get(chair)
+    if(!chair.concealed||!plan.items.get('stage').hidden||pool.pose[1]!==10.43)return false
+    const rows=[...plan.items.values()].filter(p=>p.defaultPose!==p.origin).map(p=>[p.id,...p.origin])
+    if(!await lab.admin.act('furniture',null,rows))return false
+    const seat=lab.shared.adapters.get(id),value={...seat.read(),mode:'home',concealed:false}
+    if(!lab.shared.begin(id)||!lab.shared.finish(id,value))return false
+    seat.write(value)
+    return true
+  }))
   await a.evaluate(()=>aimSeat())
   await a.waitForSelector('[data-action=sit]:visible')
   await a.keyboard.press('q')
@@ -109,6 +121,8 @@ try{
   await a.keyboard.up('s')
   await b.waitForFunction(()=>!crypta.bottles.occupied(crypta.bottles.chairs[1]))
   assert.ok(await a.evaluate(()=>lab.admin.act('furniture',null,[['pool']])))
+  await b.waitForFunction(()=>pool.pose[0]===3.33&&pool.pose[1]===10.43)
+  assert.ok(await a.evaluate(()=>lab.admin.act('furniture',null,[['pool',...pool.origin]])))
   await b.waitForFunction(()=>pool.pose===pool.origin)
   assert(await a.evaluate(()=>lab.admin.act('furniture',null,[['obelisk',5,23,Math.PI/2,1.35,false]])))
   await b.waitForFunction(()=>crypta.plan.items.get('obelisk').floor===1.35)

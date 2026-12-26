@@ -44,11 +44,20 @@ window.sample=async(count,capture)=>{
     root.rotation.z=.22
     return root
   })
+  const origins=roots.map(r=>r.position.clone())
   let seed=27
   const random=Math.random
   Math.random=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296)
   function update(t) {
-    for(let i=0;i<count;i++) actors[i].update(roots[i],mirror && i>=5?13:5,true,0,-.22,t,game,audio)
+    // Move each root along the facing direction at 1.2 m/s. Walking in
+    // place no longer exercises the distance-driven gait.
+    const distance=(t-1204)*.0012
+    for(let i=0;i<count;i++){
+      const root=roots[i],origin=origins[i]
+      root.position.x=origin.x-distance*Math.sin(.22)
+      root.position.y=origin.y+distance*Math.cos(.22)
+      actors[i].update(root,mirror && i>=5?13:5,true,0,-.22,t,game,audio)
+    }
   }
   function draw() {
     renderer.info.reset()

@@ -26,6 +26,14 @@ try{
    await wait(()=>crypta.state.active)
    await p.evaluate(()=>{
      window.seats=crypta.bottles.chairs
+     crypta.layout.apply(false)
+     const {plan}=crypta
+     plan.apply(new Map(['pool','dining','bench'].map(id=>[id,plan.items.get(id).origin])),false)
+     for(const b of seats)if(b.type==='dining'){
+       b.concealed=false
+       b.mode='home'
+       b.group.visible=true
+     }
      window.middle=seats[1]
      window.inspectSeats=()=>[crypta.camera.position.toArray(),crypta.bottles.held?.name,
        ...seats.filter(b=>b.mode!=='home'||b===middle).map(b=>[b.type,b.mode,...b.group.position.toArray(),b.velocity.length(),b.spin.length(),b.faces?.length])]

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import {Box3,Group,Scene,Vector3} from 'three'
 import {worldEntity,tourView} from '../src/world-entity.js'
+import {furnitureDefaults} from '../src/furniture-defaults.js'
 import {scene} from './interaction-scene.mjs'
 
 // A rotated footprint with a nonzero authored yaw and both styles of bounds
@@ -42,15 +43,44 @@ import {scene} from './interaction-scene.mjs'
 }
 
 await scene({dir:'work/multiplayer/site'},async page=>{
+  const initial=await page.evaluate(()=>{
+    const {plan,walker,bottles,layout,play,go,camera}=crypta
+    const poses=()=>[...plan.items.values()].filter(p=>p.pose!==p.origin).map(p=>[p.id,p.pose])
+    const before=poses()
+    const seats=bottles.chairs.filter(b=>b.type==='dining'&&b.mode==='stored'&&b.concealed&&!b.group.visible)
+    const pool=plan.items.get('pool'),[x,y]=pool.pose
+    walker.place(['Pool',null,[x,y+1.68,4.96],[x,y,4.18]])
+    camera.updateMatrixWorld()
+    const playable=play.target()?.precise
+    const floor=()=>[walker.height(3.42,5.64,88),walker.height(x,y,95),walker.height(5.66,34.76,44),
+      walker.height(5.31,29.04,44),walker.height(2.56,26.57,44)]
+    const active=layout.active,levels=floor()
+    layout.apply(false)
+    const lawn=floor()
+    layout.apply(true)
+    plan.apply(new Map([['pool',pool.origin],['stage',plan.items.get('stage').origin]]),true)
+    const stage=walker.height(5.66,34.76,44)
+    plan.apply(new Map(),true)
+    return {before,after:poses(),active,seats:seats.length,playable,levels,lawn,stage,reset:floor(),hidden:!go.available(53)}
+  })
+  assert.deepEqual(new Map(initial.before),furnitureDefaults)
+  assert.deepEqual(initial.after,initial.before)
+  assert(initial.active&&initial.playable&&initial.hidden)
+  assert.equal(initial.seats,3)
+  assert.deepEqual(initial.levels,[88,null,44,null,44])
+  assert.deepEqual(initial.lawn,[88,null,44,44,44])
+  assert.equal(initial.stage,50)
+  assert.deepEqual(initial.reset,initial.levels)
+  console.log('Distribución inicial, billar en el comedor, sillas ocultas, montaje y restauración OK')
   const seasonal=await page.evaluate(()=>{
     const {go,layout}=crypta
-    return [53,58,62,81].map(id=>{
-      go(47)
+    return [58,62,81].map(id=>{
+      layout.apply(false)
       return go(id)!==false&&layout.active
     })
   })
   assert(seasonal.every(Boolean),'Las vistas del jardín deben activar el montaje al recorrer a solas')
-  await page.evaluate(()=>crypta.go(47))
+  await page.evaluate(()=>{crypta.layout.apply(false);crypta.go(47)})
   const checks=await page.evaluate(()=>{
     const {plan,camera,views,go,pc,pay,monument,play,layout}=crypta
     const cases=[

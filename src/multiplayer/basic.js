@@ -81,7 +81,7 @@ function pose(rig,root,distance,walking,down,yaw,now,game,audio) {
   else if (rig.near) rig.cloth.reset()
   rig.near=near
   rig.last=now
-  rig.open=rig.animate(now*.001,{walking,down,crouch,sitting:root.sitting,voice,x,y,near,motion:rig.cloth?.motion})>.001
+  rig.open=rig.animate(now*.001,{walking,position:root.position,yaw,down,crouch,sitting:root.sitting,voice,x,y,near,motion:rig.cloth?.motion})>.001
   if (near) rig.cloth.update(now*.001,root.position,yaw,down)
   rig.model.updateMatrixWorld(true)
   rig.skeleton.update()

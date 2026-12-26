@@ -1,3 +1,4 @@
+import {armRelaxation,bindGait} from './gait.js'
 import {Euler,Quaternion} from 'three'
 import {bindFace,bindNeck,bindPincers,bindTail,bindTrunk,bindWings} from './anatomy.js'
 import {bindSquat,hipBack,hipDrop,seatedLeg} from './crouch.js'
@@ -9,20 +10,23 @@ function bindStride(bones,turn,side,sign,{armSwing,armRest=0}) {
   const Arm=bones['Arm'+side],Forearm=bones['Forearm'+side],Hand=bones['Hand'+side]
   const Thigh=bones['Thigh'+side],Shin=bones['Shin'+side],Foot=bones['Foot'+side],Toe=bones['Toe'+side]
   const squat=bindSquat(Thigh.node,Shin.node,Foot.node)
-  return (walk,swing,phase,down,crouch,step,sitting)=>{
-    // Bring wide A poses in at the shoulder, keeping space for the elbows in motion.
-    const rest=armRest*(1-down)
-    const roll=.055*walk+.78*down+.22*crouch-rest
-    turn(Arm,sign*swing*armSwing-.6*crouch-.34*sitting,-sign*.05,sign*roll)
-    turn(Forearm,-.19*walk+sign*.074*swing-.26*down-.84*crouch-.89*sitting,0,-sign*rest)
-    turn(Hand,-.07*walk)
-    const lift=Math.max(0,sign*Math.cos(phase))
-    const bend=lift*.56*walk*(1-crouch)
-    const leg=sitting?seatedLeg:crouch && squat(crouch,sign*step,lift*walk)
-    turn(Thigh,(leg?leg.thigh:0)-sign*swing*.41*(1-crouch)-bend*.44-sign*.27*down)
-    turn(Shin,(leg?leg.shin:0)+bend+.15*down)
-    turn(Foot,(leg?leg.foot:0)+sign*swing*.32*(1-crouch)-bend*.38)
-    turn(Toe,-.19*bend)
+  const restAngle=Math.max(armRest,armRelaxation(Arm.node,Hand.node))
+  return (gait,down,crouch,sitting,voice)=>{
+    const {walk,step,run,arm,clock,shift}=gait
+    const foot=sign>0?gait.left:gait.right
+    const rest=restAngle*(1-down)
+    const gesture=voice*(.6+.4*Math.sin(clock*4.2+sign))*(1-walk)*(1-down)
+    const sway=.018*Math.sin(clock*1.83+sign)*(1-walk)
+    const roll=.028*walk+.78*down+.22*crouch-rest+.045*gesture
+    turn(Arm,sign*arm*(armSwing+.15*run)+.05+sway-.6*crouch-.34*sitting-.08*gesture,-sign*.05,sign*roll)
+    turn(Forearm,-.12-.16*walk-.57*run+sign*.09*arm-.26*down-.75*crouch-.78*sitting-.25*gesture,0,-sign*.08*rest)
+    turn(Hand,-.05*walk+.018*Math.sin(clock*2+sign))
+    const leg=sitting?seatedLeg:squat(crouch,sign*step,foot.lift,foot.travel,gait.rise,foot.height)
+    const lateral=(foot.side-shift)*1.48
+    turn(Thigh,leg.thigh-sign*.27*down,0,lateral)
+    turn(Shin,leg.shin+.15*down)
+    turn(Foot,leg.foot+foot.pitch,0,-lateral)
+    turn(Toe,-.26*foot.lift)
   }
 }
 
@@ -44,6 +48,8 @@ export function animalRig(model,{locomotion,facial,neck,tailBones,raisedTail,tai
   const pelvis=Pelvis.node,home=pelvis.position.clone()
   const up=home.clone().set(0,1,0).applyQuaternion(Pelvis.inverse)
   const forward=home.clone().set(0,0,1).applyQuaternion(Pelvis.inverse)
+  const gait=bindGait(bones.ThighL.node,bones.FootL.node)
+  const across=up.clone().cross(forward)
   const head=bindNeck(bones,turn,neck)
   const sides=['L','R'].map((side,i)=>{
     const sign=i?-1:1
@@ -53,9 +59,9 @@ export function animalRig(model,{locomotion,facial,neck,tailBones,raisedTail,tai
   const pinch=locomotion.pincers && bindPincers(bones,turn)
   const trunk=trunkBones && bindTrunk(bones,turn,trunkBones)
   const flap=wings && bindWings(bones,turn,wings)
-  let last,phase=0,walk=0,jaw=0,ex=0,ey=0,hx=0,hy=0
+  let last,jaw=0,ex=0,ey=0,hx=0,hy=0
   let nextLook=0,sx=0,sy=0,nextBlink=0
-  return function animate(now,{walking=false,down=0,sitting=false,crouch=0,voice=0,x=0,y=0,near=true,blink,motion,grip,curl=0}={}) {
+  return function animate(now,{walking=false,position,yaw=0,down=0,sitting=false,crouch=0,voice=0,x=0,y=0,near=true,blink,motion,grip,curl=0}={}) {
     const dt=last===undefined ? .033:Math.min(.12,Math.max(0,now-last))
     last=now
     if (now>nextLook) {
@@ -70,29 +76,27 @@ export function animalRig(model,{locomotion,facial,neck,tailBones,raisedTail,tai
     ex=smooth(ex,clamp(x-hx+sx,.205),dt,30)
     ey=smooth(ey,clamp(y-hy+sy,.136),dt,26)
     jaw=near ? smooth(jaw,voice,dt,voice>jaw?39:16) : voice
-    walk=smooth(walk,walking&&!down&&!sitting?1:0,dt,13)
-    phase+=dt*10.5
-    const step=Math.sin(phase)*walk
-    const swing=step*(1-.7*crouch)
-    const rise=-.022*Math.abs(swing)-hipDrop*crouch
-    pelvis.position.copy(home).addScaledVector(up,rise).addScaledVector(forward,-hipBack*crouch)
+    const pose=gait(now,position,yaw,walking,down,sitting,crouch)
+    const {walk,swing,phase,clock,run}=pose
+    const rise=pose.rise-hipDrop*crouch
+    pelvis.position.copy(home).addScaledVector(up,rise).addScaledVector(forward,-hipBack*crouch).addScaledVector(across,pose.shift)
     if (motion) {
       motion.rise=rise
       motion.swing=swing
     }
-    turn(Pelvis,0,-.075*swing,.027*swing)
-    turn(Spine,.035*walk+.46*crouch,.095*swing)
-    turn(Chest,.014*Math.sin(now*2.34)+.26*crouch,.058*swing)
-    head(now,hx,hy-.60*crouch,walk,phase,jaw,swing)
+    turn(Pelvis,0,-.05*swing,.014*swing)
+    turn(Spine,.044*walk+.12*run+.46*crouch,.075*swing)
+    turn(Chest,.006*Math.sin(clock*2.34)+.26*crouch,.052*swing+.025*jaw,.012*Math.sin(clock*1.21)-.018*swing)
+    head(clock,hx,hy-.60*crouch-.09*run,walk,phase,jaw,swing)
     turn(Jaw,jaw*facial.jawAngle)
     for(const side of sides) {
-      side.face(now,ex,ey,lid)
-      side.stride(walk,swing,phase,down,crouch,step,sitting)
+      side.face(clock,ex,ey,lid)
+      side.stride(pose,down,crouch,sitting,jaw)
     }
-    flap?.(now,walk,phase,jaw,down)
-    pinch?.(now,walk,swing,jaw,grip)
-    trunk?.(now,walk,phase,jaw,hy+.12*crouch,curl)
-    tail(now,walk,swing,jaw,sitting ? 1 : crouch)
+    flap?.(clock,walk,phase,jaw,down)
+    pinch?.(clock,walk,swing,jaw,grip)
+    trunk?.(clock,walk,phase,jaw,hy+.12*crouch,curl)
+    tail(clock,walk,swing,jaw,sitting ? 1 : crouch)
     return jaw
   }
 }

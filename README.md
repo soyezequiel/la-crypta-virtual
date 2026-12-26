@@ -28,9 +28,13 @@ npm start
 
 En Windows, [Abrir recorrido individual.cmd](<tools/windows/Abrir recorrido individual.cmd>) usa Node.js y los archivos de `dist`. El recorrido funciona sin conexión externa. Se probó con Chrome, Node 24 y una GeForce RTX 3080 Ti. El visor requiere WebGL 2, texturas de al menos 6144 píxeles, renderizado HDR de coma flotante y aceleración gráfica. La descarga completa ronda los 140 MB con el video incluido. Conviene usar una computadora con GPU dedicada.
 
+## Distribución inicial
+
+La mesa de billar está en el **Comedor**. La mesa de comedor, el banco y las tres sillas quedan ocultos. El jardín arranca con el montaje activo y la tarima oculta. Podés quitar el montaje en Ajustes. El [plano de muebles](docs/world-entities.md) explica cómo editar esta distribución.
+
 ## Sillas
 
-Entrá al [comedor](http://127.0.0.1:5188/#sillas) y elegí **Explorar**. Apuntá a la silla del medio, pulsá **E** y caminá hacia atrás para sacarla de la mesa. Mirá hacia abajo para arrastrarla o hacia arriba para levantarla. Mantené el clic derecho y mové el mouse para girarla. La rueda ajusta la distancia.
+Elegí **Explorar** y acercate a una silla de la cocina. Apuntá a la silla, pulsá **E** y caminá hacia atrás para sacarla de la mesa. Mirá hacia abajo para arrastrarla o hacia arriba para levantarla. Mantené el clic derecho y mové el mouse para girarla. La rueda ajusta la distancia.
 
 Pulsá **E** para soltarla. Para tirarla, mantené **F** o el clic izquierdo y soltá cuando tengas la fuerza deseada. Con la silla en la mano, **R** la devuelve a su lugar. En el celular usá los botones de la pantalla.
 
@@ -186,7 +190,7 @@ La simulación aproxima la superficie con ondas de gravedad y tensión superfici
 
 ## Acústica
 
-En **Escenario del jardín**, apuntá a la tarima y usá E, clic o toque para iniciar o detener [la pieza original](review/Escenario.wav). Dura unos 40 segundos y termina en silencio. Podés alejarte hacia la casa para escuchar la atenuación y el filtrado de las puertas. Reproducir la intro de la laptop apaga la música del escenario. Iniciar la del escenario pausa el video. El control **Música** regula las piezas nuevas y es independiente de **Ambiente** y de la laptop.
+Cuando el escenario esté visible, elegí **Escenario del jardín**, apuntá a la tarima y usá E, clic o toque para iniciar o detener [la pieza original](review/Escenario.wav). Dura unos 40 segundos y termina en silencio. Podés alejarte hacia la casa para escuchar la atenuación y el filtrado de las puertas. Reproducir la intro de la laptop apaga la música del escenario. Iniciar la del escenario pausa el video. El control **Música** regula las piezas nuevas y es independiente de **Ambiente** y de la laptop.
 
 De noche, al explorar el jardín, después de nueve segundos de quietud aparece una armonía breve. Se extingue al caminar y no se repite mientras sigas quieto. El Obelisco de mesa al encenderse y la moneda al sostener la mirada de cerca tienen motivos propios que suenan una vez por visita. Los descansos del viento y los cantos permiten escuchar el tránsito, el fuego y los pasos.
 
