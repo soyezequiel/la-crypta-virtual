@@ -28,13 +28,22 @@ El ensayo usa un contexto descartable, una clave efímera, una extensión NIP-07
 
 ## Contrato v1
 
-- Ida a `/app/` de Sky con `#portal=1&from=lacrypta&spawn=lacrypta`.
+- Ida a `/app` de Sky en producción (`/app/` en local) con `#portal=1&from=lacrypta&spawn=lacrypta`.
 - Regreso a la casa con `#portal=1&from=obelisk-sky&spawn=obelisco`.
 - Cada destino conoce su punto de llegada. El cliente valida y retira el fragmento al iniciar. El comedor usa la vista 79 y, si no está disponible, el hall (8). Una recarga usa la entrada habitual.
 - El origen declarado es informativo. El enlace no transmite cuentas, perfiles, claves, invitaciones, autorizaciones, relés, coordenadas ni direcciones de retorno.
 - Para mantener el perfil, elegí la misma cuenta en ambos mundos. Cada sitio administra su sesión. La primera vez puede pedir autorización o emparejamiento. Al regresar con una visita de extensión, La Crypta consulta la cuenta antes de publicar presencia. Ante diferencias o falta de respuesta permite elegir otra vez y conserva la visita anterior.
 - Continúan vigentes la autorización de juego de cuatro horas, el bloqueo por pestaña, la limpieza de presencia y voz al salir y la persistencia local y en Nostr.
 
-## Publicación futura
+## Publicación
 
-Fuera de las parejas locales, los botones quedan desactivados hasta definir en ambos builds la variable pública `VITE_CRYPTA_PORTAL_URL` con la URL HTTPS exacta de la casa virtual, incluida la ruta y su barra final cuando corresponda. Debe coincidir con la dirección que queda después de las redirecciones, sin parámetros, credenciales ni fragmentos. El destino de Sky es `https://sky.obelisk.ar/app`. Para desactivar el cruce público, compilar sin esa variable. No se necesita un nuevo servicio.
+El portal funciona sin configurar variables cuando los dos sitios publican las versiones compatibles en estas direcciones.
+
+| Sitio | Dirección predeterminada | Variable opcional de compilación |
+| --- | --- | --- |
+| Obelisk Sky | `https://sky.obelisk.ar/app` | `VITE_OBELISK_PORTAL_URL` |
+| La Crypta | `https://lacrypta.vercel.app/` | `VITE_CRYPTA_PORTAL_URL` |
+
+La Crypta usa la dirección de Sky como destino y la de la casa para reconocer su propia ubicación. Sky hace el recorrido inverso. Si se muda un sitio, actualizá su variable en los dos proyectos y recompilá. Para cambiar solo el destino de ida, definí `VITE_OBELISK_PORTAL_URL` en La Crypta. Para cambiar solo el regreso, definí `VITE_CRYPTA_PORTAL_URL` en Sky.
+
+Una variable ausente o en blanco conserva el valor predeterminado. Usá direcciones HTTPS completas, sin credenciales, parámetros ni fragmentos. Un destino inválido o del mismo origen desactiva el botón. Las parejas locales tienen prioridad.

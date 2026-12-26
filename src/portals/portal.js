@@ -3,7 +3,7 @@ import './portal.css'
 
 export function portal() {
   const here = new URL(location.href)
-  const sky = skyDestination(here, import.meta.env.VITE_CRYPTA_PORTAL_URL)
+  const sky = skyDestination(here, import.meta.env.VITE_OBELISK_PORTAL_URL, import.meta.env.VITE_CRYPTA_PORTAL_URL)
   const arriving = readArrival(here, history) && !!sky
   const button = document.createElement('button')
   button.id = 'sky-portal'

@@ -1,12 +1,15 @@
-// The two clients only agree on a route. Neither side can supply a URL or identity.
-export function skyDestination(here, home) {
+// Only deployment settings can override these URLs. The fragment carries no destination.
+export function skyDestination(here, sky, home) {
   if (here.protocol === 'http:' && ['127.0.0.1','localhost'].includes(here.hostname)) {
     const port = {'35187':'35175','5187':'5174'}[here.port]
     if (port) return 'http://'+here.hostname+':'+port+'/app/'
   }
-  if (home && here.protocol === 'https:' && here.origin+here.pathname === home)
-    return 'https://sky.obelisk.ar/app'
-  return null
+  const source = home?.trim() || 'https://lacrypta.vercel.app/'
+  if (here.protocol !== 'https:' || here.origin+here.pathname !== source) return null
+  const target = sky?.trim() || 'https://sky.obelisk.ar/app'
+  if (!URL.canParse(target)) return null
+  const url = new URL(target)
+  return url.protocol === 'https:' && url.origin+url.pathname === target && url.origin !== here.origin ? target : null
 }
 
 export function readArrival(url, history) {
