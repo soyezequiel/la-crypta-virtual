@@ -203,15 +203,17 @@ export function optics(renderer,scene,camera,{clusters,walls,sun,sky,night,setTe
    camera.updateProjectionMatrix()
    u.lens.value.set(1/camera.projectionMatrix.elements[0],1/camera.projectionMatrix.elements[5])
  }
+ // Only the diagnostic replay scales the two existing pixel budgets together.
+ let testScale=1
  const resize=()=>{
    const w=innerWidth,h=innerHeight
-   const ratio=Math.min(devicePixelRatio,profile.dpr,Math.sqrt(profile.pixels/(w*h)))
+   const ratio=testScale*Math.min(devicePixelRatio,profile.dpr,Math.sqrt(profile.pixels/(w*h)))
    renderer.setDrawingBufferSize(w,h,ratio)
    renderer.getDrawingBufferSize(u.size.value)
    hdr.setSize(u.size.value.x,u.size.value.y)
    for(const rt of accumulation)rt.setSize(u.size.value.x,u.size.value.y)
    // Never resize the canvas or allocate a new framebuffer during a gesture.
-   const scale=profile.motionPixels?Math.min(1,Math.sqrt(profile.motionPixels/(w*h))):ratio
+   const scale=profile.motionPixels?testScale*Math.min(1,Math.sqrt(profile.motionPixels/(w*h))):ratio
    const reduced=scale<ratio
    for(const rt of [travelHDR,travelColor]){
      rt.setSize(reduced?Math.max(1,Math.floor(w*scale)):1,reduced?Math.max(1,Math.floor(h*scale)):1)
@@ -275,7 +277,7 @@ export function optics(renderer,scene,camera,{clusters,walls,sun,sky,night,setTe
  }
  const budget=visibilityBudget()
  let index=0,submitMs=0
- function render(dt,cut=false,dynamic=false,plume=false,holdVideo=false){
+ function render(dt,cut=false,dynamic=false,plume=false,holdVideo=false,probe){
    if(plume)frame=Math.min(frame,4)
    if(dynamic)u.lens.value.set(1/camera.projectionMatrix.elements[0],1/camera.projectionMatrix.elements[5])
    const moved=lastPos.distanceToSquared(camera.position)>1e-9||lastRot.angleTo(camera.quaternion)>.00001
@@ -306,7 +308,11 @@ export function optics(renderer,scene,camera,{clusters,walls,sun,sky,night,setTe
      offsets[9]=((frame*.569840296%1)-.5)*1.8/u.size.value.y
    }
    view.update()
-   if(!frame && mirrors.active)mirrors.render(renderer,quality,clusters,fixed)
+   if(!frame && mirrors.active){
+     probe?.mark('visibility')
+     mirrors.render(renderer,quality,clusters,fixed)
+     probe?.mark('mirrors')
+   }
    const source=downsample?travelHDR:hdr
    try{
      view.select(quality,travel,level)
@@ -315,24 +321,35 @@ export function optics(renderer,scene,camera,{clusters,walls,sun,sky,night,setTe
      u.imageTex.value=source.texture
      u.attrs.value=source.textures[1]
      u.depth.value=source.depthTexture
+     probe?.mark('visibility')
+     probe?.beginGPU('scene')
      renderer.setRenderTarget(source)
      renderer.render(scene,camera)
      stats=renderer.info.render.triangles
+     probe?.endGPU()
+     probe?.scene(renderer.info.render.calls,stats)
    }finally{
      batches.restore()
      visibility.restore()
      camera.projectionMatrix.elements[8]=camera.projectionMatrix.elements[9]=0
    }
+   probe?.mark('visibility')
+   probe?.beginGPU('post')
    u.historyTex.value=accumulation[index].texture
    u.previous.value=meterTargets[index].texture
    index=1-index
    u.adapt.value=cut?1:1-Math.exp(-dt*2.4-frame*.06)
    renderer.setRenderTarget(meterTargets[index]);renderer.render(meter,screen)
    u.meter.value=meterTargets[index].texture
-   const output=downsample?travelColor:accumulation[index]
-   renderer.setRenderTarget(output);renderer.render(post,screen)
-   u.finalTex.value=output.texture
+   if(probe?.skipPost){
+     u.finalTex.value=source.texture
+   }else{
+     const output=downsample?travelColor:accumulation[index]
+     renderer.setRenderTarget(output);renderer.render(post,screen)
+     u.finalTex.value=output.texture
+   }
    renderer.setRenderTarget(null);renderer.render(present,screen)
+   probe?.endGPU()
    // The first still frame starts a new full-resolution history.
    if(!travel)frame++
    submitMs=performance.now()-start
@@ -359,6 +376,7 @@ export function optics(renderer,scene,camera,{clusters,walls,sun,sky,night,setTe
    await submitted(renderer.getContext())
  }
  return {render,u,mirrors,refreshShadows,resetView,addStatic,prepare,
+   setTestScale(scale){testScale=scale;resize()},
    inView:view.inView,
    setQuality,get quality(){return quality},get settled(){return frame>=profile.frames}}
 }

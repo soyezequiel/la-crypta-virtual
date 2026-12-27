@@ -45,6 +45,7 @@
     "bench:interactions": "node tools/interaction-scale.mjs && node tools/interaction-profile.mjs",
     "test:interaction-bench": "node tools/interaction-bench.mjs",
     "test:quality": "node tools/quality.mjs",
+    "test:fps": "node --test tools/frame-metrics.mjs && node tools/frame-test.mjs",
     "test:visibility": "node tools/visibility.mjs",
     "dev": "vite --host 127.0.0.1 --port 5187",
     "build": "vite build --base=./ && node tools/server-build.mjs",

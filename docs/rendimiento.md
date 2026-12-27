@@ -89,13 +89,25 @@ El dato `indexBytes` de `node tools/bench-walk.mjs dist performance 1 --wide --s
 
 ## Recortes durante cuadros lentos y prueba de 30 FPS
 
-### Medición en la PC de destino
+### Diagnóstico para 60 FPS
 
 Abrí el recorrido con `?prueba30=1` en la dirección. Si ya hay parámetros, agregá `&prueba30=1`. Conservá el perfil y el tamaño de ventana al comparar versiones. Se usan el perfil guardado o el recomendado, sin modificar las preferencias ni iniciar una sesión multijugador.
 
-La cámara recorre billar, hall, entrada al jardín y comedor, en los mismos trayectos que `tools/bench-walk.mjs`. Cada tramo dedica un segundo a estabilizar la imagen en movimiento y al menos cuatro segundos a tomar muestras. Cambiar de pestaña o redimensionar la ventana reinicia el tramo actual. El enlace de salida abre el recorrido habitual.
+La cámara recorre billar, hall, entrada al jardín y comedor, en los mismos trayectos que `tools/bench-walk.mjs`. Se descarta el primer segundo y se miden unos cuatro segundos por zona. Cambiar de pestaña reinicia la zona actual. Cambiar el tamaño de la ventana reinicia las cuatro para conservar la misma resolución. El enlace de salida abre el recorrido habitual.
 
-El panel muestra FPS promedio, percentil 95 del intervalo entre cuadros dibujados y resolución interna. Un promedio de 30 FPS puede incluir tirones. Para comprobar la regularidad, compará el p95 con 33,3 ms. El contador usa los tiempos de animación del navegador y el avance del renderizador, sin pedir lecturas de la GPU. Los resultados numéricos quedan en `window.crypta.frameTest`. Para medir mientras caminás libremente, usá `?fps=1`.
+El objetivo es 16,7 ms por cuadro. El panel admite pequeñas variaciones del reloj y marca en verde las zonas con promedio de al menos 59 FPS y p95 de hasta 18 ms. El p95 es el tiempo que no supera el 95 % de los intervalos entre cuadros dibujados. Se muestran también el peor intervalo y el tamaño interno de la imagen. El promedio general divide la cantidad total de intervalos por los segundos medidos en las cuatro zonas.
+
+Si alguna queda fuera del objetivo, la prueba elige entre ellas la de menor promedio y hace comparaciones adicionales. Ninguna modifica el promedio general ni el perfil guardado.
+
+1. Pausa el dibujo medio segundo y cuenta los callbacks de animación del navegador durante 1,5 segundos. Si sigue por debajo de 56 por segundo, revisá la configuración de energía, la carga del equipo y el navegador. El dato por sí solo no identifica la causa.
+2. Si faltan tiempos de GPU, repite el tramo sin el shader de efectos finales. La imagen puede verse más clara o con otros colores durante cinco segundos.
+3. Repite con los efectos originales a la mitad del ancho y alto internos, aproximadamente un cuarto de los píxeles. Una mejora orienta hacia el costo por píxel. Se destaca una suba de al menos 15 % y 3 FPS o una caída del p95 de al menos 25 % si superaba 20 ms y el promedio se mantiene dentro del 2 % o mejora. Repetí la prueba para confirmar la tendencia.
+
+**Informe técnico** muestra la mediana y el p95 por etapa de la zona seleccionada. Los tiempos del hilo principal incluyen las esperas del controlador durante el envío a WebGL. Si está disponible `EXT_disjoint_timer_query_webgl2`, se mide por separado la GPU en la escena principal y en exposición, efectos y presentación. Se consulta un cuadro de cada cinco sin bloquear el dibujo, se descartan consultas pendientes ante una discontinuidad y se requieren tres pares válidos por tramo. Las mediciones de GPU excluyen pasadas auxiliares como espejos. CPU y GPU trabajan en paralelo. Un valor de 0,0 ms puede estar por debajo de la precisión del reloj. Esta prueba individual no aísla red, avatares, voz, temperatura ni presión de memoria. Para medir mientras caminás o en multijugador, usá `?fps=1`.
+
+**Copiar informe** y **WhatsApp** usan el mismo texto con datos de navegador, sistema, gráfica informada por WebGL, hilos lógicos, tamaño de ventana, perfil y resultados. Si falla el portapapeles se selecciona el texto para copiarlo manualmente. Al abrir WhatsApp se le pasa el texto y el visitante elige a quién enviarlo. El informe no incluye la URL de la visita ni datos de sesión.
+
+Los cuatro tramos siguen disponibles en `window.crypta.frameTest`. El objeto `window.crypta.frameReport` agrega el diagnóstico, las comparaciones y el texto compartido. Ejecutá `npm run build` y `npm run test:fps` para verificar los cálculos y la interfaz en Chromium, incluida una simulación con ritmo reducido, sin temporizador de GPU ni portapapeles.
 
 ### Cambios en la carga de dibujo
 

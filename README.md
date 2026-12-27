@@ -68,6 +68,14 @@ Con el lanzador principal en marcha podés [ver el balcón desde el jardín](htt
 
 ## Calidad gráfica
 
+### Diagnóstico para 60 FPS
+
+Abrí la [prueba automática local](http://127.0.0.1:5188/?prueba30=1) o agregá `?prueba30=1` a la dirección de La Crypta. Mantené la pestaña activa durante 20 a 32 segundos después de la carga. El recorrido individual usa tu perfil actual y conserva tus preferencias. Si una zona queda por debajo del objetivo, compara el ritmo del navegador con la escena en pausa y el rendimiento de la zona a menor resolución. Si faltan tiempos directos de GPU también la prueba sin efectos finales.
+
+Al terminar, usá **Copiar informe** o **WhatsApp**. Podés revisar el mensaje en **Informe técnico** antes de compartirlo. En WhatsApp elegís el destinatario y confirmás el envío. La [guía de diagnóstico](docs/rendimiento.md#diagnóstico-para-60-fps) explica cómo interpretar los resultados.
+
+### Perfiles
+
 [Rendimiento: mediciones, límites y reproducción](docs/rendimiento.md). Después de `npm run build`, usá `npm run bench:world` para medir la entrada, la recarga y cinco recorridos en calidad Alta. `npm run test:assets` verifica la geometría compilada, los índices de movimiento y el servidor HTTP.
 
 Abrí **Ajustes → Calidad gráfica** desde el menú o al pausar el recorrido. El cambio se aplica en el momento y se guarda en ese navegador. **Restablecer** recupera el perfil recomendado y los demás ajustes iniciales.

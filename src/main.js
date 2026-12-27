@@ -321,6 +321,8 @@ async function start(){
   let test
   function draw(now){
     if(test&&!test.step(now))return
+    if(test?.idle){requestAnimationFrame(draw);return}
+    const probe=test?.probe
     const elapsed=(now-last)*.001
     const delta=Math.max(0,Math.min(.08,elapsed))
     last=now
@@ -345,6 +347,7 @@ async function start(){
     details.visible=pos.z<3.16 && pos.y<13.38 && pos.x<4.75
     sound.update()
     home.breeze.value=sound.breeze
+    probe?.mark('audio')
     const physics=simulate(viewer.quality,elapsed,!document.hidden&&!cut&&!viewer.settled)
     const modal=pay.active||mural.active
     const brewing=cafe.update(delta,state.active,modal,physics,sample)
@@ -352,6 +355,7 @@ async function start(){
     if(bottles.focused)$('#coffee').toggleAttribute('hidden',true)
     const kicking=futbol.update(now,sound)
     const rolling=table.update()||kicking
+    probe?.mark('simulation')
     if(state.active)state.prompt(sample)
     else state.portalPrompt()
     sample.pickup=null
@@ -363,7 +367,9 @@ async function start(){
     const before=renderer.info.render.frame
     const changed=smoke.update(now,layout.active)
     home.fireHeat.value=smoke.heat
-    window.crypta.tris=viewer.render(delta,cut,dynamic||trafficChanged||doorChanged,changed,pc.visible||cafe.steaming)
+    probe?.mark('world')
+    window.crypta.tris=viewer.render(delta,cut,dynamic||trafficChanged||doorChanged,changed,pc.visible||cafe.steaming,probe)
+    probe?.finish(renderer.info.render.frame!==before)
     trafficChanged=false
     cut=false
     if(++window.crypta.frames===2&&!test){$('#loading').hidden=true;$('#menu').hidden=false;document.body.classList.add('ready')}
