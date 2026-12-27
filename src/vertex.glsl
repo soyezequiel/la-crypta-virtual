@@ -14,6 +14,7 @@ flat varying vec2 rot;
 #endif
 #if !defined(MOVING) && !defined(PANE)
 attribute vec3 meshScale,meshOrigin;
+uniform bool smoothGrille;
 #endif
 void main(){
   mat=int(materialId+.5);
@@ -80,4 +81,9 @@ void main(){
     detail=12.*s*s*s;
   }
   gl_Position=projectionMatrix*viewMatrix*vec4(worldP,1.);
+#if !defined(MOVING) && !defined(PANE)
+  // In Balanced the five glass panes carry the dining room grille.
+  if(smoothGrille&&mat==43&&abs(worldP.x-3.53)<1.57&&abs(worldP.y-14.)<.83&&abs(worldP.z-4.73)<.79)
+    gl_Position=vec4(0.,0.,2.,1.);
+#endif
 }

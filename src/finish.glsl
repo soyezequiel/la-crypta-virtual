@@ -64,9 +64,11 @@ void main(){
   vec3 rgb=textureLod(imageTex,st,0.).rgb;
   vec4 props=texture(attrs,st);
   float exposure=texelFetch(meter,ivec2(0),0).r*exp2(bias);
+  // Composite the grille after tone mapping, including pixels backed by sky.
+  float grille=props.z< -1.5?props.x:0.;
   if(p.z< -118.) rgb=mix(sampleSky(ray),vec3(.009,.017,.042),night);
   else{
-    rgb*=contact(p,props.xyz,seed);
+    if(grille==0.)rgb*=contact(p,props.xyz,seed);
     #if REFLECTION_STEPS > 0
     if(props.w<.41&&props.z>0.&&p.z> -12.){
       vec3 refl=reflect(normalize(p),normalize(props.xyz));
@@ -104,6 +106,7 @@ void main(){
   film=mix(vec3(dot(film,vec3(.22,.7,.08))),film,1.15);
   film=pow(max(film,vec3(0.)),vec3(1.17));
   film*=mix(vec3(.93,.98,1.095),vec3(1.035,1.,.983),smoothstep(.01,.37,film.g));
+  film=mix(film,vec3(.003),grille);
   if(frame>0.){
     vec3 cached=texelFetch(historyTex,ivec2(gl_FragCoord.xy),0).rgb;
     film=mix(cached,film,1./(frame+1.));

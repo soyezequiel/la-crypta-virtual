@@ -1,4 +1,5 @@
 uniform sampler2D windowDepth;
+uniform bool smoothGrille;
 uniform mat4 windowMatrix;
 uniform sampler2D table, lm, panos;
 uniform sampler2D map0,map1,map2,map3,map4,nr0,nr1,nr2,nr3,nr4;
@@ -791,6 +792,30 @@ void main(){
   #ifdef PANE
     float opacity=.084+.55*pow(1.-nv,3.);
     gl_FragColor=vec4(env*.61+vec3(.012,.019,.024),opacity);
+    properties=vec4(0.);
+    #ifndef MOVING
+    if(smoothGrille&&mat==164&&abs(p.x-3.53)<1.57&&abs(p.y-14.)<.83&&abs(p.z-4.73)<.79){
+      // Five panes around the bay. Use the original rod spacing in metres.
+      float x=abs(p.x-3.53);
+      float u=x,stepX=.135;
+      if(p.y<14.02){
+        u=p.y-13.185;
+        stepX=.167;
+      }else if(x>1.08){
+        u=dot(vec2(x-1.08,14.78-p.y),vec2(.5178,.8555));
+        stepX=.1775;
+      }
+      vec2 period=vec2(stepX,.165);
+      vec2 q=vec2(u,p.z-4.65);
+      vec2 dist=abs(q-round(q/period)*period);
+      vec2 px=max(fwidth(q),vec2(.0001));
+      // Integrate a 12 mm rod over the pixel, even when thinner than a pixel.
+      vec2 cover=clamp((.006-dist)/px+.5,0.,1.)-clamp((-.006-dist)/px+.5,0.,1.);
+      float gap=(1.-cover.x)*(1.-cover.y);
+      // Reserve an impossible normal Z for the mask. Weight in linear light.
+      if(gap<1.)properties=vec4(1.-gap*gap,0.,-2.,1.);
+    }
+    #endif
     if(night>.0&&p.y<3.488&&p.x<2.9&&p.z>3.32&&p.z<5.94){
       float lit=exp(-3.*abs(p.z-4.48))+.37*exp(-8.*abs(p.z-5.34));
       gl_FragColor=vec4(vec3(2.9,.085,.009)*lit*(.09+texture(map1,p.xz*1.6).g),.93);
@@ -804,7 +829,6 @@ void main(){
     #ifdef MOVING
       if(lateral)gl_FragColor=vec4(.881,.886,.781,1.);
     #endif
-    properties=vec4(0.);
   #else
     if(n.z>.65&&distance(cameraPosition,p)<7.)color*=chairShade(p);
     gl_FragColor=vec4(max(color,vec3(0.)),1.);

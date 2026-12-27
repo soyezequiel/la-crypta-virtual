@@ -145,6 +145,7 @@ export function optics(renderer,scene,camera,{clusters,walls,sun,sky,night,setTe
    }
  }
  const aperture={windowDepth:{value:local.depthTexture},candleCenters:{value:candleCenters},chairFeet:{value:chairFeet},
+   smoothGrille:{value:quality==='balanced'},
    windowMatrix:{value:new T.Matrix4().multiplyMatrices(windowCam.projectionMatrix,windowCam.matrixWorldInverse)}}
  for(const {m} of clusters)Object.assign(m.material.uniforms,aperture)
  const batches=drawBatches(scene,clusters)
@@ -262,6 +263,7 @@ export function optics(renderer,scene,camera,{clusters,walls,sun,sky,night,setTe
    quality=name
    profile=profiles[name]
    u.useFXAA.value=!!profile.fxaa
+   u.smoothGrille.value=quality==='balanced'
    renderer.setRenderTarget(null)
    baked?.dispose()
    baked=null
@@ -315,7 +317,11 @@ export function optics(renderer,scene,camera,{clusters,walls,sun,sky,night,setTe
    view.update()
    if(!frame && mirrors.active){
      probe?.mark('visibility')
-     mirrors.render(renderer,quality,clusters,fixed)
+     // Reflections bypass the finish pass, so keep the original ironwork there.
+     const smooth=u.smoothGrille.value
+     u.smoothGrille.value=false
+     try{mirrors.render(renderer,quality,clusters,fixed)}
+     finally{u.smoothGrille.value=smooth}
      probe?.mark('mirrors')
    }
    const source=downsample?travelHDR:hdr
