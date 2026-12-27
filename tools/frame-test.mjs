@@ -28,6 +28,7 @@ try{
     await page.goto(server.resolvedUrls.local[0]+'?prueba30=1&keep=yes#cocina')
     await page.waitForSelector('#frame-test',{timeout:90000})
     const initial=await page.evaluate(()=>crypta.viewer.quality)
+    assert.equal(initial,'balanced')
     const label=mobile?'mobile':'desktop'
     console.log(label,'started')
     await page.screenshot({path:'work/fps-'+label+'-running.png',scale:'css'})
@@ -41,11 +42,11 @@ try{
     assert(report.rows.every(r=>r.count>10&&r.duration>=3900&&r.calls>0&&r.triangles>0&&r.timings.cpu.p95>0))
     if(mobile){
       assert(report.rows.every(r=>!r.gpu&&r.fps<40))
-      assert(report.replay)
+      assert(!report.replay&&report.comparison.includes('720p'))
       assert(report.baseline>12&&report.baseline<40)
       assert(report.diagnosis.includes('en pausa'))
       assert.equal(report.raw.size,report.worst.size)
-      assert(report.replay.size!==report.worst.size)
+      assert(report.rows.every(r=>Number(r.size.split('×')[0])>=720))
     }
     const link=new URL(await page.locator('#ft-wa').getAttribute('href'))
     console.log('URL length',link.href.length)

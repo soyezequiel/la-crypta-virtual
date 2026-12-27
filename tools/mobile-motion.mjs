@@ -7,6 +7,7 @@ const server=await preview({build:{outDir:process.argv[2]||'dist'},preview:{host
 const browser=await launchTestBrowser()
 try{
  const p=await browser.newPage({viewport:{width:800,height:360},deviceScaleFactor:3,isMobile:true,hasTouch:true})
+ await p.addInitScript(()=>localStorage.setItem('crypta.graphics.mobile','performance'))
  const errors=[]
  p.on('pageerror',e=>errors.push(e.message))
  p.on('console',m=>{if(/GL_INVALID|Shader Error|FRAMEBUFFER_INCOMPLETE|CONTEXT_LOST/.test(m.text()))errors.push(m.text())})

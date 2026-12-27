@@ -341,7 +341,7 @@ async function start(){
       }
       // A door animation is continuous motion. Keep the cheaper camera
       // pass active until it stops, even when the shadow map is refreshed.
-      if(doorChanged&&viewer.quality!=='performance')cut=true
+      if(doorChanged&&viewer.quality==='high')cut=true
     }
     const pos=camera.position
     details.visible=pos.z<3.16 && pos.y<13.38 && pos.x<4.75

@@ -80,17 +80,19 @@ Al terminar, usá **Copiar informe** o **WhatsApp**. Podés revisar el mensaje e
 
 Abrí **Ajustes → Calidad gráfica** desde el menú o al pausar el recorrido. El cambio se aplica en el momento y se guarda en ese navegador. **Restablecer** recupera el perfil recomendado y los demás ajustes iniciales.
 
-| Perfil | Uso | Resolución interna máxima | Efectos |
+| Perfil | Uso | Resolución interna | Efectos |
 | --- | --- | --- | --- |
-| Rendimiento | Predeterminado en celulares, Radeon integradas reconocidas y renderizado por software | 0,36 megapíxeles en movimiento y 0,6 al frenar | Texturas de materiales a 1024 px, sombras locales y reflejos del entorno. Se omiten los reflejos en pantalla y los rayos volumétricos. |
-| Equilibrada | Intermedio para ambos dispositivos | 1,35 megapíxeles | Texturas completas, reflejos en pantalla y luz volumétrica con menos muestras. |
-| Alta | Predeterminado en las demás computadoras | 3 megapíxeles | Calidad original con suavizado MSAA 4× y todos los efectos. |
+| Rendimiento | Menor carga gráfica | Hasta 0,36 megapíxeles en movimiento y 0,6 al frenar | Texturas de materiales a 1024 px, sombras locales y reflejos del entorno. Se omiten los reflejos en pantalla y los rayos volumétricos. |
+| Equilibrada | Predeterminada en computadoras y celulares | Objetivo de 1,14 megapíxeles con un piso de 720p | Texturas completas, suavizado FXAA, reflejos en pantalla y luz volumétrica con menos muestras. |
+| Alta | Máximo detalle | Hasta 3 megapíxeles | Calidad original con suavizado MSAA 4× y todos los efectos. |
+
+**Equilibrada** simplifica los modelos al caminar, girar o mover puertas. Al detenerte recupera la geometría original. Con una ventana de 1470 × 776 a escala 2× dibuja a 1470 × 776 durante el recorrido. Adapta el tamaño a la proporción de la pantalla y conserva al menos 720 píxeles en el lado corto y 1280 en el largo dentro de los límites de WebGL. Podés [comparar las capturas](https://lacrypta.vercel.app/comparar.html).
 
 Al iniciar en **Rendimiento**, el visor descarga las texturas de materiales en WebP de 1024 px. Si elegís Equilibrada o Alta, carga las originales antes de cambiar de perfil. Los tres perfiles requieren WebGL 2 y el mismo atlas de iluminación.
 
 Al caminar, girar o mover una puerta, **Rendimiento** simplifica la geometría y limita la resolución interna a 360.000 píxeles y un píxel por píxel CSS. Al frenar, recupera el detalle y suaviza la imagen en seis cuadros. Los controles y los textos mantienen su resolución. También funciona si cambiás a Rendimiento desde Ajustes, sin recargar. La primera vez puede tardar un momento en preparar los modelos.
 
-La selección inicial usa el nombre de la gráfica que informa WebGL. Si el navegador oculta ese dato, podés elegir el perfil manualmente. Para medir en tu PC, agregá `?fps=1` a la dirección y girá en el salón de billar o caminá por el jardín. El contador se oculta cuando el visor deja de dibujar.
+Si ya elegiste una calidad, el navegador conserva tu elección. **Restablecer** vuelve a Equilibrada. Para medir en tu PC, agregá `?fps=1` a la dirección y girá en el salón de billar o caminá por el jardín. El contador se oculta cuando el visor deja de dibujar.
 
 ## Probar en el celular
 

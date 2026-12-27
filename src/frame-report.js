@@ -23,12 +23,12 @@ export function makeReport(rows,tests,device,quality,night){
   const extra=Math.max(0,1000/worst.fps-1000/60)
   const diagnosis=diagnose(worst,tests)
   const compare=(r,label)=>label+' '+fixed(r.fps)+' FPS (p95 '+fixed(r.p95)+' ms)'
-  const comparison=replay?['Escena en pausa '+fixed(baseline)+' FPS',
-    raw&&compare(raw,'sin efectos finales'),compare(replay,'a '+replay.size)].filter(Boolean).join(' · ')+'.':''
+  const comparison=baseline!==undefined?['Escena en pausa '+fixed(baseline)+' FPS',
+    raw&&compare(raw,'sin efectos finales'),replay?compare(replay,'a '+replay.size):'Ya está cerca del mínimo de 720p'].filter(Boolean).join(' · ')+'.':''
   const headline=ok?'Objetivo alcanzado':worst.name+' · '+fixed(worst.fps)+' FPS'
   const gap=ok?'':worst.fps<59?'Hay que ahorrar '+fixed(extra)+' ms por cuadro para llegar a 60 FPS.':
     'El 5% más lento tarda al menos '+fixed(worst.p95)+' ms por cuadro.'
-  const advice=ok||baseline<56?'':quality!=='performance'?'Probá Rendimiento y repetí la prueba.':''
+  const advice=!ok&&quality==='high'&&!(baseline<56)?'Probá Equilibrada para mantener al menos 720p.':''
   const hardware=device.system+' · '+device.browser+' · '+device.threads+' hilos lógicos'
   const setup=profiles[quality]+' · '+(night?'Noche':'Día')+' · '+device.viewport+' @'+device.dpr+'x'
   const gpuRows=rows.filter(r=>r.gpu)

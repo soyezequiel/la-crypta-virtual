@@ -130,7 +130,7 @@ export function controls(walker,viewer,go,views,sound,connect,recommended,destin
   quality.value=viewer.quality
   const hints={
     performance:'Al caminar o girar baja el detalle. Al frenar vuelve la nitidez.',
-    balanced:'Resolución intermedia con sombras y reflejos simplificados.',
+    balanced:'Desde 720p con FXAA y texturas completas. Al frenar vuelve el detalle de los modelos.',
     high:'Máximo detalle, reflejos y suavizado de bordes.'
   }
   async function applyQuality(reset=false){

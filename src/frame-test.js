@@ -135,8 +135,19 @@ export function frameTest(app){
   document.addEventListener('visibilitychange',restart)
   window.addEventListener('resize',resized)
   function reduced(){
-    phase='resolution'
     viewer.setTestScale(.5)
+    // A narrow screen can already be at the Balanced minimum. A repeat at
+    // nearly identical resolution can't isolate the cost of shading pixels.
+    if(viewer.quality==='balanced'){
+      const [w,h]=rows[route].size.split('×').map(Number)
+      const {x,y}=viewer.u.size.value
+      if(x*y>=.95*w*h){
+        viewer.setTestScale(1)
+        finish()
+        return
+      }
+    }
+    phase='resolution'
   }
   function complete(){
     const {width,height}=viewer.u.imageTex.value.image
@@ -159,6 +170,9 @@ export function frameTest(app){
       replay=result
       viewer.setTestScale(1)
     }
+    finish()
+  }
+  function finish(){
     document.removeEventListener('visibilitychange',restart)
     window.removeEventListener('resize',resized)
     const report=makeReport(rows,{baseline,raw,replay},deviceInfo(gl),viewer.quality,!!viewer.u.night.value)
@@ -194,11 +208,11 @@ export function frameTest(app){
       samples.push(sample)
       previous=now
       if(now-start>=5000)complete()
-      if(phase==='done')return !!replay // redraw once at the original resolution
+      if(phase==='done')return baseline!==undefined // redraw once at the original resolution
     }
     if(phase==='idle'){
       idle(now)
-      if(phase==='idle')return true
+      if(phase==='idle'||phase==='done')return true
     }
     if(start===undefined){
       const [id,a,b]=paths[route]

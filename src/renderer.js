@@ -1,11 +1,12 @@
 import {drawBatches} from './draw-batches.js'
 import {surfaceOrder} from './surface-order.js'
 import * as T from 'three'
+import {FXAAShader} from 'three/addons/shaders/FXAAShader.js'
 import {sceneVisibility} from './scene-visibility.js'
 import {visibilityBudget} from './visibility-budget.js'
 import {createMirrors} from './mirrors'
 import {shadowRegions} from './shadow-regions.js'
-import {profiles} from './quality'
+import {profiles,renderRatio} from './quality'
 import {prepareFixtures} from './motion-detail.js'
 import meteor from './meteor.glsl?raw'
 import finish from './finish.glsl?raw'
@@ -189,10 +190,14 @@ export function optics(renderer,scene,camera,{clusters,walls,sun,sky,night,setTe
  }
  // Integrate subpixel samples only for a stationary camera, with no ghosting when moving.
  const accumulation=[target(1,1,{depthBuffer:false}),target(1,1,{depthBuffer:false})]
- Object.assign(u,{historyTex:{value:null},frame:{value:0},finalTex:{value:null}})
- const present=quad(`varying vec2 st;uniform sampler2D finalTex;
+ Object.assign(u,{historyTex:{value:null},frame:{value:0},finalTex:{value:null},useFXAA:{value:!!profile.fxaa}})
+ // Reuse Three's FXAA functions in the existing display pass, before grain
+ // and output conversion. No extra full-size render target or draw call.
+ const fxaa=FXAAShader.fragmentShader
+ const present=quad(`varying vec2 st;uniform sampler2D finalTex;uniform bool useFXAA;
+ ${fxaa.slice(fxaa.indexOf('#define EDGE_STEP_COUNT'),fxaa.lastIndexOf('void main('))}
  void main(){
-   vec3 rgb=texture(finalTex,st).rgb;
+   vec3 rgb=useFXAA?ApplyFXAA(finalTex,1./vec2(textureSize(finalTex,0)),st).rgb:texture(finalTex,st).rgb;
    float grain=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))-.5;
    gl_FragColor=vec4(linearToOutputTexel(vec4(rgb,1.)).rgb+grain*.009,1.);
  }`,u)
@@ -203,11 +208,11 @@ export function optics(renderer,scene,camera,{clusters,walls,sun,sky,night,setTe
    camera.updateProjectionMatrix()
    u.lens.value.set(1/camera.projectionMatrix.elements[0],1/camera.projectionMatrix.elements[5])
  }
- // Only the diagnostic replay scales the two existing pixel budgets together.
+ // Only the diagnostic replay requests a lower resolution.
  let testScale=1
  const resize=()=>{
-   const w=innerWidth,h=innerHeight
-   const ratio=testScale*Math.min(devicePixelRatio,profile.dpr,Math.sqrt(profile.pixels/(w*h)))
+   const w=Math.max(1,innerWidth),h=Math.max(1,innerHeight)
+   const ratio=renderRatio(profile,w,h,testScale,renderer.capabilities.maxTextureSize)
    renderer.setDrawingBufferSize(w,h,ratio)
    renderer.getDrawingBufferSize(u.size.value)
    hdr.setSize(u.size.value.x,u.size.value.y)
@@ -234,8 +239,7 @@ export function optics(renderer,scene,camera,{clusters,walls,sun,sky,night,setTe
    let material
    try{
      let resources
-     if(name==='performance')resources=prepareMotion()
-     else if(quality==='performance'){
+     if(name!=='performance'&&quality==='performance'){
        // Keep the compact textures bound while the full maps upload. Both
        // desktop profiles share this work, even on rapid selection changes.
        upgrading??=loadOriginals().then(async textures=>{
@@ -247,7 +251,7 @@ export function optics(renderer,scene,camera,{clusters,walls,sun,sky,night,setTe
        }).finally(()=>{upgrading=null})
        resources=upgrading
      }
-     const prepared=await Promise.all([prepareEffects(name),resources])
+     const prepared=await Promise.all([prepareEffects(name),resources,profiles[name].motion&&prepareMotion()])
      material=prepared[0]
    }catch(e){
      if(requested!==name)return
@@ -257,6 +261,7 @@ export function optics(renderer,scene,camera,{clusters,walls,sun,sky,night,setTe
    if(requested!==name||name===quality)return
    quality=name
    profile=profiles[name]
+   u.useFXAA.value=!!profile.fxaa
    renderer.setRenderTarget(null)
    baked?.dispose()
    baked=null
@@ -281,7 +286,7 @@ export function optics(renderer,scene,camera,{clusters,walls,sun,sky,night,setTe
    if(plume)frame=Math.min(frame,4)
    if(dynamic)u.lens.value.set(1/camera.projectionMatrix.elements[0],1/camera.projectionMatrix.elements[5])
    const moved=lastPos.distanceToSquared(camera.position)>1e-9||lastRot.angleTo(camera.quaternion)>.00001
-   const travel=quality==='performance'&&!cut&&(moved||view.doorsChanged())
+   const travel=profile.motion&&!cut&&(moved||view.doorsChanged())
    const downsample=travel&&travelHDR.width>1
    if(dynamic||cut||moved||travel){
      frame=0
@@ -364,7 +369,7 @@ export function optics(renderer,scene,camera,{clusters,walls,sun,sky,night,setTe
    renderer.setRenderTarget(null)
    compiling.push(renderer.compileAsync(present,screen))
    // Decode the lighter fixtures while the driver prepares the shaders.
-   if(quality==='performance')compiling.push(prepareMotion())
+   if(profile.motion)compiling.push(prepareMotion())
    compiling.push(prepareImages(renderer,scene))
    await Promise.all(compiling)
    // Do the first program queries before any draw has queued work that

@@ -63,7 +63,7 @@ try{
    const errors=[]
    p.on('pageerror',e=>errors.push(e.message))
    p.on('console',m=>{if(/GL_INVALID|Shader Error|FRAMEBUFFER_INCOMPLETE/.test(m.text()))errors.push(m.text())})
-   await p.addInitScript(q=>localStorage.setItem('crypta.graphics.desktop',q),quality)
+   await p.addInitScript(q=>localStorage.setItem('crypta.graphics.'+(q==='performance'?'mobile':'desktop'),q),quality)
    await p.goto(server.resolvedUrls.local[0])
    await p.waitForFunction(n=>window.shadowErrors?.length===n,mobile?1:2,{timeout:90000})
    for(const results of await p.evaluate(()=>window.shadowErrors)){
