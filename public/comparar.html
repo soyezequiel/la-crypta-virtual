@@ -1,0 +1,346 @@
+<!DOCTYPE html>
+<html lang="es-AR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow"><link rel="icon" href="./arch.svg"><meta name="theme-color" content="#15130f">
+<title>La Crypta · Comparación de calidad gráfica</title>
+<style>
+:root{font:15px/1.4 system-ui,sans-serif;color:#fff8ed;background:#15130f;color-scheme:dark;--gold:#ffd294;--rule:#413b32}
+*{box-sizing:border-box}
+body{margin:0}
+main{max-width:1440px;margin:auto;padding:22px 3.4vw}
+header,.brand,nav,.bar,.metrics{display:flex;align-items:center;gap:14px}
+header,.bar,.metrics{justify-content:space-between;flex-wrap:wrap}
+header{padding-bottom:15px;border-bottom:1px solid var(--rule)}
+.brand{font-weight:700;font-size:21px;gap:9px;white-space:nowrap}
+.brand img{width:24px}
+header small{font-size:14px;color:#d8cbbb}
+.bar{padding:17px 0;gap:12px}
+nav{gap:4px}
+button,select{font:inherit;font-weight:500;color:inherit;cursor:pointer;min-height:44px;border-radius:24px;background:none;border:1px solid transparent;padding:7px 15px}
+select{background:#26221c;border-color:#554834;padding-right:8px}
+button:hover{background:#302a23}
+button[aria-pressed=true]{background:var(--gold);color:#261c10}
+button:focus-visible,select:focus-visible,#frame:focus-visible{outline:2px solid var(--gold);outline-offset:3px}
+figure{margin:0}
+#frame{max-width:100%;width:min(100%,max(820px,calc((100vh - 345px)*1.89433)));margin:auto;position:relative;aspect-ratio:1470/776;overflow:hidden;cursor:ew-resize;touch-action:pan-y pinch-zoom;user-select:none;border-radius:12px;background:#29251d;--split:50%}
+#frame img{height:100%;width:100%;position:absolute;inset:0;pointer-events:none}
+#original{clip-path:inset(0 calc(100% - var(--split)) 0 0)}
+#grip{position:absolute;top:0;bottom:0;left:var(--split);width:2px;transform:translateX(-50%);background:white;box-shadow:0 0 6px #0006}
+#grip span{left:50%;top:50%;transform:translate(-50%,-50%);width:40px;height:40px;background:white;border-radius:50%;position:absolute;display:grid;place-items:center;color:#211a14;box-shadow:0 2px 14px #0004}
+#frame strong{position:absolute;top:14px;padding:6px 12px;background:#15120dec;color:var(--gold);border-radius:6px;font-size:13px;pointer-events:none}
+#frame .a{left:14px;color:white}
+#frame .b{right:14px}
+figcaption{text-align:center;font-size:13px;margin-top:8px;color:#c9bfb2}
+.metrics{padding:14px 0;border-bottom:1px solid var(--rule);font-variant-numeric:tabular-nums}
+.metrics b{font-size:19px;color:var(--gold)}
+p{max-width:100ch;margin:12px 0;color:#c9bfb2;font-size:13px}
+@media(max-width:700px){
+main{padding:15px 12px}header{gap:4px}header small{width:100%;font-size:13px}
+nav,select{width:100%;font-size:13px;min-width:0}nav{justify-content:space-between;gap:0}button{padding:5px 6px}select{font-size:16px;padding:6px 9px}header{padding-bottom:10px}.bar{padding:9px 0 13px;gap:9px}
+#frame strong{font-size:10px;top:5px;padding:4px 6px}#frame .a{left:5px}#frame .b{right:5px}
+.metrics{gap:4px;font-size:14px}.metrics b{font-size:17px}
+}
+#frame[aria-busy=true] img{opacity:.33}
+#notice{display:flex;position:absolute;inset:0;align-items:center;justify-content:center;background:#15130fd9;gap:6px;flex-direction:column;text-align:center;padding:10px}
+#notice button{border-color:var(--gold)}
+[hidden]{display:none!important}
+.switch{display:flex;align-items:center;justify-content:center;gap:6px;margin-top:12px}
+.switch button{border-color:#584f45;min-width:94px}
+.switch button[aria-pressed=true]{background:#ffe6c1}
+#grip span{width:44px;height:44px}
+#grip.end span{display:none}
+@media(max-width:700px){
+.switch{font-size:14px}
+.switch button{min-width:0;flex:1}
+figcaption{font-size:12px}
+.metrics{flex-direction:column;align-items:flex-start}
+#desc{margin-top:10px}
+}
+@media(max-width:355px){nav{font-size:12px}button{padding-inline:4px}.switch{font-size:13px}}
+</style>
+<body><main>
+<header><div class="brand"><img src="./arch.svg" alt="">La Crypta</div><small>Calidad gráfica al caminar</small></header>
+<div class="bar">
+<nav aria-label="Elegir ambiente"><button>Billar</button><button>Hall</button><button>Jardín</button><button>Comedor</button></nav>
+<select id="variant" aria-label="Variante de la derecha">
+<option value="mixtaFX776">1470 × 776 · FXAA</option>
+<option value="mixtaFX720">1364 × 720 · FXAA</option>
+<option value="mixta776">1470 × 776 sin suavizado</option>
+<option value="mixta720">1364 × 720 sin suavizado</option>
+<option value="alta720">Alta · 1364 × 720 · MSAA 4×</option>
+</select>
+</div>
+<figure>
+<div id="frame" aria-busy="true" tabindex="0" role="slider" aria-label="Porcentaje visible del perfil Alta" aria-valuenow="50" aria-valuemin="0" aria-valuemax="100">
+<img id="proposal" draggable="false" alt=""><img id="original" draggable="false" alt="">
+<div id="grip" aria-hidden="true"><span><svg viewBox="0 0 28 24" width="27"><path d="M10 6l-6 6 6 6m8-12 6 6-6 6" stroke="currentColor" stroke-width="2" fill="none"/></svg></span></div>
+<strong class="a">Alta · 2383 × 1258</strong><strong class="b"></strong>
+<div id="notice" role="status"><span>Cargando capturas…</span><button hidden type="button">Reintentar</button></div>
+</div>
+<div class="switch" role="group" aria-label="Vista de la comparación">
+<button data-pos="100">Alta</button><button data-pos="50">Comparar</button><button data-pos="0">Variante</button>
+</div>
+<figcaption>Arrastrá la línea o tocá un botón para ver la imagen completa.</figcaption>
+</figure>
+<div class="metrics" role="status"><b id="delta"></b><span id="counts"></span><span id="time"></span></div>
+<p id="desc"></p>
+<p>Capturas del recorrido a la misma altura y posición de cámara. Los triángulos son promedios de la escena por cuadro. Los tiempos de GPU se midieron en una RTX 3080 Ti. El rendimiento de la Mac M2 puede diferir.</p>
+</main>
+<script>
+const data={
+  "alta": [
+    {
+      "width": 2383,
+      "height": 1258,
+      "tri": 2106919,
+      "gpu": 5.737,
+      "photo": "./comparar-720p/alta-0.jpg"
+    },
+    {
+      "width": 2383,
+      "height": 1258,
+      "tri": 1736683,
+      "gpu": 4.856,
+      "photo": "./comparar-720p/alta-1.jpg"
+    },
+    {
+      "width": 2383,
+      "height": 1258,
+      "tri": 1246181,
+      "gpu": 4.8375,
+      "photo": "./comparar-720p/alta-2.jpg"
+    },
+    {
+      "width": 2383,
+      "height": 1258,
+      "tri": 2710913,
+      "gpu": 6.2235,
+      "photo": "./comparar-720p/alta-3.jpg"
+    }
+  ],
+  "alta720": [
+    {
+      "width": 1364,
+      "height": 720,
+      "tri": 2106919,
+      "gpu": 3.872,
+      "photo": "./comparar-720p/alta720-0.jpg"
+    },
+    {
+      "width": 1364,
+      "height": 720,
+      "tri": 1736683,
+      "gpu": 3.161,
+      "photo": "./comparar-720p/alta720-1.jpg"
+    },
+    {
+      "width": 1364,
+      "height": 720,
+      "tri": 1246181,
+      "gpu": 2.9225,
+      "photo": "./comparar-720p/alta720-2.jpg"
+    },
+    {
+      "width": 1364,
+      "height": 720,
+      "tri": 2710913,
+      "gpu": 4.541,
+      "photo": "./comparar-720p/alta720-3.jpg"
+    }
+  ],
+  "mixta720": [
+    {
+      "width": 1364,
+      "height": 720,
+      "tri": 827217,
+      "gpu": 2.077,
+      "photo": "./comparar-720p/mixta720-0.jpg"
+    },
+    {
+      "width": 1364,
+      "height": 720,
+      "tri": 773596,
+      "gpu": 1.699,
+      "photo": "./comparar-720p/mixta720-1.jpg"
+    },
+    {
+      "width": 1364,
+      "height": 720,
+      "tri": 637702,
+      "gpu": 1.476,
+      "photo": "./comparar-720p/mixta720-2.jpg"
+    },
+    {
+      "width": 1364,
+      "height": 720,
+      "tri": 1031415,
+      "gpu": 2.209,
+      "photo": "./comparar-720p/mixta720-3.jpg"
+    }
+  ],
+  "mixtaFX720": [
+    {
+      "width": 1364,
+      "height": 720,
+      "tri": 827217,
+      "gpu": 2.042,
+      "photo": "./comparar-720p/mixtaFX720-0.jpg"
+    },
+    {
+      "width": 1364,
+      "height": 720,
+      "tri": 773596,
+      "gpu": 1.6585,
+      "photo": "./comparar-720p/mixtaFX720-1.jpg"
+    },
+    {
+      "width": 1364,
+      "height": 720,
+      "tri": 637702,
+      "gpu": 1.4835,
+      "photo": "./comparar-720p/mixtaFX720-2.jpg"
+    },
+    {
+      "width": 1364,
+      "height": 720,
+      "tri": 1031415,
+      "gpu": 2.201,
+      "photo": "./comparar-720p/mixtaFX720-3.jpg"
+    }
+  ],
+  "mixtaFX776": [
+    {
+      "width": 1470,
+      "height": 776,
+      "tri": 827217,
+      "gpu": 2.135,
+      "photo": "./comparar-720p/mixtaFX776-0.jpg"
+    },
+    {
+      "width": 1470,
+      "height": 776,
+      "tri": 773596,
+      "gpu": 1.768,
+      "photo": "./comparar-720p/mixtaFX776-1.jpg"
+    },
+    {
+      "width": 1470,
+      "height": 776,
+      "tri": 637702,
+      "gpu": 1.5515,
+      "photo": "./comparar-720p/mixtaFX776-2.jpg"
+    },
+    {
+      "width": 1470,
+      "height": 776,
+      "tri": 1031415,
+      "gpu": 2.283,
+      "photo": "./comparar-720p/mixtaFX776-3.jpg"
+    }
+  ],
+  "mixta776": [
+    {
+      "width": 1470,
+      "height": 776,
+      "tri": 827217,
+      "gpu": 2.152,
+      "photo": "./comparar-720p/mixta776-0.jpg"
+    },
+    {
+      "width": 1470,
+      "height": 776,
+      "tri": 773596,
+      "gpu": 1.731,
+      "photo": "./comparar-720p/mixta776-1.jpg"
+    },
+    {
+      "width": 1470,
+      "height": 776,
+      "tri": 637702,
+      "gpu": 1.55,
+      "photo": "./comparar-720p/mixta776-2.jpg"
+    },
+    {
+      "width": 1470,
+      "height": 776,
+      "tri": 1031415,
+      "gpu": 2.268,
+      "photo": "./comparar-720p/mixta776-3.jpg"
+    }
+  ]
+}
+const find=s=>document.querySelector(s)
+const buttons=[...document.querySelectorAll('nav button')]
+const frame=find('#frame'),variant=find('#variant')
+const fmt=n=>n.toLocaleString('es-AR')
+const ms=n=>n.toFixed(2).replace('.',',')
+const views=[...document.querySelectorAll('.switch button')]
+let room=3,split=50,request=0
+function updateSplit(x){
+ split=Math.max(0,Math.min(x,100))
+ views.forEach(b=>b.setAttribute('aria-pressed',b.dataset.pos==='50'?split>0&&split<100:split===Number(b.dataset.pos)))
+ find('#grip').classList.toggle('end',split===0||split===100)
+ frame.style.setProperty('--split',split+'%')
+ frame.setAttribute('aria-valuenow',Math.round(split))
+ find('.a').hidden=split*frame.clientWidth/100<find('.a').textContent.length*(innerWidth<701?6:8)+30
+ find('.b').hidden=(100-split)*frame.clientWidth/100<find('.b').textContent.length*(innerWidth<701?6:8)+30
+}
+function load(src){
+ const image=new Image()
+ return new Promise((resolve,reject)=>{
+   image.onload=()=>resolve(image)
+   image.onerror=reject
+   image.src=src
+ })
+}
+async function show(){
+ const id=++request
+ const notice=find('#notice')
+ const retry=find('#notice button')
+ notice.hidden=false
+ retry.hidden=true
+ find('#notice span').textContent='Cargando capturas…'
+ frame.setAttribute('aria-busy','true')
+ find('.metrics').hidden=find('#desc').hidden=true
+ const mode=variant.value
+ const ref=data.alta[room],test=data[mode][room]
+ buttons.forEach((b,i)=>b.setAttribute('aria-pressed',i===room))
+ try{
+   const images=await Promise.all([load(ref.photo),load(test.photo)])
+   if(id!==request)return
+   for(const [i,key] of ['original','proposal'].entries()){
+     const img=images[i]
+     img.id=key
+     img.alt=buttons[room].textContent+' · '+(i?variant.selectedOptions[0].textContent:'Alta')
+     img.draggable=false
+     find('#'+key).replaceWith(img)
+   }
+ }catch{
+   if(id===request){
+     find('#notice span').textContent='No se pudieron cargar las capturas.'
+     retry.hidden=false
+   }
+   return
+ }
+ notice.hidden=true
+ frame.setAttribute('aria-busy','false')
+ find('.metrics').hidden=find('#desc').hidden=false
+ find('.b').textContent=(mode==='alta720'?'Alta':mode.includes('FX')?'FXAA':'Sin filtro')+' · '+test.width+' × '+test.height
+ const delta=Math.round(100*(1-test.tri/ref.tri))
+ find('#delta').textContent=buttons[room].textContent+' · '+(delta?delta+' % menos triángulos':'Misma geometría')
+ find('#counts').textContent=fmt(ref.tri)+' → '+fmt(test.tri)+' triángulos por cuadro'
+ find('#time').textContent='RTX 3080 Ti · '+ms(ref.gpu)+' → '+ms(test.gpu)+' ms'
+ find('#desc').textContent=mode==='alta720'?'Solo cambia la resolución. Se mantienen los modelos originales, los efectos de Alta y el suavizado MSAA 4×.':
+ 'La variante conserva las texturas originales, simplifica la geometría al caminar y usa los efectos de Equilibrada. '+(mode.includes('FX')?'FXAA suaviza los bordes al final del dibujo.':'Se omite el suavizado durante el movimiento.')
+ updateSplit(split)
+}
+buttons.forEach((b,i)=>b.onclick=()=>{room=i;show()})
+variant.onchange=show
+find('#notice button').onclick=show
+views.forEach(b=>b.onclick=()=>updateSplit(Number(b.dataset.pos)))
+const pointer=e=>{const r=frame.getBoundingClientRect();updateSplit((e.clientX-r.left)/r.width*100)}
+frame.onpointerdown=e=>{if(!e.isPrimary||e.button!==0||!find('#notice').hidden)return;frame.setPointerCapture(e.pointerId);pointer(e)}
+frame.onpointermove=e=>{if(frame.hasPointerCapture(e.pointerId))pointer(e)}
+frame.onkeydown=e=>{const next={ArrowLeft:split-5,ArrowRight:split+5,Home:0,End:100}[e.key];if(next!==undefined){e.preventDefault();updateSplit(next)}}
+window.onresize=()=>updateSplit(split)
+show()
+</script></body></html>
