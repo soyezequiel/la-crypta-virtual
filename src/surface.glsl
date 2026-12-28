@@ -358,7 +358,11 @@ void main(){
     bool entry=p.z<3.46&&p.z>3.31&&p.x>6.207&&p.y>6.721&&p.y<12.94;
     bool chevrons=entry&&p.y>7.978;
     vec2 grainAxis=entry?vec2(p.x+p.y,p.y-p.x)*.70710678:p.xy;
-    vec2 tilesXY=grainAxis/(entry?.219:.226);
+    // Take derivatives before the per-board rotations and UV offsets.
+    // Crossing a board boundary must not select a different texture mip.
+    vec2 dx=dFdx(grainAxis),dy=dFdy(grainAxis);
+    float pitch=entry?.219:.226;
+    vec2 tilesXY=grainAxis/pitch;
     vec2 tile=floor(tilesXY);
     vec2 q=fract(tilesXY);
     bool across=mod(tile.x+tile.y,2.)>.5;
@@ -377,11 +381,16 @@ void main(){
       strips=1.;
     }
     vec2 offset=fract(vec2(13.391,5.134)*sin(dot(tile,vec2(1.78,13.17))+grain*7.944));
-    vec2 samplePos=(across?grainAxis.yx:grainAxis)*vec2(.665,1.55);
-    vec2 oakUv=samplePos+offset;
-    float tone=textureGrad(map0,oakUv,dFdx(samplePos),dFdy(samplePos)).r;
-    vec2 edge=abs(fract(vec2(q.x,q.y*strips))-.5);
-    float joint=max(smoothstep(.493,.5,edge.x),smoothstep(.468,.5,edge.y));
+    if(across){dx=dx.yx;dy=dy.yx;}
+    vec2 grainScale=vec2(.665,1.55);
+    vec2 oakUv=(across?grainAxis.yx:grainAxis)*grainScale+offset;
+    float tone=textureGrad(map0,oakUv,dx*grainScale,dy*grainScale).r;
+    // Average narrow seams over one pixel, including grazing views.
+    vec2 span=max((abs(dx)+abs(dy))*vec2(1.,entry?4.:5.)/pitch,vec2(.0001));
+    vec2 edge=.5-abs(fract(vec2(q.x,q.y*strips))-.5);
+    vec2 width=vec2(.0035,.016);
+    vec2 seam=clamp((width-edge)/span+.5,0.,1.)-clamp((-width-edge)/span+.5,0.,1.);
+    float joint=max(seam.x,seam.y);
     float panel=fract(sin(dot(tile,vec2(38.37,28.39)))*718.);
     float shade=.72+.25*panel+.26*offset.y+.068*float(across);
     if(entry)shade*=.77+.335*offset.y+.144*panel;

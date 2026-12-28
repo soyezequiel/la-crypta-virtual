@@ -1,4 +1,4 @@
-import {rememberQuality} from './quality'
+import {rememberQuality,motionQuality} from './quality'
 import {photoStart,detailView} from './photo-view'
 import {microphone} from './microphone.js'
 const stops=[
@@ -127,29 +127,45 @@ export function controls(walker,viewer,go,views,sound,connect,recommended,destin
   $('#expand').onclick=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()
   if(!document.fullscreenEnabled)$('#expand').hidden=true
   const quality=$('#quality')
-  quality.value=viewer.quality
+  quality.value=viewer.automatic?'auto':viewer.quality
   const hints={
     performance:'Al caminar o girar baja el detalle. Al frenar vuelve la nitidez.',
     balanced:'Desde 720p con FXAA y texturas completas. Al frenar vuelve el detalle de los modelos.',
     high:'Máximo detalle, reflejos y suavizado de bordes.'
   }
-  async function applyQuality(reset=false){
-    const name=quality.value
-    const hint=$('#qualityHint')
+  const hint=$('#qualityHint'),measure=motionQuality()
+  let request=0,pending=false
+  function describe(){
+    const name=viewer.quality
+    hint.textContent=viewer.automatic
+      ?'Perfil actual · '+quality.querySelector('[value="'+name+'"]').textContent+'. Se ajusta al caminar y mantiene al menos 720p.'
+      :hints[name]
+  }
+  async function applyQuality(adjustment){
+    const token=++request,auto=quality.value==='auto'
+    const name=auto?(adjustment||recommended):quality.value
+    pending=true
+    measure(name,0)
     hint.textContent=name!==viewer.quality?'Preparando gráficos…':hints[name]
     try{
-      await viewer.setQuality(name)
-      if(quality.value!==name)return
-      hint.textContent=hints[name]
-      rememberQuality(reset?null:name)
+      await viewer.setQuality(name,auto)
+      if(request!==token)return
+      describe()
+      if(!adjustment)rememberQuality(auto?null:name)
       walker.onInput?.()
     }catch(error){
+      if(request!==token)return
       console.error(error)
-      quality.value=viewer.quality
+      quality.value=viewer.automatic?'auto':viewer.quality
       hint.textContent='No se pudieron preparar los gráficos. Probá de nuevo.'
-    }
+    }finally{if(request===token)pending=false}
   }
-  $('#qualityHint').textContent=hints[quality.value]
+  state.trackQuality=dt=>{
+    if(pending||!viewer.automatic)return
+    const next=measure(viewer.quality,dt)
+    if(next)applyQuality(next)
+  }
+  describe()
   quality.onchange=()=>applyQuality()
   const mix=[...document.querySelectorAll('#mix input')]
   const musicalSteps=$('#musicalSteps')
@@ -197,8 +213,8 @@ export function controls(walker,viewer,go,views,sound,connect,recommended,destin
     else if(e.target!==quality)adjust(e.target.id==='fov')
   }
   $('#reset').onclick=()=>{
-    quality.value=recommended
-    applyQuality(true)
+    quality.value='auto'
+    applyQuality()
     motion.checked=motion.defaultChecked
     if(!$('#night').disabled){
       $('#night').checked=false

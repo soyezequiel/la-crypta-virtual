@@ -29,7 +29,7 @@ const target=(w,h,opts={})=>new T.WebGLRenderTarget(w,h,{type:T.HalfFloatType,..
 const quad=(frag,uniforms)=>new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({
  vertexShader:vs,fragmentShader:frag,uniforms,depthWrite:false,depthTest:false
 }))
-export function optics(renderer,scene,camera,{clusters,walls,sun,sky,night,setTextureQuality,loadOriginals,loadMotion,bottles,chairs},doors,quality){
+export function optics(renderer,scene,camera,{clusters,walls,sun,sky,night,setTextureQuality,loadOriginals,loadMotion,bottles,chairs},doors,quality,automatic=false){
  renderer.setOpaqueSort(surfaceOrder)
  const props=[...bottles,...chairs]
  let profile=profiles[quality]
@@ -213,13 +213,13 @@ export function optics(renderer,scene,camera,{clusters,walls,sun,sky,night,setTe
  let testScale=1
  const resize=()=>{
    const w=Math.max(1,innerWidth),h=Math.max(1,innerHeight)
-   const ratio=renderRatio(profile,w,h,testScale,renderer.capabilities.maxTextureSize)
+   const ratio=renderRatio(profile,w,h,testScale,renderer.capabilities.maxTextureSize,automatic)
    renderer.setDrawingBufferSize(w,h,ratio)
    renderer.getDrawingBufferSize(u.size.value)
    hdr.setSize(u.size.value.x,u.size.value.y)
    for(const rt of accumulation)rt.setSize(u.size.value.x,u.size.value.y)
    // Never resize the canvas or allocate a new framebuffer during a gesture.
-   const scale=profile.motionPixels?testScale*Math.min(1,Math.sqrt(profile.motionPixels/(w*h))):ratio
+   const scale=!automatic&&profile.motionPixels?testScale*Math.min(1,Math.sqrt(profile.motionPixels/(w*h))):ratio
    const reduced=scale<ratio
    for(const rt of [travelHDR,travelColor]){
      rt.setSize(reduced?Math.max(1,Math.floor(w*scale)):1,reduced?Math.max(1,Math.floor(h*scale)):1)
@@ -233,10 +233,13 @@ export function optics(renderer,scene,camera,{clusters,walls,sun,sky,night,setTe
  function prepareMotion(){
    return motionReady??=Promise.all([loadMotion(),prepareFixtures(clusters,fixed)])
  }
- async function setQuality(name){
+ async function setQuality(name,auto=false){
    if(!Object.hasOwn(profiles,name))return
    requested=name
-   if(name===quality)return
+   if(name===quality){
+     if(automatic!==auto){automatic=auto;resize()}
+     return
+   }
    let material
    try{
      let resources
@@ -261,6 +264,7 @@ export function optics(renderer,scene,camera,{clusters,walls,sun,sky,night,setTe
    }
    if(requested!==name||name===quality)return
    quality=name
+   automatic=auto
    profile=profiles[name]
    u.useFXAA.value=!!profile.fxaa
    u.smoothGrille.value=quality==='balanced'
@@ -284,10 +288,12 @@ export function optics(renderer,scene,camera,{clusters,walls,sun,sky,night,setTe
  }
  const budget=visibilityBudget()
  let index=0,submitMs=0
+ let cameraMoving=false
  function render(dt,cut=false,dynamic=false,plume=false,holdVideo=false,probe){
    if(plume)frame=Math.min(frame,4)
    if(dynamic)u.lens.value.set(1/camera.projectionMatrix.elements[0],1/camera.projectionMatrix.elements[5])
    const moved=lastPos.distanceToSquared(camera.position)>1e-9||lastRot.angleTo(camera.quaternion)>.00001
+   cameraMoving=moved&&!cut
    const travel=profile.motion&&!cut&&(moved||view.doorsChanged())
    const downsample=travel&&travelHDR.width>1
    if(dynamic||cut||moved||travel){
@@ -387,6 +393,7 @@ export function optics(renderer,scene,camera,{clusters,walls,sun,sky,night,setTe
    await submitted(renderer.getContext())
  }
  return {render,u,mirrors,refreshShadows,resetView,addStatic,prepare,
+   get automatic(){return automatic},get cameraMoving(){return cameraMoving},
    setTestScale(scale){testScale=scale;resize()},
    inView:view.inView,
    setQuality,get quality(){return quality},get settled(){return frame>=profile.frames}}

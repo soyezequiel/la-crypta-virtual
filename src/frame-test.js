@@ -136,9 +136,9 @@ export function frameTest(app){
   window.addEventListener('resize',resized)
   function reduced(){
     viewer.setTestScale(.5)
-    // A narrow screen can already be at the Balanced minimum. A repeat at
+    // A narrow screen can already be at the 720p minimum. A repeat at
     // nearly identical resolution can't isolate the cost of shading pixels.
-    if(viewer.quality==='balanced'){
+    if(viewer.automatic||viewer.quality==='balanced'){
       const [w,h]=rows[route].size.split('×').map(Number)
       const {x,y}=viewer.u.size.value
       if(x*y>=.95*w*h){

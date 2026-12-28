@@ -92,7 +92,7 @@ async function start(){
   // The root transform never moves. Children still update their own dirty matrices.
   scene.matrixAutoUpdate=false
   const renderer=new T.WebGLRenderer({canvas:$('#world'),powerPreference:'high-performance'})
-  const {initial,recommended,software}=graphicsSettings(renderer.getContext())
+  const {initial,recommended,software,automatic}=graphicsSettings(renderer.getContext())
   const camera=new T.PerspectiveCamera(65,innerWidth/innerHeight,.03,120)
   const [home,views,spans,sight,clearance,slope,models,woodpileMaps,kitchenArt,paintings,yardArt,bytes]=await Promise.all([
     loadHouse(scene,p=>$('#progress').value=p,initial),
@@ -241,7 +241,7 @@ async function start(){
   })
   const extras=[...fittings,...furniture]
   const plan=roomPlan({home,scene,walker,doors,sound,smoke,table,pc,futbol,pay,monument,extras,bytes,views})
-  const viewer=optics(renderer,scene,camera,home,doors,initial)
+  const viewer=optics(renderer,scene,camera,home,doors,initial,automatic)
   Object.assign(viewer.u,skyShow.uniforms)
   const environment=new T.WebGLCubeRenderTarget(256,{type:T.HalfFloatType,generateMipmaps:true,minFilter:T.LinearMipmapLinearFilter})
   const traffic=neighborhood(scene,camera,home,environment.texture,models)
@@ -370,6 +370,7 @@ async function start(){
     probe?.mark('world')
     window.crypta.tris=viewer.render(delta,cut,dynamic||trafficChanged||doorChanged,changed,pc.visible||cafe.steaming,probe)
     probe?.finish(renderer.info.render.frame!==before)
+    if(!test)state.trackQuality(state.active&&!document.hidden&&viewer.cameraMoving?elapsed:0)
     trafficChanged=false
     cut=false
     if(++window.crypta.frames===2&&!test){$('#loading').hidden=true;$('#menu').hidden=false;document.body.classList.add('ready')}

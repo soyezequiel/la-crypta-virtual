@@ -13,6 +13,11 @@ try{
     page.on('console',m=>{if(/GL_INVALID|Shader Error|FRAMEBUFFER_INCOMPLETE|CONTEXT_LOST/.test(m.text()))errors.push(m.text())})
     await page.route('https://**',r=>r.abort())
     await page.addInitScript(mobile=>{
+      // Use the same automatic starting preset on every test host.
+      Object.defineProperty(navigator,'hardwareConcurrency',{value:8})
+      Object.defineProperty(navigator,'deviceMemory',{value:8})
+      const gl=WebGL2RenderingContext.prototype,read=gl.getParameter
+      gl.getParameter=function(key){return key===0x9246?'Apple M2':read.call(this,key)}
       // Don't touch the user's clipboard or open WhatsApp.
       Object.defineProperty(navigator,'clipboard',{value:mobile?undefined:{writeText:async t=>{window.copied=t}}})
       if(mobile){

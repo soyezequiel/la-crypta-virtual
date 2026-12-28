@@ -8,6 +8,7 @@ await server.listen()
 const browser=await launchTestBrowser()
 try{
   const page=await browser.newPage({viewport:{width:1470,height:776},deviceScaleFactor:2})
+  await page.addInitScript(()=>localStorage.setItem('crypta.graphics.desktop','balanced'))
   await page.routeWebSocket('**',ws=>ws.close())
   await page.route('https://**',r=>r.abort())
   await page.goto(server.resolvedUrls.local[0])

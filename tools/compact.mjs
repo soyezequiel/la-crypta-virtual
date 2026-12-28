@@ -30,7 +30,8 @@ if(!process.argv.includes('--motion-only')){
 // Only store alternate triangle indices. Reuse the full-resolution vertices,
 // normals, UV seams and baked lighting, including the same plant cutouts.
 await Promise.all([MeshoptDecoder.ready,MeshoptEncoder.ready,MeshoptSimplifier.ready])
-const {chunks}=JSON.parse(readFileSync('public/house.json'))
+const {chunks,materials}=JSON.parse(readFileSync('public/house.json'))
+const parquet=new Set(materials.flatMap((m,i)=>m.name.startsWith('Roble en espiga')?[i]:[]))
 const bytes=gunzipSync(readFileSync('public/house.bin'))
 const table=new Uint32Array(1+chunks.length*2)
 table[0]=bytes.length
@@ -48,14 +49,19 @@ for(const [id,c] of chunks.entries()){
   const xyz=new Float32Array(c.n*3)
   for(let j=0;j<c.n;j++)for(let k=0;k<3;k++)xyz[j*3+k]=v[j*10+k]*c.size[k]/65535
   // Keep the larger error allowance for plants away from the architecture.
-  const plants=[],solid=[]
+  const plants=[],solid=[],floor=[]
   for(let j=0;j<count;j+=3){
     const m=v[index[j]*10+3]
+    // Even a millimetre of error can stretch a bevel across the face of a
+    // floorboard. Keep its triangles and normals identical when walking.
+    if(parquet.has(m)){
+      floor.push(index[j],index[j+1],index[j+2])
+      continue
+    }
     const group=m===26||(m>=59&&m<=71)||(m>=29&&m<=36)?plants:solid
     group.push(index[j],index[j+1],index[j+2])
   }
-  // Protect bevel normals and the light atlas. A positional error alone can
-  // flatten a parquet strip into its dark edge, even at millimetre tolerances.
+  // Protect bevel normals and the light atlas on the remaining architecture.
   function simplifySolid(){
     if(solid.length<300)return solid
     const attrs=new Float32Array(c.n*7)
@@ -75,9 +81,10 @@ for(const [id,c] of chunks.entries()){
   const base=simplifySolid()
   const green=plants.length<300?plants:MeshoptSimplifier.simplify(Uint32Array.from(plants),xyz,3,
     Math.floor(plants.length/30)*3,.028,['ErrorAbsolute','Prune'])[0]
-  const lod=new Uint32Array(base.length+green.length)
+  const lod=new Uint32Array(base.length+green.length+floor.length)
   lod.set(base)
   lod.set(green,base.length)
+  lod.set(floor,base.length+green.length)
   if(!lod.length||lod.length>count*.84)continue
   const block=MeshoptEncoder.encodeIndexBuffer(new Uint8Array(lod.buffer,lod.byteOffset,lod.byteLength),lod.length,4)
   table[id*2+1]=lod.length
