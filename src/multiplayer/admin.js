@@ -8,7 +8,7 @@ import {defaultParty} from '../furniture-defaults.js'
 const durations=[900,3600,86400,-1]
 export function authority(lab) {
   const records=new Map()
-  const assignments=new Map()
+  const assignments=new Map(),avatarGrants=new Map()
   const modelFor=key=>assignments.get(key) ?? (key===lab.owner?'tigre':'')
   const validModel=(key,target,value)=>key===lab.owner && isKey(target) &&
     (value==='' || characters.has(value))
@@ -30,24 +30,30 @@ export function authority(lab) {
   const roles=new Map(), bans=[], repairs=new Map(), accepted=new Set()
   const animal=key=>key===lab.owner?'Tigre':roles.get(key)?.name
   const blocked=(key,at=now())=>bans.some(b=>b.target===key && at>=b.start && at<b.end)
+  const restoration=op=>op==='objects' || op==='repair'
+  const canRestore=key=>!!(animal(key) || modelFor(key)) && !blocked(key)
   let clock=0
   function rebuild() {
     roles.clear()
     assignments.clear()
+    avatarGrants.clear()
     bans.length=0
     accepted.clear()
     repairs.clear()
     const poses=new Map()
-    let generation='initial',party=defaultParty
+    let generation='initial',objectGeneration=generation,party=defaultParty
     const ordered=[...records.values()].sort((a,b)=>a.time-b.time || a.data.order-b.data.order ||
       (a.id<b.id?-1:1))
     for (const {data,id,key,time} of ordered) {
       const {op,target,value,role}=data
-      if (!animal(key) || blocked(key,time)) continue
-      if (key!==lab.owner && role!==roles.get(key)?.id) continue
+      if (blocked(key,time)) continue
+      const moderator=animal(key) && (key===lab.owner || role===roles.get(key)?.id)
+      // An assigned model permits only object restoration, for the lifetime
+      // of that specific assignment. It never grants moderation privileges.
+      if (!moderator && !(restoration(op) && modelFor(key) && data.avatar===avatarGrants.get(key))) continue
       if (op==='avatar' && validModel(key,target,value)) {
-        // Cosmetic assignments survive house resets and never grant a role.
         assignments.set(target,value)
+        avatarGrants.set(target,id)
       } else if (op==='role' && key===lab.owner && isKey(target) && target!==key &&
           typeof value==='string' && value.length<=32) {
         roles.set(target,{id,name:value.trim()})
@@ -55,9 +61,12 @@ export function authority(lab) {
         bans.push({target,start:time,end:value<0?Infinity:time+value})
       } else if (data.generation!==generation) continue
       else if (op==='reset') {
-        generation=id
+        generation=objectGeneration=id
         party=defaultParty
         poses.clear()
+        repairs.clear()
+      } else if (op==='objects') {
+        objectGeneration=id
         repairs.clear()
       } else if(op==='furniture'&&key===lab.owner){
         for(const [id,...pose] of value){
@@ -70,7 +79,7 @@ export function authority(lab) {
       accepted.add(id)
       clock=Math.max(clock,data.order)
     }
-    return {generation,party,poses}
+    return {generation,objectGeneration,party,poses}
   }
   function receive(event) {
     if (records.has(event.id)) return accepted.has(event.id)
@@ -87,10 +96,11 @@ export function authority(lab) {
   }
   async function act(op,target,value) {
     const identity=lab.identity,key=identity.account,life=lab.lifecycle
-    if (!lab.loaded || !animal(key) || blocked(key)) return false
+    if (!lab.loaded || !canRestore(key) || (!animal(key) && !restoration(op))) return false
     if (op==='furniture' && (!validPlacement(key,value)||lab.incomplete))return false
     if (op==='avatar' && !validModel(key,target,value)) return false
     const data={op,target,value,generation:lab.generation,role:roles.get(key)?.id,order:++clock}
+    if (restoration(op) && !animal(key)) data.avatar=avatarGrants.get(key)
     const event=await signAsAccount(lab.adminSigner(),template(lab.topic,kinds.admin,data),key)
     if (life?.closed || lab.identity!==identity || !receive(event)) return false
     lab.mesh.broadcast({type:'change',event})
@@ -98,7 +108,7 @@ export function authority(lab) {
     lab.mesh.publish(event)
     return true
   }
-  return {act,receive,animal,blocked,records,accepted,repairs,roles,modelFor,assignments}
+  return {act,receive,animal,canRestore,blocked,records,accepted,repairs,roles,modelFor,assignments}
 }
 
 export function manage(lab) {
@@ -138,11 +148,17 @@ export function manage(lab) {
     <option value="3600">Una hora</option><option value="86400">Un día</option>
     <option value="-1">Permanente</option></select><button>Expulsar</button>
     <button>Montaje</button><button>Restaurar la casa</button>`
-  lab.dialog.querySelector('#members').append(panel)
+  const tidy=document.createElement('button')
+  tidy.type='button'
+  tidy.id='restore-objects'
+  tidy.textContent='Restablecer objetos'
+  life.add(()=>tidy.remove())
+  lab.dialog.querySelector('#members').append(tidy,panel)
   const [title,users,target,roles,duration,ban,party,reset]=panel.children
   const notice=s=>{if (!life.closed) lab.dialog.querySelector('p').textContent=s}
   const roster=()=>{
     models?.refresh()
+    tidy.hidden=!auth.canRestore(key)
     panel.hidden=!auth.animal(key)
     roles.hidden=key!==lab.owner
     title.textContent=key===lab.owner?'Moderación · Naranja':auth.animal(key)||''
@@ -153,10 +169,11 @@ export function manage(lab) {
     party.textContent=layout.active?'Quitar montaje':'Montar evento'
   }
   lab.updateMembers=roster
-  lab.reconcile=({generation,party,poses=new Map()})=>{
-    if (lab.generation!==generation) {
-      log.reset(generation)
-      restore()
+  lab.reconcile=({generation,objectGeneration=generation,party,poses=new Map()})=>{
+    const wholeHouse=lab.generation!==generation
+    if (wholeHouse || log.objectGeneration()!==objectGeneration) {
+      log.reset(generation,objectGeneration,!wholeHouse)
+      restore(!wholeHouse)
       lab.onReset?.()
     }
     layout.apply(party)
@@ -184,8 +201,13 @@ export function manage(lab) {
   ban.onclick=()=>request('ban',target.value.trim(),Number(duration.value))
   party.onclick=()=>request('party',null,!layout.active)
   reset.onclick=()=>{if (confirm('¿Restaurar la casa para todos?')) request('reset')}
+  tidy.onclick=async()=>{
+    if (tidy.disabled || !confirm('¿Devolver todos los objetos móviles a su lugar para todos? Se soltarán los que estén en la mano y se repararán los rotos.')) return
+    tidy.disabled=true
+    try {await request('objects')} finally {tidy.disabled=false}
+  }
   layout.intent=enabled=>request('party',null,enabled)
-  bottles.canRepair=()=>!!auth.animal(key)
+  bottles.canRepair=()=>auth.canRestore(key)
   bottles.repair=body=>{
     const id=lab.ids.get(body), previous=log.head(id)
     if (!bottles.canRepair() || !previous) return false

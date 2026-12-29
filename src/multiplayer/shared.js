@@ -128,7 +128,7 @@ export function share(lab) {
     if (lease?.owner !== identity.session || (!reliable && lease.sentFrame===frameNumber)) return
     lease.sentFrame=frameNumber
     lease.sentAt=performance.now()
-    const frame = {type:'move',generation:lab.generation,id,previous:lease.previous,sequence:++lease.sequence,
+    const frame = {type:'move',generation:log.generationFor(id),id,previous:lease.previous,sequence:++lease.sequence,
       stamp:lease.sentAt,value}
     mesh.broadcast(frame,!reliable && lease.sequence>1)
     lease.frame = frame
@@ -146,7 +146,7 @@ export function share(lab) {
   }
   function receiveMove(peer,m) {
     const adapter = adapters.get(m.id)
-    if (!adapter?.motion || lab.flights?.has(m.id) || m.generation !== lab.generation || m.previous !== log.head(m.id) ||
+    if (!adapter?.motion || lab.flights?.has(m.id) || m.generation !== log.generationFor(m.id) || m.previous !== log.head(m.id) ||
         !Number.isSafeInteger(m.sequence) || !adapter.valid(m.value,peer.account)) return
     const held = leases.get(m.id)
     if (objects.get(m.id)?.mode==='broken') return
@@ -254,9 +254,13 @@ export function share(lab) {
     }
   },motionInterval)
   life.add(()=>clearInterval(timer))
-  function restore() {
+  function restore(motionOnly=false) {
     lab.flights?.clear()
     leases.clear()
+    if (motionOnly) {
+      if (game.walker?.seated) game.walker.stand()
+      bottles.cancel?.()
+    }
     if (lab.slots) for (const [b,slot] of lab.slots) {
       b.home.copy(slot.home)
       b.tier=slot.tier
@@ -264,6 +268,12 @@ export function share(lab) {
     }
     for (const [id,value] of original) {
       const adapter=adapters.get(id)
+      if (motionOnly && !adapter.motion) continue
+      const body=objects.get(id)
+      if (motionOnly && body.type==='garden' && !value.concealed) {
+        adapter.write({...value,mode:game.layout.active?'stored':'home'},false)
+        continue
+      }
       if (life.closed) life.run(()=>adapter.write(value,false))
       else adapter.write(value,false)
     }

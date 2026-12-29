@@ -44,7 +44,7 @@ export function social(lab) {
   const muted=new Set(), sources=new Map()
   life.add(sounds.stop)
   function notify(event,account=lab.identity.account) {
-    sounds.play(event,soundModel(lab.admin,account))
+    sounds.play(event,event==='join'||event==='leave' ? soundModel(lab.admin,account) : undefined)
   }
   function nearbyCue(peer,event) {
     if (muted.has(peer.account)) return

@@ -137,7 +137,7 @@ export function builderPanel(lab,auth){
   back.onclick=()=>walk?togglePreview():close()
   open.onclick=()=>{
     if(pending)return
-    generation=lab.generation
+    generation=lab.shared.log.objectGeneration()
     party=layout.active
     grid=plan.grid(party)
     history=[]
@@ -536,7 +536,7 @@ export function builderPanel(lab,auth){
     const stale=p=>p.body?!usable(lab,p.body)||p.head!==shared.log.head(p.id):
       !same(plan.items.get(p.id).pose,p.start)
     if(!canSave()){draw();return}
-    if(generation!==lab.generation||party!==layout.active||edits.some(stale)){
+    if(generation!==shared.log.objectGeneration()||party!==layout.active||edits.some(stale)){
       status.textContent='La casa cambió. Volvé a abrir el plano para actualizarlo.'
       return
     }

@@ -61,14 +61,35 @@ export function history(lab, accept, apply) {
   const broken = new Set()
   const missing = new Set()
   const head = object => heads.get(object)?.id ?? null
-  function reset(generation) {
+  // A signed tidy-up starts new chains for throwable objects only. Keep
+  // doors, lights and games on their existing house generation.
+  let objectGeneration=lab.generation
+  const movable=object=>!!lab.shared?.adapters.get(object)?.motion
+  const generationFor=object=>movable(object)?objectGeneration:lab.generation
+  function reset(generation,objects=generation,motionOnly=false) {
     lab.generation = generation
-    branches.clear()
-    heads.clear()
-    events.clear()
-    broken.clear()
+    objectGeneration=objects
     missing.clear()
-    lab.incomplete=false
+    if (motionOnly) {
+      for (const id of branches.keys()) if (movable(id)) {
+        branches.delete(id)
+        heads.delete(id)
+      }
+      for (const [id,event] of events) if (movable(JSON.parse(event.content).object)) {
+        events.delete(id)
+        broken.delete(id)
+      }
+      for (const event of events.values()) {
+        const {previous}=JSON.parse(event.content)
+        if (previous && !events.has(previous)) missing.add(previous)
+      }
+    } else {
+      branches.clear()
+      heads.clear()
+      events.clear()
+      broken.clear()
+    }
+    lab.incomplete=!!missing.size
   }
   function ingest(event,verification) {
     if (events.has(event.id)) return false
@@ -77,7 +98,7 @@ export function history(lab, accept, apply) {
         event.created_at > now()+60 || (!checked && !verifyEvent(structuredClone(event)))) return false
     const data = JSON.parse(event.content)
     const {grant,object,value,previous,generation} = data
-    if (generation !== lab.generation || !lab.objects.has(object) ||
+    if (generation !== generationFor(object) || !lab.objects.has(object) ||
         (previous !== null && !isKey(previous)) ||
         (!checked && validGrant(grant,lab.topic,event.created_at)?.session !== event.pubkey) ||
         !accept(object,value,grant.pubkey,event)) return false
@@ -111,7 +132,8 @@ export function history(lab, accept, apply) {
     apply(object,JSON.parse(winner.content).value,winner)
     return true
   }
-  return {head,heads,events,reset,ingest,missing,resolve}
+  return {head,heads,events,reset,ingest,missing,resolve,generationFor,movable,
+    objectGeneration:()=>objectGeneration}
 }
 
 export function journal(lab,accept,apply) {
@@ -136,7 +158,8 @@ export function journal(lab,accept,apply) {
   function retryDeferred() {
     for (const id of log.heads.keys()) log.resolve(id)
     for (const [id,{event,verification}] of [...deferred]) {
-      if (JSON.parse(event.content).generation!==lab.generation) continue
+      const {generation,object}=JSON.parse(event.content)
+      if (generation!==log.generationFor(object)) continue
       deferred.delete(id)
       receive(event,undefined,verification)
     }
@@ -187,9 +210,9 @@ export function journal(lab,accept,apply) {
       return
     }
     if (!admin && !log.events.has(event.id)) {
-      const {generation,previous}=JSON.parse(event.content)
+      const {generation,object,previous}=JSON.parse(event.content)
       const parent=log.events.get(previous)
-      if ((generation!==lab.generation && isKey(generation)) ||
+      if ((generation!==log.generationFor(object) && isKey(generation)) ||
           (parent && JSON.parse(parent.content).value?.mode==='broken' && !lab.admin?.repairs.has(previous))) {
         if (deferred.size<2000 && (verification===verifiedByWorker || verifyEvent(event)))
           deferred.set(event.id,{event,verification})
@@ -223,7 +246,7 @@ export function journal(lab,accept,apply) {
   function commit(object,value,previous=log.head(object)) {
     if (closed || previous !== log.head(object) || !lab.loaded || lab.incomplete) return false
     const event = lab.identity.sign(kinds.change,{
-      grant:lab.identity.grant,generation:lab.generation,object,previous,value
+      grant:lab.identity.grant,generation:log.generationFor(object),object,previous,value
     })
     receive(event)
     if (!log.events.has(event.id)) return false
@@ -242,7 +265,10 @@ export function journal(lab,accept,apply) {
         const event = JSON.parse(localStorage.getItem(key))
         receive(event)
         if (log.events.has(event.id) || lab.admin?.accepted.has(event.id)) track(event)
-        else if (JSON.parse(event.content).generation !== lab.generation) localStorage.removeItem(key)
+        else {
+          const {generation,object}=JSON.parse(event.content)
+          if (generation!==log.generationFor(object)) localStorage.removeItem(key)
+        }
       } catch { /* A partial local entry cannot replace verified data. */ }
     }
   }
@@ -305,12 +331,13 @@ export function journal(lab,accept,apply) {
     batch.clear()
     changed = false
   },60000)
-  function reset(generation) {
-    for (const [id,e] of pending) if (e.kind!==kinds.admin) clear(id)
-    batch.clear()
-    changed = false
+  function reset(generation,objects=generation,motionOnly=false) {
+    const affected=e=>!motionOnly || log.movable(JSON.parse(e.content).object)
+    for (const [id,e] of pending) if (e.kind!==kinds.admin && affected(e)) clear(id)
+    for (const [id,e] of batch) if (affected(e)) batch.delete(id)
+    changed = !!batch.size
     resetRecovery()
-    log.reset(generation)
+    log.reset(generation,objects,motionOnly)
   }
   return {...log,commit,sync,receive,reset,pending,track,retryDeferred,close}
 }

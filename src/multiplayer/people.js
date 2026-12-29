@@ -1,7 +1,7 @@
 import * as T from 'three'
 import {mesh} from './mesh.js'
 import {fallAt} from './falls.js'
-import {motionInterval,recordMotion,sampleMotion} from './motion.js'
+import {motionInterval,recordPose,samplePose} from './motion.js'
 import {characters} from './characters.js'
 import {basicBatch} from './basic.js'
 import {palette} from './basic-rig.js'
@@ -254,9 +254,7 @@ export function startVisit(lab) {
       peer.pose.seq=m.seq
       return
     }
-    if (peer.pose && (m.seat!==peer.pose.seat || Math.hypot(m.x-peer.pose.x,m.y-peer.pose.y,m.z-peer.pose.z)>2))
-      model.samples.length=0
-    recordMotion(model.samples,m,m.stamp)
+    recordPose(model.samples,m,m.relayed===true)
     game.viewer.resetView()
     const age=(lab.environment?.peerTime(peer.id)??Date.now())-m.fellAt
     if (peer.pose?.fellAt!==m.fellAt) peer.fallStart=Number.isSafeInteger(m.fellAt) && age>=-500 ?
@@ -321,11 +319,12 @@ export function startVisit(lab) {
       if (!p) continue
       const model=avatars.get(peer.id)
       const {root,tag,legs,samples,character} = model
-      const {from,to,fraction}=sampleMotion(samples,now)
+      const {from,to,fraction}=samplePose(samples,now)
       const down=fallAt(now-peer.fallStart)
       const walking = Math.hypot(to.x-from.x,to.y-from.y)>.001
       if (samples.length>1) moving=true
       root.position.copy(from).lerp(to,fraction)
+      const distance=camera.position.distanceTo(root.position)
       // The camera already dipped. Anchor the skeleton at the feet and
       // interpolate the knee bend on the same timeline as the eye height.
       const crouch=(from.crouch+(to.crouch-from.crouch)*fraction)*(1-down)
@@ -337,7 +336,6 @@ export function startVisit(lab) {
       root.rotation.z=down && Number.isFinite(p.fallYaw)?-p.fallYaw:-yaw
       root.rotation.x=-down*1.5
       if (down) {root.position.z=p.floor+.23*down;moving=true}
-      const distance = camera.position.distanceTo(point.set(p.x,p.y,p.z))
       root.visible = distance > .45
       root.gesture=lab.gestures?.sample(peer.id,now)
       if (character) {

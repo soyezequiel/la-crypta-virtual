@@ -1,5 +1,6 @@
 import {verifyEvent} from 'nostr-tools/pure'
 import {kinds,now,validGrant,readProfile} from './identity.js'
+import {relayInterval} from './motion.js'
 
 // Advertise full-band mono speech in the description sent to the other
 // browser. Keep its negotiated payload number, FEC and transport settings.
@@ -67,6 +68,7 @@ export function mesh(lab, handlers) {
   function drop(peer,reason='leave') {
     if (peers.get(peer.id)!==peer) return
     peers.delete(peer.id)
+    clearTimeout(peer.relayTimer)
     lab.lastDisconnect={reason,age:Date.now()-peer.last,state:peer.pc?.connectionState}
     closeRound(peer)
     handlers.left?.(peer)
@@ -77,17 +79,31 @@ export function mesh(lab, handlers) {
     if (message.type === 'leave') return drop(peer)
     if (message.type !== 'ping') handlers.data(peer,message)
   }
+  // Coalesce updates while WebRTC is unavailable, including the final pose
+  // when walking stops. Never queue a separate timer for each packet.
+  function relayPose(peer) {
+    peer.relayTimer=null
+    const fallback=peer.latestPose
+    peer.latestPose=null
+    if (stopped || !peer.limited || peer.channel?.readyState==='open') return
+    peer.fallback=Date.now()
+    direct(peer.id,{fallback,colors:lab.appearance?.packet})
+  }
   // True only when the local data channel accepted the packet. No remote ACK.
   function transmit(peer,message,fast=false) {
-    const channel = fast ? peer.motion : peer.channel
+    const channel = fast && (message.type!=='pose' || peer.motion?.readyState==='open') ? peer.motion : peer.channel
     if (channel?.readyState === 'open') {
       if (channel.bufferedAmount < (fast?32768:524288)) {
         channel.send(JSON.stringify(message))
         return true
       }
-    } else if (message.type === 'pose' && Date.now()-peer.fallback > 3000 && peer.limited) {
-      peer.fallback = Date.now()
-      direct(peer.id,{fallback:message,colors:lab.appearance?.packet})
+    } else if (message.type==='pose' && peer.limited) {
+      peer.latestPose=message
+      if (!peer.relayTimer) {
+        const wait=peer.fallback+relayInterval-Date.now()
+        if (wait<=0) relayPose(peer)
+        else peer.relayTimer=setTimeout(()=>relayPose(peer),wait)
+      }
     }
     return false
   }
@@ -221,7 +237,7 @@ export function mesh(lab, handlers) {
     if (typeof hello === 'string' && !peer.profileAt) peer.name = hello.slice(0,32)
     if (fallback?.type === 'pose') {
       if (peer.channel?.readyState!=='open' && colors?.type==='colors') deliver(peer,colors)
-      return deliver(peer,fallback)
+      return deliver(peer,{...fallback,relayed:true})
     }
     if (description?.type === 'offer' && peer.id < self && round !== peer.round) {
       const pc = dial(peer,round)

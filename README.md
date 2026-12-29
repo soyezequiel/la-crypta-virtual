@@ -12,6 +12,10 @@ Para iniciar sesión en la computadora con tu celular, elegí **Entrar en grupo 
 
 Al recargar, La Crypta recupera la visita durante las cuatro horas originales. Guarda la autorización y la clave temporal de juego en `localStorage` cuando el navegador permite el almacenamiento y Web Locks. Solo una pestaña puede usar esa misma visita a la vez. En un equipo compartido, elegí **En la casa → Cerrar sesión** antes de irte.
 
+El sonido de cada animal se escucha al entrar y al salir. Podés configurar los avisos de chat y micrófono por separado en **Sonidos multijugador**.
+
+Si tenés un animal asignado, abrí **En la casa → Restablecer objetos** y confirmá la acción. Para todos los participantes, los objetos que se pueden lanzar vuelven a su estado inicial, incluidos los que estén en la mano, en vuelo o rotos. Se conservan las puertas, las luces, el montaje y las partidas de billar. Con **R** también podés reponer un objeto roto por vez.
+
 Para probar el multijugador con cuentas de ensayo, ejecutá `npm run lab` y abrí el [laboratorio local](http://127.0.0.1:5211/?multijugador=local). Elegí **Entrar en grupo**, escribí un nombre y pulsá **Usar cuenta de ensayo**.
 
 En el laboratorio, **Top de zaps** consulta los recibos públicos del postnet por Internet. El cartel muestra **Conectando…** mientras inicia la consulta y vuelve a intentar la conexión si se corta. Los perfiles del ranking muestran la foto pública de Nostr cuando el navegador puede cargarla y una inicial en los demás casos. El muro muestra las firmas publicadas en Primal y nos.lol. Las firmas nuevas del laboratorio y sus eventos multijugador se envían a los relés locales.

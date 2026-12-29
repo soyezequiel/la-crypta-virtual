@@ -2,8 +2,40 @@ import {beginSession} from '../src/multiplayer/session.js'
 import {generateSecretKey,finalizeEvent} from 'nostr-tools/pure'
 import {authorize} from '../src/multiplayer/identity.js'
 import {share} from '../src/multiplayer/shared.js'
+import {recordPose,samplePose} from '../src/multiplayer/motion.js'
 import {Group,Vector3} from 'three'
 import assert from 'node:assert/strict'
+
+const poses=[]
+const place=(x,stamp,received,relayed=false)=>recordPose(poses,{x,y:0,z:0,stamp},relayed,received)
+function position(now) {
+  const {from,to,fraction}=samplePose(poses,now)
+  return from.x+(to.x-from.x)*fraction
+}
+place(0,0,10)
+place(.1,33,45)
+assert.equal(position(45),0)
+assert(position(62)>0 && position(62)<.1)
+place(.2,66,73)
+place(.3,99,73)
+let previous=0
+for(let t=73;t<245;t+=8){
+  const next=position(t)
+  assert(next>=previous && next-previous<.1)
+  previous=next
+}
+assert.equal(previous,.3)
+place(.9,330,365)
+assert.equal(position(365),.3)
+assert(position(398)>.3 && position(398)<.9)
+assert.equal(position(500),.9)
+place(1.5,530,570,true)
+assert.equal(position(570),.9)
+assert(position(670)>1 && position(670)<1.5)
+assert.equal(position(820),1.5)
+place(9,560,860)
+assert.equal(position(860),9)
+console.log('Avatares · ráfagas, pausa de red, conexión limitada y cambio de sala OK')
 
 const topic='test',id='seat'
 const create=async()=>{

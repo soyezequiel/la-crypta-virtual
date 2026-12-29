@@ -6,23 +6,19 @@ const key='crypta.audio.visit'
 // The short cue identifies the action. Keep the animal near its recorded
 // pitch, and let the full call play on entry or exit.
 const events={
-  join:['Entrada',1,Infinity],
-  leave:['Salida',.975,Infinity],
-  mute:['Silenciar micrófono',.98,.44],
-  unmute:['Activar micrófono',1.02,.48],
-  chat:['Mensaje cercano',1,.49]
+  join:['Entrada',1],
+  leave:['Salida',.975],
+  mute:['Silenciar micrófono'],
+  unmute:['Activar micrófono'],
+  chat:['Mensaje cercano']
 }
 
 // The big cats and primates were much louder than the bird calls.
 const callLevel={tigre:.75,gorila:.8,pantera:.8,oso:.82,avestruz:.9,vaca:.88,
   aguila:1.08,colibri:1.06,escorpion:1.19}
 
-function animalCue(event,duration) {
-  const [,rate,limit]=events[event]
-  // Longer notes need their attack and first crest, especially the lowing
-  // cow and the swan. Capping these too early leaves just a short breath.
-  const sustained=duration>=.75
-  const length=Math.min(duration/rate,sustained?limit+.16:limit)
+function animalCue(rate,duration) {
+  const length=duration/rate
   return {rate,length,delay:.045,fadeIn:.006,fadeOut:Math.min(.11,length*.17)}
 }
 
@@ -44,7 +40,7 @@ export function visitSounds(sound) {
       <label>Probar con
         <select><option value="">Visitante</option></select>
       </label>
-      <small>En la casa suena el animal de cada participante.</small>
+      <small>El animal solo suena al entrar y salir de la casa.</small>
     </fieldset>`
   document.querySelector('#microphone').after(panel)
   const enabled=panel.querySelector('[name=enabled]'), group=panel.querySelector('fieldset')
@@ -89,11 +85,12 @@ export function visitSounds(sound) {
       const cancel=bank.play(id,bus,level,{...opts,end:()=>active.delete(cancel)})
       active.add(cancel)
     }
-    const animal=characters.has(model) && Object.hasOwn(cues,model)
+    const rate=events[event][1]
+    const animal=rate && characters.has(model) && Object.hasOwn(cues,model)
     emit(event,animal ? .23 : .8)
     if (animal) {
       const duration=cues[model][0][1]
-      emit(model,callLevel[model]??1,animalCue(event,duration))
+      emit(model,callLevel[model]??1,animalCue(rate,duration))
     }
   }
   function apply() {

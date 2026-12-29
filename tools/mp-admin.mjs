@@ -3,7 +3,7 @@ import {generateSecretKey,finalizeEvent,getPublicKey} from 'nostr-tools/pure'
 import {authority} from '../src/multiplayer/admin.js'
 import {kinds,template} from '../src/multiplayer/identity.js'
 import {npubEncode,nprofileEncode} from 'nostr-tools/nip19'
-import {accountKey} from '../src/multiplayer/characters.js'
+import {accountKey,characters} from '../src/multiplayer/characters.js'
 const topic='admin-test'
 const [owner,cat,user]=Array.from({length:3},()=>generateSecretKey())
 const key=getPublicKey(cat),visitor=getPublicKey(user)
@@ -75,6 +75,33 @@ const replay=authority(lab)
 for(const event of [remove,set,remove]) assert(replay.receive(event))
 assert.equal(replay.modelFor(visitor),'')
 console.log('Modelos 3D · claves, catálogo, permisos, firma, restauración y reordenamiento OK')
+
+const tidy=authority(lab)
+assert(!tidy.canRestore(visitor))
+assert(!tidy.receive(sign(user,'objects')))
+assert(tidy.receive(add))
+assert(tidy.receive(sign(cat,'objects',{role})))
+for (const model of characters.keys()) {
+  const grant=sign(owner,'avatar',{target:visitor,value:model})
+  assert(tidy.receive(grant))
+  assert(tidy.canRestore(visitor))
+  const avatar=grant.id
+  const restore=sign(user,'objects',{avatar})
+  assert(tidy.receive(restore))
+  assert.equal(lab.objectGeneration,restore.id)
+  assert.equal(lab.generation,'initial')
+  for (const op of ['reset','party','ban']) {
+    assert(!tidy.receive(sign(user,op,{avatar,target:key,value:op==='party'?false:900})))
+  }
+  assert(tidy.receive(sign(owner,'avatar',{target:visitor,value:''})))
+  assert(!tidy.canRestore(visitor))
+  assert(!tidy.receive(sign(user,'objects',{avatar})))
+  const late=authority(lab)
+  assert(!late.receive(restore))
+  assert(late.receive(grant))
+  assert.equal(lab.objectGeneration,restore.id)
+}
+console.log('Restablecer objetos · todos los animales, sin moderación, revocación y llegada tardía OK')
 
 lab.game={plan:{items:new Map([['pool',{}],['bench',{}]])}}
 const placement=authority(lab)

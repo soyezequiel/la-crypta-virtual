@@ -57,7 +57,34 @@ async function run(hz,chain=false){
     assert(!lab.flights.has('chair'))
     first.value.flight.velocity=[100,0,0]
     assert(!lab.shared.log.commit('chair',first.value))
-    return poseOf(chair)
+    const result=poseOf(chair)
+    lab.throwChair()
+    const stale=events.at(-1)
+    assert(lab.flights.has('chair'))
+    const {log}=lab.shared
+    const generation='a'.repeat(64)
+    log.reset('initial',generation,true)
+    lab.shared.restore(true)
+    lab.event(stale)
+    lab.event(events[1])
+    assert(!lab.flights.has('chair'))
+    assert(!lab.incomplete)
+    assert.equal(log.head('chair'),null)
+    assert.equal(chair.mode,'home')
+    assert.equal(chair.velocity.lengthSq()+chair.spin.lengthSq(),0)
+    lab.throwChair()
+    const next=events.at(-1)
+    assert.equal(JSON.parse(next.content).generation,generation)
+    assert.equal(JSON.parse(next.content).previous,null)
+    // On a late join the new throw can arrive before the signed reset.
+    log.reset('initial')
+    lab.shared.restore()
+    lab.event(next)
+    assert(!lab.flights.has('chair'))
+    log.reset('initial',generation,true)
+    log.retryDeferred()
+    assert(lab.flights.has('chair'))
+    return result
   }finally{lab.disconnect()}
 }
 const expected=await run(60)

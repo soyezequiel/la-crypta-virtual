@@ -39,7 +39,7 @@ export function modelPanel(lab,auth) {
       <div><strong id="model-name" dir="auto" hidden></strong><span id="model-detail"></span></div>
     </div>
     <fieldset id="model-picker"><legend>Elegí el avatar</legend><div id="model-options"></div></fieldset>
-    <small>Todos ven el cambio. La cuenta conserva sus permisos.</small>
+    <small>Todos ven el cambio. Con un animal, la cuenta puede restablecer objetos.</small>
     <button type="submit" class="primary" disabled>Guardar modelo</button>
     <div role="status"></div>`
   const accounts=panel.querySelector('select')
