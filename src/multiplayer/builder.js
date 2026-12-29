@@ -103,7 +103,8 @@ export function builderPanel(lab,auth){
   let pieces,grid,selection=[],selected,drag,history,pending=false,generation,party,waiting=false
   let multiselect=false
   let syncReady
-  const canSave=()=>lab.loaded&&!lab.incomplete
+  const key=lab.identity.account
+  const canSave=()=>auth.canBuild(key)&&lab.loaded&&!lab.incomplete
   let camera,frame,walk,view,stage,table
   // Adjoining rooms at slightly different heights share the overhead view.
   function inView(p){
@@ -136,7 +137,7 @@ export function builderPanel(lab,auth){
   life.add(()=>{lab.status=previousStatus})
   back.onclick=()=>walk?togglePreview():close()
   open.onclick=()=>{
-    if(pending)return
+    if(pending||!auth.canBuild(key))return
     generation=lab.shared.log.objectGeneration()
     party=layout.active
     grid=plan.grid(party)
@@ -547,14 +548,15 @@ export function builderPanel(lab,auth){
     let message
     try{
       if(rows.length&&!await auth.act('furniture',null,rows))throw Error()
-      if(life.closed)return
+      if(life.closed||!auth.canBuild(key))return
       for(const p of edits){
         if(!p.body){p.start=p.pose;continue}
         const [x,y,a]=p.pose
         if(stale(p)||!shared.begin(p.id)){message='Una silla está ocupada. Volvé a abrir el plano.';continue}
         const value=!p.hidden&&same(p.pose,p.origin)
           ?{mode:'home',p:p.body.home.toArray(),q:p.body.rotation.toArray()}
-          :{mode:p.hidden?'stored':'rest',concealed:p.hidden,p:[x,y,p.floor+p.body.h/2],q:[0,0,Math.sin(a/2),Math.cos(a/2)]}
+          :{mode:p.hidden?'stored':'rest',concealed:p.hidden,avatar:p.hidden?auth.builderGrant(key):undefined,
+            p:[x,y,p.floor+p.body.h/2],q:[0,0,Math.sin(a/2),Math.cos(a/2)]}
         if(!shared.finish(p.id,value)){message='No se pudo guardar una silla.';continue}
         shared.adapters.get(p.id).write(value,false)
         p.start=p.pose
@@ -565,10 +567,15 @@ export function builderPanel(lab,auth){
     finally{
       if(!life.closed){
         pending=back.disabled=false
+        if(panel.hidden)return
         draw()
         waiting=!message&&!!lab.pending
         status.textContent=message??(waiting?'Cambios firmados. Esperando confirmación de los relés.':'Guardado en Nostr.')
       }
     }
   }
+  return {refresh(){
+    open.hidden=!auth.canBuild(key)
+    if(open.hidden&&!panel.hidden)close()
+  }}
 }

@@ -35,6 +35,7 @@ export async function stress({browser,page,server,errors,sample,cycles=50}) {
       await enterLab()
       const current=lab.identity,notice=lab.dialog.querySelector('p')
       const text=notice.textContent
+      await crypta.state.microphone.setMode('off')
       reject(Error('firma obsoleta'))
       await previous
       await window.finishOld?.()

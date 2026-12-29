@@ -248,9 +248,11 @@ try {
       media.getUserMedia=native
       await lab.logout()
       await enterLab()
+      await crypta.state.microphone.setMode('open')
+      const fresh=lab.voice.track
       finish(stream)
       await pending
-      if(stream.getAudioTracks()[0].readyState!=='ended' || lab.voice.track) throw Error('micrófono obsoleto')
+      if(stream.getAudioTracks()[0].readyState!=='ended' || !fresh || lab.voice.track!==fresh) throw Error('micrófono obsoleto')
     })
     await page.evaluate(()=>lab.logout())
     await solo()

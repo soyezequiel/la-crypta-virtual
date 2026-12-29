@@ -85,8 +85,9 @@ export function gestures(lab){
     const gesture=active.get(id)
     if(!gesture)return
     if(gesture.kind==='five'){
-      const pose=id===self?camera.position:mesh.peers.get(id)?.pose
-      if(!pose||Math.hypot(pose.x-gesture.x,pose.y-gesture.y)>.72||Math.abs(pose.z-gesture.z)>.43){
+      const pose=id===self?local():mesh.peers.get(id)?.pose
+      if(!standing(pose)||facing(pose,-gesture.nx,-gesture.ny)<.8||
+        Math.hypot(pose.x-gesture.x,pose.y-gesture.y)>.64||Math.abs(pose.z-gesture.z)>.43){
         active.delete(id)
         active.delete(gesture.partner)
         return
@@ -174,12 +175,12 @@ export function gestures(lab){
       const other=mesh.peers.get(m.partner)
       if(!other||other===p||m.partner===self||typeof m.left!=='boolean'||delta< -600)return
       const match=reports.get(other.id)
-      reports.set(p.id,{nonce,partner:other.id,left:m.left,now})
+      reports.set(p.id,{nonce,partner:other.id,left:m.left,now,start:now+delta})
       if(match?.nonce===nonce&&match.partner===p.id&&match.left!==m.left&&now-match.now<900){
         reports.delete(other.id)
         reports.delete(p.id)
         if(!sample(p.id,now)&&!sample(other.id,now))
-          startPair(m.left?other.id:p.id,m.left?p.id:other.id,Date.now()+delta)
+          startPair(m.left?other.id:p.id,m.left?p.id:other.id,Date.now()+(delta+match.start-now)/2)
       }
       return
     }

@@ -82,9 +82,21 @@ try {
     assert.equal(await p.innerText('#name'),'Obelisco de mesa')
     await snap('1-comedor')
   }
+  async function requestTrip(keyboard,accept){
+    const prompt=p.waitForEvent('dialog',{timeout:5000})
+    const action=keyboard?p.keyboard.press('p'):click('#sky-portal')
+    const dialog=await prompt
+    await (accept?dialog.accept():dialog.dismiss())
+    await action
+    assert.equal(dialog.type(),'confirm')
+    assert.match(dialog.message(),/salir de La Crypta.*Obelisk Sky/)
+  }
   async function toSky(keyboard=false){
-    if (keyboard) await p.keyboard.press('p')
-    else await click('#sky-portal')
+    await requestTrip(keyboard,false)
+    assert.equal(p.url(),CASA+'/')
+    assert.equal(await p.locator('#sky-crossing').count(),0)
+    assert.ok(await p.isVisible('#sky-portal'))
+    await requestTrip(keyboard,true)
     await p.waitForURL(SKY+'/app/**',{timeout:60000})
     await wait(()=>window.__sky&&!document.querySelector('#app').classList.contains('booting'))
     assert.equal(p.url(),SKY+'/app/')

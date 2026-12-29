@@ -147,6 +147,33 @@ try{
        await wait(()=>seats[39].mode==='stored'&&!seats[39].group.visible)
        await p.evaluate(()=>crypta.layout.apply(false))
        await wait(()=>seats[39].mode==='home'&&seats[39].group.visible)
+       const fixed=await p.evaluate(()=>{
+         const {walker,camera,bottles,layout}=crypta
+         const used=new Set()
+         for(const party of [false,true]){
+           layout.apply(party)
+           for(const seat of bottles.seats.all.values()){
+             if(seat.mode==='stored'||used.has(seat.place))continue
+             const {position,rotation}=seat.group,{x,y,z}=position
+             for(const delta of [0,.5,-.5,1,-1,1.6,-1.6,2.35,-2.35,Math.PI]){
+               const angle=rotation.z+delta
+               const eye=[x+Math.sin(angle),y-Math.cos(angle),z+1.56]
+               try{walker.place(['Asiento',null,eye,[x,y,z+seat.seat]])}catch{continue}
+               const pos=camera.position
+               walker.yaw=Math.atan2(x-pos.x,y-pos.y)
+               walker.pitch=Math.atan2(z+seat.seat-pos.z,Math.hypot(x-pos.x,y-pos.y))
+               walker.aim()
+               if(bottles.seatTarget(bottles.aim())!==seat)continue
+               if(!bottles.toggleSeat(seat)||walker.seated.body!==seat||!walker.stand())throw Error(seat.place)
+               used.add(seat.place)
+               break
+             }
+           }
+         }
+         return {count:used.size,missed:[...bottles.seats.all.keys()].filter(id=>!used.has(id))}
+       })
+       console.log('Plazas de muebles',fixed)
+       assert.deepEqual(fixed,{count:28,missed:[]})
      }
      console.log(mobile?'Touch OK':'Desktop OK')
      assert.deepEqual(errors,[])

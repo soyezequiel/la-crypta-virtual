@@ -258,6 +258,7 @@ async function start(){
   })
   const extras=[...fittings,...furniture]
   const plan=roomPlan({home,scene,walker,doors,sound,smoke,table,pc,futbol,pay,monument,extras,bytes,views})
+  bottles.seats=plan.seats
   const viewer=optics(renderer,scene,camera,home,doors,initial,automatic)
   Object.assign(viewer.u,skyShow.uniforms)
   const environment=new T.WebGLCubeRenderTarget(256,{type:T.HalfFloatType,generateMipmaps:true,minFilter:T.LinearMipmapLinearFilter})

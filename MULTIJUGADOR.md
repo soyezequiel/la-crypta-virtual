@@ -20,7 +20,7 @@ Cada animal tiene su propia llamada. Para escuchar un ejemplo, elegí un persona
 
 **Voz.** La voz sale de la posición del personaje. Al girar la cámara se percibe de qué lado llega. Al alejarse baja de volumen. Una puerta entornada deja pasar parte de la conversación y al cerrarla se pierden primero los agudos. El sonido cambia entre el patio, el pasillo y la cocina. Dos personas cerca en planta pero en pisos distintos se oyen según las conexiones acústicas de la casa.
 
-Cada persona elige entre **micrófono abierto** y **pulsar para hablar**. En el segundo modo, la voz se transmite mientras se mantiene presionada una tecla o el botón táctil. Cada visitante puede ver cuándo está transmitiendo, silenciar su micrófono o silenciar a otra persona. Se puede escuchar y escribir aunque se rechace el permiso. La voz viaja por WebRTC entre participantes dentro del alcance acústico. La aplicación descarta el audio tras reproducirlo. [Permisos de micrófono en el navegador](https://developer.mozilla.org/en-US/docs/Web/API/MediaDevices/getUserMedia)
+La primera vez que entrás en grupo, el micrófono queda abierto si das permiso. Tocá **V** o el botón de voz para silenciarlo o activarlo. La barra verde reacciona al volumen de tu voz. En **Ajustes → Micrófono** podés cambiar la entrada, la ganancia y el modo, incluido **Pulsar para hablar** si preferís mantener **V** o el botón táctil. Este navegador recuerda las tres preferencias al recargar, incluso si elegiste silencio. Se puede escuchar y escribir aunque se rechace el permiso. La voz viaja por WebRTC entre participantes dentro del alcance acústico. La aplicación descarta el audio tras reproducirlo. [Permisos de micrófono en el navegador](https://developer.mozilla.org/en-US/docs/Web/API/MediaDevices/getUserMedia)
 
 **Texto.** Al abrir el chat con **T** o un toque, el aviso indica cuántas personas cercanas tienen conexión. El contador de la casa incluye a quien escribe. La distancia, el piso, las puertas y la acústica limitan el alcance. Si nadie está al alcance o ningún canal acepta el envío, el texto queda como borrador durante esa visita. Se puede cerrar y volver a abrir el chat. La aplicación no confirma la entrega ni la lectura. Los mensajes recibidos aparecen unos segundos sobre el avatar y desaparecen detrás de las paredes. No hay historial. La referencia es la comunicación espacial de *Big Walk*. [Voz por proximidad](https://bigwalk.game/presskit/) · [Texto a distancia](https://www.gamerbraves.com/big-walk-preview-a-co-op-adventure-where-communication-does-the-heavy-lifting/)
 
@@ -37,9 +37,9 @@ Cada persona elige entre **micrófono abierto** y **pulsar para hablar**. En el 
 
 ## Sentarse y acomodar la casa
 
-Acercate a una silla libre y mirala. Con **Q** o **Sentarme** te sentás. Para levantarte, usá **Q**, **Levantarme**, saltá o empezá a caminar. **E** sigue sirviendo para agarrarla. Si hay una pila, separá primero la silla de arriba. Los demás ven tu postura y la silla queda ocupada hasta que te levantás o salís.
+Acercate a una silla, un sillón, un banco, un diván o un puf y mirá la plaza libre. Con **Q** o **Sentarme** te sentás. Para levantarte, usá **Q**, **Levantarme**, saltá o empezá a caminar. **E** sigue sirviendo para agarrar sillas móviles. Si hay una pila, separá primero la silla de arriba. Los demás ven tu postura y cada plaza queda ocupada hasta que te levantás o salís.
 
-Con la cuenta de Naranja, abrí **En la casa → Modo constructor**. La vista satelital muestra la casa desde arriba, sin el techo. Tocá o hacé clic directamente sobre el objeto que querés mover. Si abrís el constructor apuntando a un objeto cercano, ya aparece seleccionado.
+Con la cuenta de Naranja o un modelo de animal asignado, abrí **En la casa → Modo constructor**. La vista satelital muestra la casa desde arriba, sin el techo. Tocá o hacé clic directamente sobre el objeto que querés mover. Si abrís el constructor apuntando a un objeto cercano, ya aparece seleccionado.
 
 - Arrastrá el mueble o usá las flechas para moverlo de a 5 cm. Podés girarlo de a 15°. Con **+** y **−** ajustás el zoom. Arrastrá el fondo para recorrer la vista ampliada.
 - Para cambiarlo de habitación o planta, elegí un destino y pulsá **Trasladar**. El constructor busca un lugar libre y te muestra el resultado para que lo ajustes.
@@ -48,7 +48,7 @@ Con la cuenta de Naranja, abrí **En la casa → Modo constructor**. La vista sa
 - **Deshacer** revierte el último ajuste. **Origen** devuelve el mueble a su posición inicial.
 - **Probar en 3D** abre una cámara local cerca de la pieza. Arrastrá para mirar y usá WASD o las flechas para caminar. Tocá un objeto para volver al plano con esa pieza seleccionada. **Volver a editar** conserva el borrador.
 
-Los demás ven los cambios cuando pulsás **Guardar en Nostr** y se firman. Si salís del constructor antes de guardar, descartás el borrador. Naranja firma la distribución de los muebles y las sillas conservan su historial de movimientos. Esperá la confirmación de los relés. **Restaurar la casa** también restablece la distribución.
+Los demás ven los cambios cuando pulsás **Guardar en Nostr** y se firman. Si salís del constructor antes de guardar, descartás el borrador. Cada constructor firma los muebles que modifica y las sillas conservan su historial de movimientos. Si otra persona ya cambió uno de los muebles que editaste, volvé a abrir el plano antes de guardar. Esperá la confirmación de los relés. **Restaurar la casa** también restablece la distribución.
 
 ## Hora y música
 
@@ -63,16 +63,18 @@ La música comparte pieza, instante de inicio y estado de reproducción. Quien l
 | Identidad verificada | Facultades en el mundo compartido |
 | --- | --- |
 | Visitante con Nostr | Conversar, recorrer la casa, interactuar con los demás, devolver el objeto que sostiene y usar el selector del patio. |
-| Cualquier animal de La Crypta | Además puede reponer objetos rotos, restaurar la casa manualmente, elegir la duración de una expulsión y activar o quitar el montaje de eventos. |
-| Naranja | Tiene las facultades de los animales y es la única cuenta que decide quién es animal, qué animal es y cuándo deja de serlo. |
+| Cuenta con animal asignado | Puede usar el modo constructor, reponer objetos rotos y restablecer los objetos móviles. |
+| Gorila | Puede asignar y retirar modelos de otras cuentas, salvo la de Naranja. Su permiso está vinculado a la cuenta Nostr. |
+| Moderador designado por Naranja | Puede restaurar la casa, expulsar visitantes, reponer objetos y cambiar el montaje de eventos. |
+| Naranja | Administra la casa, los modelos, los roles de moderación y las ideas. Conserva sus permisos con cualquier avatar. |
 
-Naranja firma el registro de animales desde su cuenta. El nombre y la foto son datos de presentación. Cada navegador verifica la clave pública y la última versión válida del registro antes de aceptar una acción privilegiada. La asignación queda disponible aunque Naranja esté desconectado.
+Naranja firma los roles de moderación. Cada navegador verifica las firmas y la asignación vigente. Ponerte el nombre o el modelo de Gorila no te da permiso para asignar modelos.
 
 ### Modelos 3D
 
-Desde **En la casa → Modelos 3D**, Naranja puede elegir su cuenta o buscar a alguien en **En línea**, **Visitas anteriores** y **Otras cuentas con modelo**. Cada cuenta aparece una sola vez. Si alguien sale mientras elegís su avatar, se mantiene la selección.
+Desde **En la casa → Modelos 3D**, Naranja y Gorila pueden buscar a alguien en **En línea**, **Visitas anteriores** y **Otras cuentas con modelo**. Cada cuenta aparece una sola vez. Si alguien sale mientras elegís su avatar, se mantiene la selección.
 
-El navegador de Naranja recuerda la clave pública y el nombre de hasta 200 cuentas vistas en esa sala, incluso con el panel cerrado. La lista también incluye a quienes figuran en los cambios firmados que recuperó la casa. Si falta alguien, podés pegar su `npub`, un `nprofile` o la clave pública hexadecimal.
+El navegador de cada responsable recuerda la clave pública y el nombre de hasta 200 cuentas vistas en esa sala, incluso con el panel cerrado. La lista también incluye a quienes figuran en los cambios firmados que recuperó la casa. Si falta alguien, podés pegar su `npub`, un `nprofile` o la clave pública hexadecimal.
 
 El panel muestra el modelo actual. Al elegir otro avatar y firmar, los demás jugadores ven el cambio en vivo. **Avatar básico** quita el modelo personalizado. Los permisos de moderación se gestionan aparte.
 
@@ -92,7 +94,7 @@ En la sala, el buzo y la remera reaccionan a los pasos, los cambios de velocidad
 
 Para comprobar costuras, movimiento y retorno al reposo, ejecutá `node tools/mp-cloth.mjs`. El módulo `src/multiplayer/cloth.js` define el ajuste de cada prenda en coordenadas del modelo en reposo. Si cambiás la malla, verificá la altura de los puños y la cintura en los dos visores.
 
-Los colores se guardan en el navegador por sala, cuenta de Nostr y modelo. La sesión los envía a los demás participantes al conectarse, cambiar de modelo o guardar. La asignación del modelo sigue dependiendo de Naranja. Para probar la personalización con dos cuentas temporales, compilá el multijugador y ejecutá `node tools/mp-colors.mjs`.
+Los colores se guardan en el navegador por sala, cuenta de Nostr y modelo. La sesión los envía a los demás participantes al conectarse, cambiar de modelo o guardar. Para probar la personalización con dos cuentas temporales, compilá el multijugador y ejecutá `node tools/mp-colors.mjs`.
 
 Cerca de la cámara el avatar básico parpadea y mueve la mirada. Abre la boca según el volumen de la voz que recibe cada oyente. Todos los visitantes básicos comparten la malla y el material, con un esqueleto independiente por persona. Si falla la carga de `basic.glb`, se mantiene la figura simple.
 

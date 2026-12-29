@@ -1,6 +1,6 @@
 # Portal entre La Crypta y Obelisk Sky
 
-En **Lugares**, elegí **Obelisco de mesa** en el comedor. Apuntá a la miniatura y tocá **Viajar a Obelisk Sky** o presioná **P**. La tecla **E** sigue encendiendo u ocultando el Obelisco para todos. El viaje es personal y se realiza en la misma pestaña.
+En **Lugares**, elegí **Obelisco de mesa** en el comedor. Apuntá a la miniatura y tocá **Viajar a Obelisk Sky** o presioná **P**. Confirmá para salir de La Crypta y abrir Sky en la misma pestaña. Si cancelás, te quedás en el comedor. La tecla **E** sigue encendiendo u ocultando el Obelisco para todos.
 
 En Sky, elegí ingresar con Nostr o continuar como invitado. Si Sky ya reconoce la cuenta, usa su sesión local. Hacé clic en la fachada de La Crypta y elegí **Entrar a La Crypta Virtual**. El enlace institucional a lacrypta.ar sigue disponible por separado. Al volver, usá **Continuar** para recuperar los controles.
 

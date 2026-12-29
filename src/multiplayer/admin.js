@@ -1,20 +1,23 @@
 import {verifyEvent} from 'nostr-tools/pure'
 import {kinds,template,signAsAccount,now,isKey} from './identity.js'
-import {characters} from './characters.js'
+import {accountKey,characters} from './characters.js'
 import {builderPanel} from './builder.js'
 import {modelPanel} from './model-panel.js'
 import {defaultParty} from '../furniture-defaults.js'
 
 const durations=[900,3600,86400,-1]
-export function authority(lab) {
+const gorila=accountKey('npub19tv378w29hx4ljy7wgydreg9nu96czrs6clu8wkzr3af8z86rr7sujx4xe')
+export function authority(lab,modelManager=gorila) {
   const records=new Map()
   const assignments=new Map(),avatarGrants=new Map()
+  const grants=new Map()
   const modelFor=key=>assignments.get(key) ?? (key===lab.owner?'tigre':'')
-  const validModel=(key,target,value)=>key===lab.owner && isKey(target) &&
+  const canAssign=(key,target)=>key===lab.owner || (key===modelManager && target!==lab.owner && target!==key)
+  const validModel=(key,target,value)=>canAssign(key,target) && isKey(target) &&
     (value==='' || characters.has(value))
-  const validPlacement=(key,changes)=>{
+  const validPlacement=changes=>{
     const items=lab.game?.plan?.items
-    if(key!==lab.owner||!items||!Array.isArray(changes)||!changes.length||changes.length>items.size)return false
+    if(!items||!Array.isArray(changes)||!changes.length||changes.length>items.size)return false
     const seen=new Set()
     for(const row of changes){
       if(!Array.isArray(row)||!items.has(row[0])||seen.has(row[0]))return false
@@ -32,11 +35,19 @@ export function authority(lab) {
   const blocked=(key,at=now())=>bans.some(b=>b.target===key && at>=b.start && at<b.end)
   const restoration=op=>op==='objects' || op==='repair'
   const canRestore=key=>!!(animal(key) || modelFor(key)) && !blocked(key)
+  const canBuild=key=>(key===lab.owner||!!modelFor(key))&&!blocked(key)
+  const builderGrant=key=>modelFor(key)?avatarGrants.get(key):undefined
+  function canConceal(key,id,time){
+    if(key===lab.owner)return true
+    const grant=grants.get(id)
+    return grant?.key===key && grant.start<=time && time<=grant.end
+  }
   let clock=0
   function rebuild() {
     roles.clear()
     assignments.clear()
     avatarGrants.clear()
+    grants.clear()
     bans.length=0
     accepted.clear()
     repairs.clear()
@@ -48,13 +59,22 @@ export function authority(lab) {
       const {op,target,value,role}=data
       if (blocked(key,time)) continue
       const moderator=animal(key) && (key===lab.owner || role===roles.get(key)?.id)
-      // An assigned model permits only object restoration, for the lifetime
-      // of that specific assignment. It never grants moderation privileges.
-      if (!moderator && !(restoration(op) && modelFor(key) && data.avatar===avatarGrants.get(key))) continue
+      // Replay against the assignment in force at this point in signed history.
+      const assigned=!!data.avatar && data.avatar===builderGrant(key)
       if (op==='avatar' && validModel(key,target,value)) {
+        const prior=grants.get(avatarGrants.get(target))
+        if(prior)prior.end=time
+        if(value)grants.set(id,{key:target,start:time,end:Infinity})
         assignments.set(target,value)
         avatarGrants.set(target,id)
-      } else if (op==='role' && key===lab.owner && isKey(target) && target!==key &&
+      } else if (op==='furniture') {
+        if (data.generation!==generation || (key!==lab.owner&&!assigned)) continue
+        for(const [item,...pose] of value){
+          if(pose.length)poses.set(item,pose)
+          else poses.delete(item)
+        }
+      } else if (!moderator && !(assigned && restoration(op))) continue
+      else if (op==='role' && key===lab.owner && isKey(target) && target!==key &&
           typeof value==='string' && value.length<=32) {
         roles.set(target,{id,name:value.trim()})
       } else if (op==='ban' && isKey(target) && target!==lab.owner && target!==key && durations.includes(value)) {
@@ -68,11 +88,6 @@ export function authority(lab) {
       } else if (op==='objects') {
         objectGeneration=id
         repairs.clear()
-      } else if(op==='furniture'&&key===lab.owner){
-        for(const [id,...pose] of value){
-          if(pose.length)poses.set(id,pose)
-          else poses.delete(id)
-        }
       } else if (op==='party' && typeof value==='boolean') party=value
       else if (op==='repair' && isKey(value) && lab.objects.get(target)?.reassemble) repairs.set(value,id)
       else continue
@@ -88,7 +103,7 @@ export function authority(lab) {
     let data
     try { data=JSON.parse(event.content) } catch { return false }
     if (!Number.isSafeInteger(data?.order) || data.order<1 || data.order>=2**48) return false
-    if (data.op==='furniture' && !validPlacement(event.pubkey,data.value))return false
+    if (data.op==='furniture' && (!validPlacement(data.value)||event.pubkey!==lab.owner&&!isKey(data.avatar)))return false
     if (data.op==='avatar' && !validModel(event.pubkey,data.target,data.value)) return false
     records.set(event.id,{event,id:event.id,key:event.pubkey,time:event.created_at,data})
     lab.reconcile(rebuild())
@@ -96,11 +111,14 @@ export function authority(lab) {
   }
   async function act(op,target,value) {
     const identity=lab.identity,key=identity.account,life=lab.lifecycle
-    if (!lab.loaded || !canRestore(key) || (!animal(key) && !restoration(op))) return false
-    if (op==='furniture' && (!validPlacement(key,value)||lab.incomplete))return false
-    if (op==='avatar' && !validModel(key,target,value)) return false
+    if (!lab.loaded || blocked(key)) return false
+    if (op==='avatar') {
+      if (!validModel(key,target,value)) return false
+    } else if (op==='furniture') {
+      if (!canBuild(key)||!validPlacement(value)||lab.incomplete) return false
+    } else if (restoration(op) ? !canRestore(key) : !animal(key)||op==='role'&&key!==lab.owner) return false
     const data={op,target,value,generation:lab.generation,role:roles.get(key)?.id,order:++clock}
-    if (restoration(op) && !animal(key)) data.avatar=avatarGrants.get(key)
+    if (op==='furniture' && key!==lab.owner || restoration(op) && !animal(key)) data.avatar=builderGrant(key)
     const event=await signAsAccount(lab.adminSigner(),template(lab.topic,kinds.admin,data),key)
     if (life?.closed || lab.identity!==identity || !receive(event)) return false
     lab.mesh.broadcast({type:'change',event})
@@ -108,7 +126,7 @@ export function authority(lab) {
     lab.mesh.publish(event)
     return true
   }
-  return {act,receive,animal,canRestore,blocked,records,accepted,repairs,roles,modelFor,assignments}
+  return {act,receive,animal,canRestore,canBuild,builderGrant,canConceal,canAssign,blocked,records,accepted,repairs,roles,modelFor,assignments}
 }
 
 export function manage(lab) {
@@ -134,8 +152,8 @@ export function manage(lab) {
     for (const {event} of auth.records.values()) lab.mesh.transmit(peer,{type:'change',event})
   }
   const key=lab.identity.account
-  if(key===lab.owner&&plan)builderPanel(lab,auth)
-  const models=key===lab.owner ? modelPanel(lab,auth) : null
+  let builder
+  const models=auth.canAssign(key) ? modelPanel(lab,auth) : null
   if (models) life.add(models.dispose)
   const panel=document.createElement('section')
   life.add(()=>panel.remove())
@@ -157,6 +175,8 @@ export function manage(lab) {
   const [title,users,target,roles,duration,ban,party,reset]=panel.children
   const notice=s=>{if (!life.closed) lab.dialog.querySelector('p').textContent=s}
   const roster=()=>{
+    if(plan&&auth.canBuild(key))builder??=builderPanel(lab,auth)
+    builder?.refresh()
     models?.refresh()
     tidy.hidden=!auth.canRestore(key)
     panel.hidden=!auth.animal(key)

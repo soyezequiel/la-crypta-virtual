@@ -13,6 +13,7 @@ function shortKey(key) {
 }
 
 export function modelPanel(lab,auth) {
+  const self=lab.identity?.account??lab.owner
   const dialog=lab.dialog
   const open=document.createElement('button')
   open.id='open-models'
@@ -39,7 +40,7 @@ export function modelPanel(lab,auth) {
       <div><strong id="model-name" dir="auto" hidden></strong><span id="model-detail"></span></div>
     </div>
     <fieldset id="model-picker"><legend>Elegí el avatar</legend><div id="model-options"></div></fieldset>
-    <small>Todos ven el cambio. Con un animal, la cuenta puede restablecer objetos.</small>
+    <small>Todos ven el cambio. Con un animal, la cuenta puede construir y restablecer objetos.</small>
     <button type="submit" class="primary" disabled>Guardar modelo</button>
     <div role="status"></div>`
   const accounts=panel.querySelector('select')
@@ -79,7 +80,7 @@ export function modelPanel(lab,auth) {
   const profiles=new Map()
   const requestedProfiles=new Set()
   // Presence is ephemeral. Keep only account keys and display names, never sessions.
-  const storageKey=lab.topic+':model-visitors:'+lab.owner
+  const storageKey=lab.topic+':model-visitors:'+self
   const visits=new Map()
   const maxVisits=200
   try {
@@ -95,7 +96,7 @@ export function modelPanel(lab,auth) {
     let changed=false
     for (const peer of lab.mesh.peers.values()) {
       const key=peer.account
-      if (key===lab.owner || !isKey(key)) continue
+      if (key===self || !isKey(key)) continue
       if ((current.get(key)?.profileAt ?? -1) >= (peer.profileAt ?? 0)) continue
       current.set(key,peer)
     }
@@ -207,14 +208,15 @@ export function modelPanel(lab,auth) {
       notice.textContent=''
       for (const [id,input] of options) input.checked=id===saved
     }
-    const member=key===lab.owner?lab.profile:online.get(key)
+    const member=key===self?lab.profile:online.get(key)
     const info=key && accountInfo(key,member)
     showProfile(key,info)
     accounts.value=key && [...accounts.options].some(o=>o.value===key) ? key : ''
     accounts.options[0].text=key && !accounts.value ? info.name || 'Cuenta ingresada' : 'Elegir una cuenta…'
+    const protectedAccount=key && auth.canAssign && !auth.canAssign(self,key)
     const invalid=!key && !!field.value.trim()
     field.setAttribute('aria-invalid',String(invalid))
-    detail.textContent=invalid ? 'Ingresá un npub, un nprofile o una clave pública de 64 dígitos hexadecimales.'
+    detail.textContent=protectedAccount?'Solo Naranja puede cambiar este modelo.':invalid ? 'Ingresá un npub, un nprofile o una clave pública de 64 dígitos hexadecimales.'
       : key ? (member?'En línea · ':'Sin conexión · ')+shortKey(key)+' · Actual: '+label(saved)
       : 'Podés asignar un modelo aunque la cuenta esté desconectada.'
     accounts.disabled=field.disabled=assignmentEntries.disabled=busy
@@ -223,7 +225,7 @@ export function modelPanel(lab,auth) {
     if (selected!==saved) applied=false
     if (applied) notice.textContent=lab.pending ? 'Cambio firmado. Sincronización pendiente…'
       : label(saved)+' asignado a '+(info?.name || shortKey(key))+'.'
-    save.disabled=busy || !key || saved===selected || !lab.loaded
+    save.disabled=busy || !key || protectedAccount || saved===selected || !lab.loaded
     save.textContent=busy ? 'Esperando la firma…' : !lab.loaded ? 'Sincronizando…'
       : !key || saved===selected ? 'Guardar modelo' : selected ? 'Asignar '+label(selected) : 'Volver al avatar básico'
   }
@@ -234,10 +236,10 @@ export function modelPanel(lab,auth) {
     function add(key,group,member) {
       if (known.has(key)) return
       const {name}=accountInfo(key,member)
-      const title=key===lab.owner?name+' (tu cuenta)':name || 'Sin nombre'
+      const title=key===self?name+' (tu cuenta)':name || 'Sin nombre'
       known.set(key,{key,group,title,npub:shortKey(key),model:label(auth.modelFor(key)),id:auth.assignments.get(key)})
     }
-    add(lab.owner,'',lab.profile)
+    add(self,'',lab.profile)
     for (const [key,member] of online) add(key,'En línea',member)
     for (const key of [...visits.keys()].reverse()) add(key,'Visitas anteriores')
     // The house also replays signed changes from visitors we may have missed.

@@ -17,6 +17,7 @@ export function bindHands(model,skeleton){
     return {arm,lower,hand,axis:hand.worldToLocal(finger),upper:a.distanceTo(b),fore:c.distanceTo(b),height:a.y,width:Math.abs(a.x)}
   }
   const right=chain('R'),left=chain('L')
+  const chest=bone('Chest'),head=bone('Head')
   const q=new Quaternion(),parent=new Quaternion(),from=new Vector3(),to=new Vector3()
   const shoulder=new Vector3(),elbow=new Vector3(),wrist=new Vector3(),tip=new Vector3()
   const pole=new Vector3(),direction=new Vector3()
@@ -42,22 +43,34 @@ export function bindHands(model,skeleton){
     let weight
     if(wave){
       weight=ease(t/.41)*ease((1.84-t)/.46)
-      const sway=Math.sin((t-.32)*11)*ease(t/.48)*ease((1.58-t)/.37)
-      wrist.set(sign*(width+reach*(.46+.125*sway)),height+.39*reach,.32*reach)
+      const envelope=ease(t/.48)*ease((1.58-t)/.37)
+      const beat=(t-.32)*10.8
+      const sway=Math.sin(beat)*envelope
+      const nod=ease((t-.17)/.27)*ease((.88-t)/.44)
+      chest.rotateY(-sign*.095*weight)
+      head?.rotateX(.105*nod)
+      wrist.set(sign*(width+reach*(.46+.125*sway)),height+(.39-.04*sway*sway)*reach,.32*reach)
       // Bring the wave inside the first-person field of view.
       if(firstPerson)wrist.set(sign*(.078+.052*sway),height+.29*reach,.79*reach)
-      tip.set(sign*(.03+.099*sway),.18,.022)
+      tip.set(sign*(.03+.099*Math.sin(beat-.38)*envelope),.18,.022)
     }else{
-      weight=ease(t/.45)*ease((1.52-t)/.54)
-      const hit=ease((t-.32)/.36)*ease((1.19-t)/.35)
+      weight=ease(t/.4)*ease((1.52-t)/.52)
+      const lift=ease(t/.46)*ease((1.4-t)/.5)
+      const hit=ease((t-.39)/.31)*ease((1.15-t)/.35)
+      const lean=ease((t-.25)/.45)*ease((1.32-t)/.52)
+      // Turn the reaching shoulder forward, then absorb the contact.
+      chest.rotateY(-sign*.16*lean)
+      chest.rotateX(.115*lean-.045*lift)
+      head?.rotateX(-.06*lean)
       const dx=gesture.x-position.x,dy=gesture.y-position.y
       const c=Math.cos(yaw),s=Math.sin(yaw)
       const x=dy*s-dx*c,z=dx*s+dy*c
       const end=gesture.z-position.z
-      wrist.set(sign*(width+.09),height-.13,.23)
+      wrist.set(sign*(width+.09),height-.13+.24*lift,.23-.07*lift)
       wrist.x+=(x-gesture.nx*c*.086+gesture.ny*s*.086-wrist.x)*hit
       wrist.y+=(end-wrist.y)*hit
       wrist.z+=(z+(gesture.nx*s+gesture.ny*c)*.086-wrist.z)*hit
+      wrist.y+=.04*Math.sin(Math.PI*hit)
       tip.set((gesture.nx*c-gesture.ny*s)*.067,.135,-(gesture.nx*s+gesture.ny*c)*.067)
     }
     if(weight<=0)return

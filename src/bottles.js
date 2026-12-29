@@ -102,7 +102,9 @@ export function bottleControls(home,walker,sound,wake,cafe,objects){
  }
  function seatTarget(b){
    if(walker.seated)return walker.seated
-   if(!b?.chair||!['home','rest'].includes(b.mode)||walker.lift||walker.vz||carrying())return
+   if(walker.lift||walker.vz||carrying())return
+   if(!b)b=controls.seats?.aim(camera,objects,walker.level/25-.4)
+   if(!(b?.chair||b?.place)||!['home','rest'].includes(b.mode))return
    if(b.stack&&b.mode==='home'&&chairs.some(o=>o!==b&&o.stack===b.stack&&o.mode==='home'))return
    const {position,quaternion:q}=b.group
    if(Math.abs(position.z-b.h/2-(walker.level/25-.4))>.13||q.x*q.x+q.y*q.y>.004)return
@@ -111,7 +113,7 @@ export function bottleControls(home,walker,sound,wake,cafe,objects){
  function toggleSeat(b){
    if(walker.seated)return walker.stand()
    if(!seatTarget(b))return false
-   walker.sit(b,chairs.indexOf(b))
+   walker.sit(b,b.place??chairs.indexOf(b))
    return true
  }
  function aim(event){

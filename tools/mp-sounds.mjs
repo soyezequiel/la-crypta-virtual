@@ -17,6 +17,7 @@ async function client(secret) {
   await page.exposeFunction('signFixture',event=>finalizeEvent(event,secret))
   await page.addInitScript(({key,offsets,end})=>{
     localStorage.setItem('crypta.graphics.desktop','performance')
+    localStorage.setItem('crypta.audio.microphone',JSON.stringify({mode:'off'}))
     window.nostr={getPublicKey:()=>key,signEvent:window.signFixture}
     window.clips=[]
     const start=AudioBufferSourceNode.prototype.start

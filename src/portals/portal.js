@@ -26,6 +26,7 @@ export function portal() {
     finish() { pending = false },
     leave() {
       if (!sky || leaving) return false
+      if (!window.confirm('Vas a salir de La Crypta para ir a Obelisk Sky. ¿Querés continuar?')) return false
       leaving = true
       const crossing = document.createElement('div')
       crossing.id = 'sky-crossing'

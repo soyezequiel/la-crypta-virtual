@@ -71,8 +71,8 @@ export function share(lab) {
     register(ids.get(body),{
       motion:true,
       read:()=>({...poseOf(body),volume:body.liquid?.volume,...(body.concealed?{concealed:true}:{})}),
-      valid:(v,author)=>validBody(v) && (v.mode!=='broken'||!!body.parts) &&
-        (!v.concealed||body.chair&&v.mode==='stored'&&author===lab.owner) &&
+      valid:(v,author,event)=>validBody(v) && (v.mode!=='broken'||!!body.parts) &&
+        (!v.concealed||body.chair&&v.mode==='stored'&&lab.admin?.canConceal(author,v.avatar,event?.created_at)) &&
         (!body.liquid || Number.isFinite(v.volume) && v.volume>=0 && v.volume<1),
       write(value,remote) {
         if (bottles.held === body) bottles.disown()

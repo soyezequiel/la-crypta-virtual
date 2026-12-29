@@ -84,7 +84,7 @@ body:has(#menu:not([hidden])) #presence {display:none}
 #talk {position:fixed; z-index:6; left:14px; top:58px; display:flex; gap:5px; flex-wrap:wrap; max-width:90vw}
 #talk button,#talk input {border:1px solid #ffda9855; padding:8px 12px; color:#fff3df; background:#19140eea; border-radius:20px; font:600 14px Arial; touch-action:none}
 #talk input {width:min(65vw,310px);font-size:16px;user-select:text}
-#talk button.live {background:#237359}
+#talk button.live {background:linear-gradient(90deg,#75edb0 var(--voice,0%),transparent 0) bottom/100% 4px no-repeat,#237359}
 #talk [hidden],body:has(#menu:not([hidden])) #talk {display:none}
 #members section {margin:10px 0 16px;border-bottom:1px solid #ffffff27;padding-bottom:8px}
 #voice + small {display:block;color:#ffdfab;line-height:1.4;overflow-wrap:anywhere}

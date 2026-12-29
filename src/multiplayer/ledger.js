@@ -210,9 +210,10 @@ export function journal(lab,accept,apply) {
       return
     }
     if (!admin && !log.events.has(event.id)) {
-      const {generation,object,previous}=JSON.parse(event.content)
+      const {generation,object,previous,value}=JSON.parse(event.content)
       const parent=log.events.get(previous)
       if ((generation!==log.generationFor(object) && isKey(generation)) ||
+          (value?.concealed && isKey(value.avatar) && !lab.admin?.records.has(value.avatar)) ||
           (parent && JSON.parse(parent.content).value?.mode==='broken' && !lab.admin?.repairs.has(previous))) {
         if (deferred.size<2000 && (verification===verifiedByWorker || verifyEvent(event)))
           deferred.set(event.id,{event,verification})

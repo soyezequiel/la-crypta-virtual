@@ -15,14 +15,15 @@ export function microphone(sound) {
   const unsupported=!window.isSecureContext?'Abrí La Crypta por HTTPS para usar el micrófono.':
     !media?.getUserMedia||!window.AudioContext?'Probá con un navegador actualizado que admita el micrófono.':''
   let selected='',capture,testing=false,pending=false,error='',request=0,scan=0,frame,changed
-  let privateContext
+  let privateContext,preferred='open'
   try {
     const saved=JSON.parse(localStorage.getItem(key))
     if (typeof saved?.device==='string') selected=saved.device
     if (Number.isFinite(saved?.gain)) gain.value=saved.gain
+    if (['off','muted','push','open'].includes(saved?.mode)) preferred=saved.mode
   } catch {}
   function save() {
-    try {localStorage.setItem(key,JSON.stringify({device:selected,gain:+gain.value}))} catch {}
+    try {localStorage.setItem(key,JSON.stringify({device:selected,gain:+gain.value,mode:preferred}))} catch {}
   }
   function applyGain() {
     $('micPercent').textContent=gain.value+'%'
@@ -121,7 +122,7 @@ export function microphone(sound) {
   async function restart() {
     release()
     error=''
-    if (!testing&&mode.value==='off') return render()
+    if (!testing&&(mode.value==='off'||mode.value==='muted')) return render()
     if (unsupported) return fail(unsupported)
     pending=true
     render()
@@ -172,7 +173,7 @@ export function microphone(sound) {
     testing=false
     cancelAnimationFrame(frame)
     level(-60)
-    if (mode.value==='off') release()
+    if (mode.value==='off'||mode.value==='muted'||pending) release()
     render()
   }
   test.onclick=()=>{
@@ -197,9 +198,10 @@ export function microphone(sound) {
   document.addEventListener('visibilitychange',()=>{if (document.hidden) stopTest()})
   window.addEventListener('pagehide',stopTest)
   function setMode(value) {
-    if (!changed) return
+    if (!changed||!['off','muted','push','open'].includes(value)) return
     testing=false
-    mode.value=value
+    mode.value=preferred=value
+    save()
     return restart()
   }
   mode.onchange=()=>setMode(mode.value)
@@ -209,9 +211,12 @@ export function microphone(sound) {
     get info(){return error||$('micSource').textContent},
     get error(){return error},
     get mode(){return mode.value},
+    get preferred(){return preferred},
     attach(notify) {
       changed=notify
       mode.parentElement.hidden=false
+      mode.value=preferred
+      restart()
       return ()=>{
         changed=null
         mode.parentElement.hidden=true
@@ -224,13 +229,16 @@ export function microphone(sound) {
     },
     setMode,stopTest,
     toggleMute() {
-      mode.value=mode.value==='open'?'muted':'open'
+      const next=mode.value==='open'?'muted':'open'
+      if (!capture||testing) return setMode(next)
+      mode.value=preferred=next
+      save()
       render()
     },
     // Only the processed track can go to WebRTC. Testing never enables it.
     setLive(live) {
       if (!capture) return false
-      const sending=live&&!testing&&!pending&&mode.value!=='off'
+      const sending=live&&!testing&&!pending&&(mode.value==='open'||mode.value==='push')
       capture.track.enabled=sending
       capture.input.enabled=testing||sending
       return sending

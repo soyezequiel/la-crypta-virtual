@@ -1,5 +1,6 @@
 import {Vector3} from 'three'
 import {worldEntity,tourView} from './world-entity.js'
+import {furnitureSeats} from './seats.js'
 import {patioGravel} from './furniture.js'
 import {furnitureDefaults} from './furniture-defaults.js'
 import data from './furniture-data.json'
@@ -106,6 +107,7 @@ export function roomPlan({home,scene,walker,doors,sound,smoke,table,pc,futbol,pa
     if(view)destinations.set(view,piece)
     items.set(id,piece)
   }
+  const seats=furnitureSeats(items)
   const blocks=(x,y,floor,from)=>{
     for(const piece of items.values())if(piece.blocks(x,y,floor,from))return true
     return false
@@ -121,8 +123,9 @@ export function roomPlan({home,scene,walker,doors,sound,smoke,table,pc,futbol,pa
     for(const piece of items.values())if(piece.set(poses.get(piece.id)??piece.defaultPose))changed=true
     updateFloor(party)
     if(!changed)return false
+    seats.update()
     doors.revision++
     return true
   }
-  return {items,apply,updateFloor,grid:nav.grid,extras,destinations}
+  return {items,seats,apply,updateFloor,grid:nav.grid,extras,destinations}
 }

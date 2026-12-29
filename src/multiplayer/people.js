@@ -105,10 +105,10 @@ export function startVisit(lab) {
   state.atPortal=false
   // Claims travel with presence. Simultaneous arrivals converge by session id.
   game.bottles.occupied=(body,contest=false)=>{
-    const id=lab.ids.get(body)
+    const id=body.place??lab.ids.get(body)
     for(const peer of lab.mesh.peers.values()){
       if(peer.pose?.seat===id&&(!contest||peer.id<identity.session)&&
-          body.group.position.distanceToSquared(peer.pose)<1.6)return true
+          body.group.position.distanceToSquared(peer.pose)<(body.place?1.9:1.6))return true
     }
     return false
   }
@@ -205,7 +205,7 @@ export function startVisit(lab) {
     wake()
   }
   function pose() {
-    const seat=walker.seated?lab.ids.get(walker.seated.body):undefined
+    const seat=walker.seated?walker.seated.body.place??lab.ids.get(walker.seated.body):undefined
     if (!state.active && lastPose && lastPose.seat===seat && !lab.fall && !lastPose.fellAt) return lastPose
     const {x,y,z} = camera.position
     return {type:'pose',x,y,z:z+(lab.fall||0)*1.08,floor:walker.level/25-.4,seat,yaw:walker.seated?.yaw??walker.yaw,crouch:walker.crouch,
@@ -247,7 +247,7 @@ export function startVisit(lab) {
     if (m.type !== 'pose') return lab.message?.(peer,m)
     if (![m.x,m.y,m.z,m.floor,m.yaw,m.seq].every(Number.isFinite) ||
         Math.abs(m.x)>30 || Math.abs(m.y)>60 || Math.abs(m.z)>15 || m.seq <= (peer.pose?.seq ?? 0)) return
-    if(typeof m.seat!=='string'||!lab.objects.get(m.seat)?.chair)m.seat=undefined
+    if(typeof m.seat!=='string'||!lab.objects.get(m.seat)?.chair&&!game.bottles.seats?.all.has(m.seat))m.seat=undefined
     m.crouch=Number.isFinite(m.crouch)?Math.max(0,Math.min(1,m.crouch)):0
     const model = avatars.get(peer.id)
     if (peer.pose && ['x','y','z','floor','yaw','fellAt','crouch','seat'].every(k=>peer.pose[k]===m[k])) {

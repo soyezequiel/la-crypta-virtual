@@ -139,9 +139,12 @@ export function social(lab) {
   function update() {
     const active=!!track && !document.hidden && state.active
     if (!state.active && !editor.hidden) writing(false)
-    const live=input.setLive(active && (mode.value==='open'||pressed))
+    const live=input.setLive(active && (mode.value==='open'||mode.value==='push'&&pressed))
     mic.classList.toggle('live',live)
-    const label=!track?(input.error?'Revisar micrófono':'Micrófono'):mode.value==='push'?(live?'Hablando':'V · Hablar'):(live?'V · Silenciar':'V · Activar')
+    const level=live?Math.round((lab.voice?.local.level()||0)*20)*5:0
+    mic.style.setProperty('--voice',level+'%')
+    const label=input.error?'Revisar micrófono':mode.value==='push'?(live?'Hablando':'V · Hablar'):
+      mode.value==='open'?(live?'V · Silenciar':'V · Esperando…'):'V · Activar'
     if (mic.textContent!==label) mic.textContent=label
     let nearby=0,ready=0
     for (const p of mesh.peers.values()) {
@@ -182,13 +185,13 @@ export function social(lab) {
   }))
   mode.onchange=()=>{if (!signal.aborted) return input.setMode(mode.value)}
   function speak() {
+    if (mode.value!=='push'&&!input.error) return input.toggleMute()
     if (!track) {
       document.querySelector('#pause').click()
       document.querySelector('#join').click()
       mode.focus()
       return
     }
-    if (mode.value!=='push') return input.toggleMute()
     pressed=true
     announceMic(true)
     update()
@@ -198,9 +201,9 @@ export function social(lab) {
     pressed=false
     update()
   }
-  mic.onclick=()=>{if (!track) speak()}
+  mic.onclick=()=>{if (mode.value!=='push'||!track) speak()}
   mic.onpointerdown=e=>{
-    if (!track) return
+    if (!track||mode.value!=='push') return
     mic.setPointerCapture(e.pointerId)
     speak()
   }

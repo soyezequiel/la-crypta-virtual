@@ -33,6 +33,7 @@ export function mount(lab) {
   dialog.id = 'visit'
   dialog.innerHTML = `<h2>La Crypta compartida</h2>
     <div id="access">
+      <small id="voice-notice"></small>
       <button id="guest" class="primary">Entrar como invitado</button>
       <small>Sin cuenta. Podés jugar y charlar con quienes estén cerca.</small>
       <h3>Con tu cuenta Nostr</h3>
@@ -129,6 +130,8 @@ export function mount(lab) {
   lab.logout = logout
   button.onclick = () => {
     lab.game.state.microphone.stopTest()
+    find('#voice-notice').textContent=lab.game.state.microphone.preferred==='open'
+      ?'Al jugar en grupo, quienes estén cerca podrán oírte si das permiso. Usá V para silenciarte.':''
     const stored=lab.identity && readVisit(storageKey)===activeVisit?.record
     notice(lab.identity ? lab.profile.name+(stored?'':' · Esta visita no se recuperará al recargar.') :
       chooseAccount?'No se pudo confirmar la cuenta guardada. Elegí con cuál entrar o volvé para explorar a solas.':
