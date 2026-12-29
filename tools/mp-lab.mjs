@@ -77,7 +77,8 @@ export async function startLab(port = 0,outDir=site,{avatarDir}={}) {
             const ordered = [...relay.store.values()].sort((a,b)=>b.created_at-a.created_at)
             for (const filter of filters) {
               const matches = ordered.filter(e=>matchFilters([filter],e))
-              for (const e of matches.slice(0,filter.limit ?? matches.length)) client.sendJSON('EVENT',data,e)
+              const limit=Math.min(filter.limit ?? Infinity,relay.historyLimit ?? Infinity)
+              for (const e of matches.slice(0,limit)) client.sendJSON('EVENT',data,e)
             }
             client.sendJSON('EOSE',data)
           }

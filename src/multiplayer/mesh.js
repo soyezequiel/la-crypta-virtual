@@ -271,7 +271,10 @@ export function mesh(lab, handlers) {
     ws.onopen = () => {
       if (stopped) return
       retry = 1000
-      send(ws,'REQ','house',{'#t':[topic],kinds:[kinds.admin,kinds.change,kinds.snapshot]})
+      // Busy rooms can reach the relay's history limit. Read assignments and
+      // other administrative decisions in a separate subscription.
+      send(ws,'REQ','admin',{'#t':[topic],kinds:[kinds.admin]})
+      send(ws,'REQ','house',{'#t':[topic],kinds:[kinds.change,kinds.snapshot]})
       send(ws,'REQ','live',{'#t':[topic],kinds:[kinds.presence,kinds.direct],limit:0})
       queryProfile(ws,identity.account)
       for (const peer of peers.values()) queryProfile(ws,peer.account)
@@ -282,9 +285,13 @@ export function mesh(lab, handlers) {
       try {
         const [type,id,event] = JSON.parse(data)
         if (type === 'EVENT') receive(event,url).catch(()=>{})
-        if (type === 'EOSE' && id === 'house') {
-          ws.caughtUp=true
-          handlers.synced?.(url)
+        if (type === 'EOSE' && (id === 'house' || id === 'admin')) {
+          if (id === 'house') ws.houseRead=true
+          else ws.adminRead=true
+          if (ws.houseRead && ws.adminRead) {
+            ws.caughtUp=true
+            handlers.synced?.(url)
+          }
         }
         if ((type==='EOSE'||type==='CLOSED') && id===ws.recovery) {
           if (type==='EOSE') send(ws,'CLOSE',id)

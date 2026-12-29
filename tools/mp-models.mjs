@@ -5,6 +5,7 @@ import {npubEncode,nprofileEncode} from 'nostr-tools/nip19'
 import {contacts} from '../src/contacts.js'
 import {startLab,loopback} from './mp-lab.mjs'
 import {characters} from '../src/multiplayer/characters.js'
+import {authorize,kinds} from '../src/multiplayer/identity.js'
 
 // Ephemeral Nostr identities and two in-memory relays. No real account signs.
 const owner=generateSecretKey(),guest=generateSecretKey(),other=generateSecretKey()
@@ -205,8 +206,25 @@ try {
   await a.waitForFunction(()=>!document.querySelector('#open-models'))
   await c.close()
   await b.close()
+  // Simulate the public relays returning at most 500 historical events per query.
+  // The snapshots are newer than every assignment in this room.
+  const topic=await a.evaluate(()=>lab.topic)
+  const latestAdmin=Math.max(...[...server.relays.values()].flatMap(relay=>
+    [...relay.store.values()].filter(event=>event.kind===kinds.admin).map(event=>event.created_at)))
+  const wait=(latestAdmin+1)*1000-Date.now()
+  if (wait>0) await new Promise(resolve=>setTimeout(resolve,wait))
+  const session=await authorize(topic,{signEvent:event=>finalizeEvent(event,other)})
+  try {
+    const history=Array.from({length:500},(_,i)=>session.sign(kinds.snapshot,{
+      grant:session.grant,changes:[],i
+    }))
+    for (const relay of server.relays.values()) {
+      relay.historyLimit=500
+      for (const event of history) relay.store.set(event.id,event)
+    }
+  } finally {session.close()}
   const fresh=await join(other)
-  await fresh.waitForFunction(k=>lab.admin.modelFor(k)==='oso' && lab.admin.modelFor(lab.owner)==='tigre',key)
+  assert(await fresh.evaluate(k=>lab.admin.modelFor(k)==='oso' && lab.admin.modelFor(lab.owner)==='tigre',key))
   const freshOwner=await join(owner)
   await freshOwner.evaluate(()=>document.exitPointerLock())
   await freshOwner.click('#join')
