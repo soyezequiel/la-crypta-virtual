@@ -10,6 +10,7 @@ import {authorize,kinds} from '../src/multiplayer/identity.js'
 // Ephemeral Nostr identities and two in-memory relays. No real account signs.
 const owner=generateSecretKey(),guest=generateSecretKey(),other=generateSecretKey()
 const key=getPublicKey(guest),npub=npubEncode(key)
+const former=generateSecretKey(),formerKey=getPublicKey(former)
 const server=await startLab()
 // The offline guest has different signed profile versions on the two relays.
 const now=Math.floor(Date.now()/1000)
@@ -18,6 +19,8 @@ for (const [relay,age] of [['first',0],['second',10]]) {
   const profile=finalizeEvent({kind:0,created_at:now-age,tags:[],content},guest)
   server.relays.get(relay).store.set(profile.id,profile)
 }
+const formerProfile=finalizeEvent({kind:0,created_at:now,tags:[],content:'{"name":"Ciro"}'},former)
+server.relays.get('second').store.set(formerProfile.id,formerProfile)
 const browser=await launchTestBrowser([...loopback,'--enable-unsafe-swiftshader',
   '--disable-background-timer-throttling','--disable-renderer-backgrounding'])
 const errors=[]
@@ -226,13 +229,22 @@ try {
   const fresh=await join(other)
   assert(await fresh.evaluate(k=>lab.admin.modelFor(k)==='oso' && lab.admin.modelFor(lab.owner)==='tigre',key))
   const freshOwner=await join(owner)
-  await freshOwner.evaluate(()=>document.exitPointerLock())
+  await freshOwner.evaluate(formerKey=>{
+    lab.actions.set('former-visit',{author:formerKey,applied:1})
+    document.exitPointerLock()
+  },formerKey)
   await freshOwner.click('#join')
   await freshOwner.click('#open-models')
   await freshOwner.locator('#model-assignments summary').click()
   const restored=freshOwner.locator('#model-assignments button')
   assert.equal(await restored.count(),2)
-  assert.match(await restored.filter({hasText:'Oso'}).innerText(),/npub/)
+  await freshOwner.waitForFunction(([assignedKey,formerKey])=>{
+    const select=document.querySelector('#model-accounts')
+    return select.querySelector('option[value="'+assignedKey+'"]')?.text.startsWith('Luna · npub') &&
+      select.querySelector('option[value="'+formerKey+'"]')?.text.startsWith('Ciro · npub')
+  },[key,formerKey])
+  assert.match(await restored.filter({hasText:'Oso'}).innerText(),/^Luna[\s\S]*npub/)
+  assert.equal(await freshOwner.inputValue('#model-key'),'')
   await freshOwner.locator('#visit').screenshot({path:'work/models-assignments-desktop.png'})
   await restored.filter({hasText:'Oso'}).click()
   assert.equal(await freshOwner.locator('#model-key').inputValue(),npub)

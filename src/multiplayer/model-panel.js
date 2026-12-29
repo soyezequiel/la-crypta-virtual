@@ -74,9 +74,10 @@ export function modelPanel(lab,auth) {
     radio.onchange=()=>{notice.textContent='';render()}
   }
   let target,saved,busy=false,signature='',assignmentSignature='',applied=false
-  // Only request the selected account. Public relays never receive the assignment.
+  // Public relays only receive profile lookups, without room or avatar data.
   const relays=import.meta.env.MODE==='multiplayer-local' ? [...lab.relays,...publicRelays] : lab.relays
   const profiles=new Map()
+  const requestedProfiles=new Set()
   // Presence is ephemeral. Keep only account keys and display names, never sessions.
   const storageKey=lab.topic+':model-visitors:'+lab.owner
   const visits=new Map()
@@ -111,15 +112,25 @@ export function modelPanel(lab,auth) {
     try { localStorage.setItem(storageKey,JSON.stringify([...visits])) } catch {}
   }
   const pool=new SimplePool({maxWaitForConnection:3500})
-  let lookup,photoKey,photoURL,initial
+  let lookup,rosterLookup,photoKey,photoURL,initial
+  function closeRequest(request) {
+    if (!request?.sub) return
+    const stop=()=>request.sub.close()
+    if (lab.lifecycle) lab.lifecycle.run(stop)
+    else stop().catch(console.error)
+  }
   function stopLookup() {
     const previous=lookup
     lookup=null
-    if (previous?.sub) {
-      const stop=()=>previous.sub.close()
-      if (lab.lifecycle) lab.lifecycle.run(stop)
-      else stop().catch(console.error)
-    }
+    closeRequest(previous)
+  }
+  function rememberProfile(event) {
+    const key=event.pubkey
+    if (profiles.get(key)?.profileAt>=event.created_at) return false
+    const profile=readProfile(event)
+    if (!profile) return false
+    profiles.set(key,{...profile,profileAt:event.created_at})
+    return true
   }
   function lookupProfile(key) {
     stopLookup()
@@ -128,15 +139,32 @@ export function modelPanel(lab,auth) {
     request.sub=pool.subscribeEose(relays,{authors:[key],kinds:[0],limit:1},{
       maxWait:4500,
       onevent(event) {
-        if (lookup!==request || event.pubkey!==key || profiles.get(key)?.profileAt>=event.created_at) return
-        const profile=readProfile(event)
-        if (!profile) return
-        profiles.set(key,{...profile,profileAt:event.created_at})
-        refresh()
+        if (lookup===request && event.pubkey===key && rememberProfile(event)) refresh()
       },
       onclose() {
         if (lookup!==request) return
         lookup=null
+        refresh()
+      }
+    })
+  }
+  function lookupRoster(rows) {
+    if (rosterLookup || !relays.length) return
+    const authors=rows.filter(({key})=>!requestedProfiles.has(key) && !profiles.has(key))
+      .sort((a,b)=>Number(Boolean(b.id))-Number(Boolean(a.id)))
+      .slice(0,32).map(({key})=>key)
+    if (!authors.length) return
+    const included=new Set(authors)
+    for (const key of included) requestedProfiles.add(key)
+    const request=rosterLookup={}
+    request.sub=pool.subscribeEose(relays,{authors,kinds:[0]},{
+      maxWait:4500,
+      onevent(event) {
+        if (rosterLookup===request && included.has(event.pubkey)) rememberProfile(event)
+      },
+      onclose() {
+        if (rosterLookup!==request) return
+        rosterLookup=null
         refresh()
       }
     })
@@ -234,6 +262,7 @@ export function modelPanel(lab,auth) {
     }
     refreshAssignments(rows.filter(({id})=>id))
     render()
+    lookupRoster(rows)
   }
   function selectAccount(key) {
     field.value=key ? npubEncode(key) : ''
@@ -308,6 +337,10 @@ export function modelPanel(lab,auth) {
   function close() {
     panel.hidden=true
     stopLookup()
+    const previous=rosterLookup
+    rosterLookup=null
+    requestedProfiles.clear()
+    closeRequest(previous)
     pool.destroy()
     dialog.classList.remove('models-open')
   }
