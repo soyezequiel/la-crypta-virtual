@@ -1,6 +1,7 @@
 import {roomAt,portals} from '../acoustics.js'
 import {voiceMeter} from './voice-meter.js'
 import {soundModel} from './visit-sounds.js'
+import './social.css'
 
 export function social(lab) {
   const {game,mesh,sounds}=lab
@@ -30,10 +31,16 @@ export function social(lab) {
   bar.id='talk'
   bar.innerHTML=`<button type="button">Micrófono</button>
     <button type="button">T · Escribir</button>
-    <input hidden maxlength="140" placeholder="Decí algo cerca…" aria-label="Mensaje cercano" autocomplete="off">
-    <button hidden>Enviar</button>`
+    <small hidden id="chat-range" role="status"></small>
+    <div hidden id="chat-editor">
+      <input maxlength="140" placeholder="Decí algo…" aria-label="Mensaje cercano" aria-describedby="chat-range" autocomplete="off" enterkeyhint="send">
+      <button type="submit">Enviar</button>
+      <button type="button" aria-label="Cerrar chat">×</button>
+    </div>`
   document.body.append(bar)
-  const [mic,chat,field,send]=bar.children
+  const [mic,chat,range,editor]=bar.children
+  const [field,send,close]=editor.children
+  let sendFailed=false
   const muted=new Set(), sources=new Map()
   life.add(sounds.stop)
   function notify(event,account=lab.identity.account) {
@@ -57,6 +64,16 @@ export function social(lab) {
     const {x,y}=camera.position
     return near(p,9) && Math.abs(p.floor-walker.level/25+.4)<1.7 &&
       doors.visible(p,x,y,p.x-x,p.y-y) && levels(roomAt(x,y,walker.level/25-.4)).get(room(p))>.4
+  }
+  const connected=p=>p.channel?.readyState==='open' && !p.limited
+  function audience(nearby,ready) {
+    if (!ready) sendFailed=false
+    const hint=!nearby?'No hay nadie cerca para leerte.':
+      !ready?'Chat sin conexión. Probá de nuevo.':
+      sendFailed?'No se pudo enviar. Volvé a intentar.':
+      ready===1?'Chat con 1 persona cerca':`Chat con ${ready} personas cerca`
+    if (range.textContent!==hint) range.textContent=hint
+    if (send.disabled!==!ready) send.disabled=!ready
   }
   function detach(p) {
     const nodes=sources.get(p.id)
@@ -121,10 +138,12 @@ export function social(lab) {
   }
   function update() {
     const active=!!track && !document.hidden && state.active
+    if (!state.active && !editor.hidden) writing(false)
     const live=input.setLive(active && (mode.value==='open'||pressed))
     mic.classList.toggle('live',live)
     const label=!track?(input.error?'Revisar micrófono':'Micrófono'):mode.value==='push'?(live?'Hablando':'V · Hablar'):(live?'V · Silenciar':'V · Activar')
     if (mic.textContent!==label) mic.textContent=label
+    let nearby=0,ready=0
     for (const p of mesh.peers.values()) {
       // Keep the disabled output attached between push-to-talk turns. The
       // microphone and its processed track remain disabled until pressed.
@@ -136,8 +155,15 @@ export function social(lab) {
       }
       listen(p)
       const bubble=lab.avatars.get(p.id)?.tag.querySelector('b')
-      if (bubble && (!visible(p.pose) || p.bubbleUntil<performance.now())) bubble.hidden=true
+      if (editor.hidden && (!bubble || bubble.hidden)) continue
+      const inRange=visible(p.pose)
+      if (bubble && !bubble.hidden && (!inRange || p.bubbleUntil<performance.now())) bubble.hidden=true
+      if (inRange) {
+        nearby++
+        if (connected(p)) ready++
+      }
     }
+    if (!editor.hidden) audience(nearby,ready)
   }
   function clearMeter() {
     life.run(()=>localMeter?.dispose())
@@ -183,24 +209,44 @@ export function social(lab) {
   document.addEventListener('visibilitychange',release,{signal})
   function writing(active) {
     chat.hidden=active
-    field.hidden=send.hidden=!active
-    field.value=''
-    if (active) {walker.stop();release();field.focus()}
-    else field.blur()
+    editor.hidden=range.hidden=!active
+    sendFailed=false
+    if (active) {walker.stop();release();update();field.focus()}
+    else {
+      field.blur()
+      chat.textContent=field.value.trim()?'T · Borrador':'T · Escribir'
+    }
   }
   chat.onclick=()=>writing(true)
+  close.onclick=()=>writing(false)
+  field.oninput=()=>{sendFailed=false}
   bar.onsubmit=e=>{
     e.preventDefault()
+    if (editor.hidden) return
     const text=field.value.trim()
+    let queued=false
     if (text) for (const peer of mesh.peers.values()) {
-      if (visible(peer.pose)) mesh.transmit(peer,{type:'chat',text})
+      if (!connected(peer) || !visible(peer.pose)) continue
+      try {
+        if (mesh.transmit(peer,{type:'chat',text})) queued=true
+      } catch (error) {
+        // A closing or saturated channel must not discard the draft.
+        if (error.name!=='InvalidStateError' && error.name!=='OperationError') throw error
+      }
     }
+    if (text && !queued) {
+      sendFailed=true
+      update()
+      field.focus()
+      return
+    }
+    field.value=''
     writing(false)
   }
   function key(e) {
     if (e.code==='KeyV' && e.type==='keyup') release()
     if (lab.dialog.open || !state.active || game.pay.active || game.mural.active) return
-    if (!field.hidden) {
+    if (!editor.hidden) {
       e.stopImmediatePropagation()
       if (e.code==='Escape') writing(false)
       return

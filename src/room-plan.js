@@ -66,7 +66,7 @@ export function roomPlan({home,scene,walker,doors,sound,smoke,table,pc,futbol,pa
       move(matrix,angle,hidden){home.firePoint.value.copy(smoke.target).setW(hidden?0:1)},
       commit(){sound.moveFire(smoke.target,smoke.hidden)}
     }]},
-    pool:{components:[table]},
+    pool:{view:89,components:[table]},
     glass:{view:57,components:[pc]},
     game:{view:72,components:[futbol]},
     pos:{view:82,components:[pay]},

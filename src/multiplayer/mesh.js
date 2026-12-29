@@ -77,14 +77,19 @@ export function mesh(lab, handlers) {
     if (message.type === 'leave') return drop(peer)
     if (message.type !== 'ping') handlers.data(peer,message)
   }
+  // True only when the local data channel accepted the packet. No remote ACK.
   function transmit(peer,message,fast=false) {
     const channel = fast ? peer.motion : peer.channel
     if (channel?.readyState === 'open') {
-      if (channel.bufferedAmount < (fast?32768:524288)) channel.send(JSON.stringify(message))
+      if (channel.bufferedAmount < (fast?32768:524288)) {
+        channel.send(JSON.stringify(message))
+        return true
+      }
     } else if (message.type === 'pose' && Date.now()-peer.fallback > 3000 && peer.limited) {
       peer.fallback = Date.now()
       direct(peer.id,{fallback:message,colors:lab.appearance?.packet})
     }
+    return false
   }
   function broadcast(message,fast=false) {
     for (const peer of peers.values()) transmit(peer,message,fast)

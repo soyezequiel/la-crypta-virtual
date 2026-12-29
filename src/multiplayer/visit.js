@@ -31,9 +31,11 @@ export function mount(lab) {
   dialog.id = 'visit'
   dialog.innerHTML = `<h2>La Crypta compartida</h2>
     <div id="access">
-      <button id="extension" class="primary">Usar extensión Nostr</button>
+      <button id="guest" class="primary">Entrar como invitado</button>
+      <small>Sin cuenta. Podés jugar y charlar con quienes estén cerca.</small>
+      <h3>Con tu cuenta Nostr</h3>
+      <button id="extension">Usar extensión Nostr</button>
       <button id="byPhone">Conectar otra app Nostr</button>
-      <button id="guest">Entrar como invitado</button>
       <button id="nsec">Entrar con nsec</button>
       <input id="alias" placeholder="Nombre de prueba" maxlength="32" aria-label="Nombre de prueba">
       <button id="simulate">Usar cuenta de ensayo</button>
@@ -88,8 +90,9 @@ export function mount(lab) {
     })
   }
   function update() {
-    button.textContent = lab.identity ? 'En la casa' : 'Entrar con Nostr'
-    enter.querySelector('span').textContent = lab.identity ? 'Continuar' : 'Explorar a solas'
+    button.textContent = lab.identity ? 'En la casa' : 'Entrar en grupo'
+    lab.game.state.exploreLabel=lab.identity ? 'Continuar' : 'Explorar a solas'
+    enter.querySelector('span').textContent = lab.game.state.exploreLabel
     find('#access').hidden = !!lab.identity
     find('#logout').hidden = find('#members').hidden = !lab.identity
   }
@@ -126,7 +129,7 @@ export function mount(lab) {
     const stored=lab.identity && readVisit(storageKey)===activeVisit?.record
     notice(lab.identity ? lab.profile.name+(stored?'':' · Esta visita no se recuperará al recargar.') :
       chooseAccount?'No se pudo confirmar la cuenta guardada. Elegí con cuál entrar o volvé para explorar a solas.':
-      (lab.test?'Ensayo local · ':'')+'La sesión dura cuatro horas y se recupera al volver desde este navegador.')
+      (lab.test?'Ensayo local · ':'')+'La visita dura cuatro horas. Si el navegador permite guardar la sesión, podés retomarla al volver.')
     dialog.showModal()
   }
   dialog.onclose = () => {
@@ -199,7 +202,7 @@ export function mount(lab) {
     const {signal}=current
     let identity, release, localKey, record, handedOff=false
     find('#access').hidden = true
-    notice(mode === 'byPhone' ? 'Preparando la conexión con Nostr…' : 'Esperando la firma…')
+    notice(mode === 'guest' ? 'Preparando tu visita…' : mode === 'byPhone' ? 'Preparando la conexión con Nostr…' : 'Esperando la firma…')
     try {
       if (mode === 'guest' || mode === 'simulate') localKey=generateSecretKey()
       const signer = localKey ? localSigner(localKey) : mode === 'byPhone' ? phone(signal) :

@@ -62,13 +62,14 @@ export function reflection(renderer,scene,target,clusters){
   }
 }
 
-export function vehicles(models,scene,env,night,passing,shadow){
-  const paints=[0x365e80,0x932a30,0x808383,0x303944,0x77818c,0xd6d7d4]
+export function vehicles(models,scene,env,night,passing,shadow,treeShadows){
+  const paints=[0x32597b,0x862532,0x848987,0x28333e,0x75828d,0xd6d7d4]
+  const secondary=[0xe6e1d8,0x3f565a,0x293740,0x80776e,0x435658,0xbdbebc]
   const spin={value:0}
-  function material(id,glazing=false,driving=false){
+  function material(id,glazing=false,driving=false,palette=paints){
     const [front,rear]=models[id].axles
     return new T.ShaderMaterial({
-      uniforms:{env:{value:env},night,paint:{value:new T.Color(paints[id])},spin,
+      uniforms:{env:{value:env},treeShadows:{value:treeShadows},night,paint:{value:new T.Color(palette[id])},spin,
         hubs:{value:new T.Vector4(...front,...rear)}},
       defines:{...(glazing?{GLAZING:1}:{}),...(driving?{DRIVING:1}:{})},
       transparent:glazing,depthWrite:!glazing,
@@ -98,10 +99,12 @@ export function vehicles(models,scene,env,night,passing,shadow){
     })
   }
   const finishes=models.map((_,i)=>material(i))
+  const variants=models.map((_,i)=>material(i,false,false,secondary))
   const windows=material(0,true)
   function park(x,y,id,angle=0,moving=false){
     const {name,near,far,glass,boundingBox}=models[id]
-    const mesh=new T.Mesh(near,moving?material(id,false,true):finishes[id])
+    const colors=(x>8&&id===0||Math.abs(x)>12&&Math.cos(x*4)<0)?variants:finishes
+    const mesh=new T.Mesh(near,moving?material(id,false,true):colors[id])
     if(!moving)mesh.userData.car={near,far}
     mesh.userData.street=!moving
     mesh.name=name

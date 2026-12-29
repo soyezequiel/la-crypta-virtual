@@ -46,6 +46,19 @@ export function interactions(world){
       if(travel.button.hidden===on)travel.button.hidden=!on
     }
     state.portalPrompt=()=>showPortal(travel.enabled&&!modal()&&!bottles.carrying&&monument.nearby())
+    // Let the visitor play directly from a stop, using the same priorities
+    // and fresh hit test as E. Do not announce unrelated nearby objects.
+    state.activityPrompt=sample=>{
+      if(!state.atActivity){if(!button.hidden)button.hidden=true;return}
+      preview.active=false
+      preview.inputType='ui'
+      preview.modal=modal()
+      preview.sample=sample
+      const selected=actions.resolve(preview)
+      if(selected.status==='available'&&selected.definition.id==='play')show(selected,false,preview)
+      else if(!button.hidden)button.hidden=true
+      preview.sample=null
+    }
     state.prompt=sample=>{
       preview.inputType=touch.hidden?'mouse':'touch'
       preview.active=state.active

@@ -6,7 +6,7 @@ export function playthings(camera,table,smoke,home,layout,sound,viewer,wake,cafe
   const coals=smoke.target??new Vector3(2.56,26.57,2.07),sign=new Vector3(9.85,28.92,2.73)
   const socket=new Vector3(9.92,28.136,3.045)
   const shot={pool:true,precise:false},fire={label:'Avivar las brasas'},light={}
-  const washer=new Vector3(7.047,13.64,.57),game=new Vector3(9.721,19.129,.77)
+  const washer=new Vector3(7.047,13.64,.57)
   const wash={},kick={label:'Patear en el metegol'}
   function target(event){
     const sky=controls.sky?.target(event)
@@ -18,7 +18,7 @@ export function playthings(camera,table,smoke,home,layout,sound,viewer,wake,cafe
     const nearFire=layout.active&&!smoke.hidden&&p.distanceToSquared(coals)<5.3
     const nearSign=p.distanceToSquared(sign)<8.6
     const nearWash=p.distanceToSquared(washer)<4.4&&p.x>6.5&&p.y>12.46
-    const nearGame=!futbol?.hidden&&p.distanceToSquared(futbol?.center||game)<5.1
+    const nearGame=futbol&&!futbol.hidden&&!futbol.active&&p.distanceToSquared(futbol.center)<5.1
     if(!(pool||nearFire||nearSign||nearWash||nearGame))return
     camera.updateMatrixWorld()
     ndc.x=event?2*event.clientX/innerWidth-1:0
@@ -29,7 +29,10 @@ export function playthings(camera,table,smoke,home,layout,sound,viewer,wake,cafe
       wash.label=sound.washing?'Detener lavarropas':'Iniciar lavarropas'
       return wash
     }
-    if(nearGame&&!futbol.active&&ray.ray.distanceSqToPoint(futbol?.center||game)<.38)return kick
+    if(nearGame){
+      kick.slope=futbol.aim(ray.ray,!!event)
+      if(kick.slope!==undefined)return kick
+    }
     if(nearFire&&ray.ray.distanceSqToPoint(coals)<.19)return fire
     if(nearSign&&(ray.ray.distanceSqToPoint(socket)<.042||ray.ray.distanceSqToPoint(sign)<.46)){
       light.label=home.neon.value?'Apagar el neón':'Encender el neón'
@@ -70,7 +73,7 @@ export function playthings(camera,table,smoke,home,layout,sound,viewer,wake,cafe
     if(item===controls.sky)controls.sky.use()
     if(item===shot)table.shoot(point)
     if(item===wash)sound.laundry()
-    if(item===kick)futbol.kick(sound)
+    if(item===kick)futbol.kick(sound,item.slope)
     if(item===fire){smoke.stoke();sound.stoke();controls.onFire?.()}
     if(item===light){
       home.neon.value=1-home.neon.value

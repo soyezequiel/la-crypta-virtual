@@ -2,6 +2,7 @@ uniform sampler2D windowDepth;
 uniform bool smoothGrille;
 uniform mat4 windowMatrix;
 uniform mat4 poolInverse;
+uniform bool poolVisible;
 uniform sampler2D table, lm, panos;
 uniform sampler2D map0,map1,map2,map3,map4,nr0,nr1,nr2,nr3,nr4;
 uniform vec3 boxes[60],sunDir,stageLamp;
@@ -428,6 +429,16 @@ void main(){
     if(p.z>6.)base*=vec3(1.115,1.024,1.055);
     gi=vec3(dot(gi,vec3(.26,.55,.19)))*.75+
        (vec3(.53,.52,.47)+bounce*vec3(.16,.207,.249))*(1.-.86*night);
+    // Contact on the parquet follows the feet even during a builder preview.
+    if(poolVisible){
+      vec3 localFloor=(poolInverse*vec4(p,1.)).xyz;
+      if(abs(localFloor.z-3.1125)<.035){
+        vec2 under=abs(localFloor.xy-vec2(3.418,5.638));
+        float leg=length(max(abs(under-vec2(.927,.430))-.074,0.));
+        float cloth=length(max(under-vec2(.91,.40),0.));
+        gi*=(.35+.65*smoothstep(.0,.17,leg))*(.66+.34*smoothstep(0.,.68,cloth));
+      }
+    }
     rough=.405+.083*offset.x+.08*joint;
   }
 #endif
@@ -744,6 +755,12 @@ void main(){
           color*=.53+.47*smoothstep(.042,.365,furniture);
         }
         color*=ao;
+        // The painted lawn predates the exposed roots by the back mural.
+        if(p.y>34.2&&p.x<3.5){
+          vec2 foot=(p.xy-vec2(1.29,36.216))*vec2(.92,1.24);
+          float shade=length(foot)+.12*(wash-.3);
+          color*=.37+.63*smoothstep(.35,1.68,shade);
+        }
         rough=.947;
       }
     }

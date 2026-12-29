@@ -1,6 +1,7 @@
 import * as T from 'three'
 import {seed} from './artwork'
 import {surface} from './woodpile'
+import {muralTree} from './mural-tree.js'
 import pavers from './pavers.json'
 
 const tau=2*Math.PI
@@ -319,7 +320,7 @@ function bougainvillea(kit,crowns,shoots){
 }
 
 // Ground cover of the left return and the bougainvillea above the painted back wall.
-function backGarden(kit,{wood,ivy},rand){
+function backGarden(kit,{ivy},rand){
  const crowns=[surface(),surface(),surface()],shoots=[]
  const tints=[0x708d5e,0x9aaf6c,0x588655]
  function clump(x,y,z,r,count){
@@ -345,14 +346,8 @@ function backGarden(kit,{wood,ivy},rand){
     }
  }
  bougainvillea(kit,crowns,shoots)
- for(let i=0;i<23;i++){
-   const a=rand()*tau,r=.565+rand()*.865
-   clump(1.304+r*Math.cos(a),36.28+r*Math.sin(a),5.675+r*.46+.57*rand(),.911,158)
- }
- for(let j=0;j<6;j++){
-   const end=vec(1.274+.62*Math.cos(j),36.39+.97*Math.sin(j),5.746+.514*rand())
-   branch(kit,wood,[vec(1.284,36.389,4.5),vec(1.371+.285*Math.cos(j),36.383+.35*Math.sin(j),5.131),end],.104,0x816e5d)
- }
+ // Preserve the seed of the right hedge and pots independently of the tree.
+ rand=seed(897921270)
  for(let j=0;j<12;j++){
    const z=1.804+rand()*1.973
    clump(9.988-.3*rand(),31.21+.28*j,z,.733,83)
@@ -360,11 +355,11 @@ function backGarden(kit,{wood,ivy},rand){
  for(let j=0;j<3;j++)kit.add(crowns[j].geometry(),origin,tints[j],0,ivy,'vine')
  spray(kit,ivy,rand,vec(.351,31.782,1.511),.477,0x59324c,58,.61)
  for(let i=0;i<5;i++)spray(kit,ivy,rand,vec(6.231,19.723+.47*i,1.384),.52,0x5b7426,28,.56)
- kit.barrier([1.29,36.216,2.19],[1.29,36.216,2.19],.19)
 }
 
 export function garden(kit,textures){
   backGarden(kit,textures,seed(1601))
+  muralTree(kit,textures)
   wallMesh(kit,textures,seed(632))
   walls(kit,textures,seed(543))
   avocado(kit,textures,seed(779))

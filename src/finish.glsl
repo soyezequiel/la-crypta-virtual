@@ -16,7 +16,8 @@ vec3 positionAt(vec2 uv){return vec3((uv*2.-1.)*lens,-1.)*distanceZ(uv);}
 vec3 sampleSky(vec3 d){
   vec2 uv=vec2(fract(.5-atan(d.y,d.x)/6.283185-.374),.5+asin(d.z)/3.14159265);
   vec3 daylight=texture(sky,uv).rgb*1.35+vec3(.32,.42,.62);
-  return mix(daylight,vec3(1.26,1.32,1.41),.64*(1.-smoothstep(-5.,1.,eye.y)));
+  vec3 haze=mix(vec3(1.33,1.38,1.47),vec3(.44,.81,1.46),smoothstep(.05,.72,d.z));
+  return mix(daylight,haze,.39*(1.-smoothstep(-5.,1.,eye.y)));
 }
 float contact(vec3 p,vec3 normal,float seed){
   float sum=0.;

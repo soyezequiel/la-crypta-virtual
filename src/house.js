@@ -174,6 +174,7 @@ export async function loadHouse(scene,report,quality){
   const home={firePoint:u.firePoint,stageLamp:u.stageLamp.value,gravelCover:u.gravelCover.value,fireHeat:u.fireHeat,breeze:u.breeze,clusters,walls,shrubTips,setTextureQuality,loadOriginals,loadMotion,materials:meta.materials,probes:boxes,night:u.night,party:u.party,neon:u.neon,weathering:u.map1,houseBrick:u.map2,brick:u.map4,grass:u.map3,panoramas:u.panos,openings:meta.openings,sky,sun:u.sunDir.value,chairs:[]}
   chairs.build(scene,home)
   home.poolInverse=u.poolInverse.value
+  home.poolVisible=u.poolVisible
   return home
 }
 
@@ -181,6 +182,7 @@ async function buildHouse(scene,meta,boxes,slots,gardenMaps,report){
   const u={firePoint:{value:new T.Vector4(2.56,26.57,2.06,1)},stageLamp:{value:new T.Vector3(5.35,34.1,2.1)},fireHeat:{value:0},breeze:{value:0},flag:{value:null},night:{value:0},party:{value:0},neon:{value:1},tiles:{value:mosaic()},
     gravelCover:{value:new T.Vector4(-100,0,1,0)},
     poolInverse:{value:new T.Matrix4()},
+    poolVisible:{value:true},
     table:{value:lookup(meta.materials)},lm:slots[0],panos:slots[1],
     rowCut:{value:(meta.rows+.5)/meta.width},sunDir:{value:new T.Vector3(.186,-1,.41).normalize()},
     // The same 60 probe vectors are sent for every door material.

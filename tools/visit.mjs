@@ -48,10 +48,20 @@ try{
     const go=i=>p.evaluate(id=>crypta.go(id),i)
     const use=()=>mobile?p.tap('#use'):p.keyboard.press('e')
     const label=txt=>p.waitForFunction(s=>!document.querySelector('#use').hidden&&document.querySelector('#use span').textContent===s,txt)
-    await p.evaluate(()=>{
-      const [x,y,,floor]=crypta.plan.items.get('pool').pose
-      crypta.walker.place(['Pool',null,[x,y+1.68,floor+1.56],[x,y,floor+.78]])
-    })
+    // No test-only camera placement. The actual first frame must be playable.
+    assert.equal(await p.textContent('#name'),'Mesa de billar')
+    assert.equal(await p.textContent('#floor'),'Comedor')
+    await label('Tirar con la blanca')
+    assert(await p.evaluate(()=>crypta.play.target()?.precise))
+    const initial=await p.evaluate(()=>crypta.table.balls.map(b=>b.x))
+    if(mobile)await p.tap('#use')
+    else await p.click('#use')
+    await p.waitForFunction(()=>crypta.table.moving)
+    assert.equal(await p.evaluate(()=>crypta.state.active),false)
+    await p.waitForFunction(()=>!crypta.table.moving)
+    assert(await p.evaluate(xs=>crypta.table.balls.some((b,i)=>i>0&&b.x!==xs[i]),initial))
+    // Start the walking-controls check with a fresh rack, at the same spot.
+    await p.evaluate(()=>crypta.table.restore(crypta.multiplayer.initial.get('pool').balls))
     if(mobile){
       await p.tap('#enter')
       const input=await p.context().newCDPSession(p)
@@ -68,6 +78,26 @@ try{
     await p.waitForFunction(()=>crypta.table.moving)
     await p.waitForFunction(()=>!crypta.table.moving)
     assert(await p.evaluate(xs=>crypta.table.balls.some((b,i)=>i>0&&b.x!==xs[i]),positions))
+    if(mobile)await p.tap('#pause')
+    else await p.keyboard.press('Escape')
+    await p.waitForSelector('#menu')
+    await p.getByRole('button',{name:'Muro',exact:true}).click()
+    await p.waitForSelector('#wall-dock .archive')
+    assert.equal(await p.textContent('#name'),'Muro de firmas')
+    assert(await p.locator('#wall-dock .here').evaluate(b=>b.scrollHeight<=b.clientHeight))
+    for(const [name,action] of [['Metegol','Patear en el metegol'],['Fogón','Avivar las brasas'],['Billar','Tirar con la blanca']]){
+      await p.getByRole('button',{name,exact:true}).click()
+      await label(action)
+      assert.equal(await p.evaluate(()=>crypta.state.active),false)
+      if(name==='Metegol'){
+        await p.click('#use')
+        await p.waitForSelector('#use',{state:'hidden'})
+        await label(action)
+      }
+    }
+    if(mobile)await p.tap('#enter')
+    else await p.click('#enter')
+    await p.waitForFunction(()=>crypta.state.active)
     await go(3)
     if(mobile)await p.tap('#pause')
     else await p.keyboard.press('Escape')

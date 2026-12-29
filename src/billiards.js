@@ -216,6 +216,7 @@ export function billiards(scene,home,kit,sound){
   table.inverse=inverse
   table.move=(matrix,angle,hidden=false)=>{
     table.hidden=hidden
+    home.poolVisible.value=!hidden
     transform.copy(matrix)
     inverse.copy(matrix).invert()
     for(const m of [mesh,shade]){

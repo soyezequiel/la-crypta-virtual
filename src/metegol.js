@@ -1,13 +1,10 @@
 import * as T from 'three'
 import {canvas} from './fittings'
 import {fixture,steel} from './pieces'
+import {rows,ballStart,metegolPlay} from './metegol-play.js'
 
 const enamel=0xf5f3ed, dark=0x15161a, chrome=0xdcdfe3
 const pi=Math.PI
-const rows=[1,2,3,5,5,3,2,1].map((count,i)=>({
- y:(i-3.5)*.151,side:[-1,-1,1,-1,1,-1,1,1][i],
- xs:Array.from({length:count},(_,j)=>(j-(count-1)/2)*(.516/count)+.013*Math.sin(i*1.7))
-}))
 
 function pitch(){
  return canvas(512,1024,g=>{
@@ -128,56 +125,7 @@ export function metegol(scene,home){
    }
  }
  build()
- oval([.106,-.159,.802],[.017,.017,.017],0xfff1c7,0,0,20)
+ oval(ballStart.toArray(),[.017,.017,.017],0xfff1c7,0,0,20)
  build()
- const ball=home.clusters.at(-1).m
- const rest=ball.position.clone(),pivot=new T.Vector3(0,striker.y,.877)
- const contact=rest.clone().add(new T.Vector3(.106,-.159,.802))
- const center=new T.Vector3(9.721,19.129,.77),strike=contact.clone()
- const goal=new T.Vector3(9.72,19.78,.77)
- let started=null,hit=false,finish=false,aim=1
- return {
-   center,
-   move(matrix,angle,hidden=false){
-     this.hidden=hidden
-     center.set(9.721,19.129,.77).applyMatrix4(matrix)
-     goal.set(9.72,19.78,.77).applyMatrix4(matrix)
-     contact.copy(strike).applyMatrix4(matrix)
-   },
-   get active(){return started!==null},
-   kick(sound){
-     if(started!==null)return
-     aim=-aim;started=performance.now();hit=finish=false
-     sound.game('bar',contact,.18)
-   },
-   update(now,sound){
-     if(started===null)return false
-     const t=Math.max(0,(now-started)/1000)
-     const swing=Math.min(1,t/.46)
-     shaft.rotation.x=Math.sin(swing*Math.PI*2-Math.PI*.48)*.89*Math.sin(swing*Math.PI)
-     shaft.position.copy(rest).add(pivot).sub(pivot.clone().applyQuaternion(shaft.quaternion))
-     shaft.position.x-=.064*Math.sin(Math.PI*swing)
-     shaft.updateMatrix()
-     if(t>=.208&&!hit){
-       hit=true
-       if(t<.4)sound.game('kick',contact,.26)
-     }
-     const travel=Math.min(1,Math.max(0,(t-.208)/.53))
-     const progress=1.19*travel-.19*travel*travel
-     ball.position.copy(rest)
-     ball.position.x+=(.052*aim-.106)*progress
-     ball.position.y+=.81*progress
-     ball.position.z-=.09*Math.max(0,(travel-.96)/.04)**2
-     if(travel===1&&!finish){
-       finish=true
-       if(t<.94)sound.game('return',goal,.23)
-     }
-     if(t>1.08){
-       ball.position.copy(rest);started=null
-       if(t<1.3)sound.game('buffer',contact,.1)
-     }
-     ball.updateMatrix()
-     return true
-   }
- }
+ return metegolPlay(shaft,home.clusters.at(-1).m)
 }

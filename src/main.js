@@ -50,7 +50,7 @@ import { graphicsSettings } from './quality'
 import './style.css'
 import { reception } from './reception'
 import {interactions} from './interactions/index.js'
-import { controls } from './controls'
+import { controls,prepareActivities } from './controls'
 const $=s=>document.querySelector(s)
 // Optional on-device measurement. Count only frames actually drawn and let
 // the existing render loop sleep normally when the scene is still.
@@ -88,6 +88,8 @@ async function start(){
   const travel=portal()
   const params=new URLSearchParams(location.search)
   const testing=params.get('prueba30')==='1'
+  const activities=prepareActivities(!testing&&!travel.pending&&!location.hash&&
+    !['foto','video','muro'].some(key=>params.has(key)))
   const measure=!testing&&params.get('fps')==='1'?frameMeter():null
   const scene=new T.Scene()
   // The root transform never moves. Children still update their own dirty matrices.
@@ -102,7 +104,7 @@ async function start(){
     ...['sight.bin','clearance.bin','slope.bin'].map(name=>get(name).then(r=>r.arrayBuffer())),fleet(),gardenTextures(),kitchenTexture(),decorationMaps(),gardenArt(),floorChanges()
   ])
   // Stand clear of the jamb so both the sunlit hall and the study are visible.
-  views[3]=['Salón de billar',null,[3.31,8.42,4.96],[3.41,5.41,4.35],18]
+  views[3]=['Salón',null,[3.31,8.42,4.96],[3.41,5.41,4.35],18]
   views.push(['Fachada',null,[4.72,-8.94,1.56],[5.19,.3,5.4],19])
   views[26][2]=[7.64,12.92,1.56]
   views[32]=['Estudio superior',null,[7.46,3.13,7.64],[8.66,1.28,6.97],18]
@@ -130,7 +132,8 @@ async function start(){
     ['Barrio desde el jardín',null,[5.1,25.4,2.92],[14,35,8],18],
     ['Vereda de Villanueva',null,[4.05,-9.29,1.56],[3,-20,3.5],18])
   views.push(['Copa LABITCONF',null,[3.27,6.64,4.68],[1.165,7.112,4.21],18],
-    ['Metegol',null,[8.36,18.36,1.56],[9.72,19.13,.64],18],
+    // Frame the ball and the blue team's target together on portrait screens.
+    ['Metegol',null,[8.55,18.63,1.56],[9.776,19.349,.785],18],
     ['Dispenser',null,[7.71,6.701,7.64],[6.75,6.312,6.94],18],
     ['Cafetera',null,[2.98,12.54,4.96],[2.56,13.40,4.53],18],
     ['Lavarropas',null,[7.8,13.87,1.56],[7.05,13.64,.54],18])
@@ -148,6 +151,8 @@ async function start(){
     ['Cocina del fondo',null,[8.12,14.82,4.96],[8.01,16.69,4.65],18],
     ['Barra y hornos',null,[7.63,16.18,4.96],[9.64,16.09,4.65],18])
   views[30]=['Baño de cortesía',null,[7.633,7.432,4.94],[9.88,7.359,4.581],15]
+  // In the table's original coordinates, sight along the first shot at the red ball.
+  views.push(['Mesa de billar',null,[4.388,7.638,4.6725],[3.565,5.336,3.885],18])
   // Give the browser a chance to paint between CPU-heavy construction
   // phases, before attaching controls or starting the simulation.
   const advance=async value=>{
@@ -294,7 +299,7 @@ async function start(){
   const mural=wall(ink,walker,sound,()=>surfaceChanged(wallBounds,ink),pay,()=>state.wallView(),()=>state.wallVisible())
   const play=playthings(camera,table,smoke,home,layout,sound,viewer,wake,cafe,futbol)
   const connect=interactions({walker,viewer,pc,sound,monument,travel,pay,cafe,wall:mural,bottles,play})
-  const state=controls(walker,viewer,go,views,sound,connect,recommended,plan.destinations)
+  const state=controls(walker,viewer,go,views,sound,connect,recommended,plan.destinations,activities)
   const observer={camera,viewer,walker,state,wake}
   skyShow.alert.onclick=()=>state.skyView()
   for(const type of ['resize','keydown','keyup','pointerdown','pointerup','pointercancel','click'])
@@ -357,7 +362,10 @@ async function start(){
     const rolling=table.update()||kicking
     probe?.mark('simulation')
     if(state.active)state.prompt(sample)
-    else state.portalPrompt()
+    else {
+      state.portalPrompt()
+      state.activityPrompt(sample)
+    }
     sample.pickup=null
     const writing=mural.update(now,state.wallVisible())
     const streak=skyShow.update(now)
@@ -373,7 +381,10 @@ async function start(){
     if(!test)state.trackQuality(state.active&&!document.hidden&&viewer.cameraMoving?elapsed:0)
     trafficChanged=false
     cut=false
-    if(++window.crypta.frames===2&&!test){$('#loading').hidden=true;$('#menu').hidden=false;document.body.classList.add('ready')}
+    if(++window.crypta.frames===2&&!test){
+      activities.showMenu()
+      $('#loading').hidden=true;$('#menu').hidden=false;document.body.classList.add('ready')
+    }
     const moving=state.active&&(walker.walking||walker.velocity.lengthSq()||
       walker.lift||walker.vz||walker.settling||refreshPending||doors.list.some(d=>!d.blocked&&d.t!==Number(d.open)))
     scheduled=Boolean(test||visitors||kicking||table.moving||streak||writing||brewing||bottlesMoving||moving||!viewer.settled||smoke.animating||pc.visible)

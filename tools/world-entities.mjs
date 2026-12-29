@@ -49,7 +49,6 @@ await scene({dir:'work/multiplayer/site'},async page=>{
     const before=poses()
     const seats=bottles.chairs.filter(b=>b.type==='dining'&&b.mode==='stored'&&b.concealed&&!b.group.visible)
     const pool=plan.items.get('pool'),[x,y]=pool.pose
-    walker.place(['Pool',null,[x,y+1.68,4.96],[x,y,4.18]])
     camera.updateMatrixWorld()
     const playable=play.target()?.precise
     const floor=()=>[walker.height(3.42,5.64,88),walker.height(x,y,95),walker.height(5.66,34.76,44),
@@ -84,6 +83,7 @@ await scene({dir:'work/multiplayer/site'},async page=>{
   const checks=await page.evaluate(()=>{
     const {plan,camera,views,go,pc,pay,monument,play,layout}=crypta
     const cases=[
+      ['pool',89,()=>play.target()?.pool&&play.target()?.precise],
       ['glass',57,()=>pc.nearby()],
       ['game',72,()=>play.target()?.label==='Patear en el metegol'],
       ['pos',82,()=>pay.target()==='pos'],
@@ -91,7 +91,7 @@ await scene({dir:'work/multiplayer/site'},async page=>{
     ]
     const results=[]
     for(const [id,view,hit] of cases){
-      const item=plan.items.get(id),original=views[view-1]
+      const item=plan.items.get(id),original=views[view-1],initialPose=item.pose
       const visit=()=>{
         if(go(view)===false)return false
         camera.updateMatrixWorld(true)
@@ -102,7 +102,7 @@ await scene({dir:'work/multiplayer/site'},async page=>{
       const moved=[5,23,Math.PI/2,1.35,false]
       item.display(moved)
       item.display(item.pose)
-      const preview=item.pose===item.origin&&views[view-1]===original&&visit()
+      const preview=item.pose===initialPose&&views[view-1]===original&&visit()
       apply(moved)
       const target=visit()
       const eye=camera.position.toArray()
@@ -113,7 +113,11 @@ await scene({dir:'work/multiplayer/site'},async page=>{
       apply(moved)
       const shown=visit()
       plan.apply(new Map(),layout.active)
-      const restored=item.pose===item.origin&&views[view-1]===original&&visit()
+      // The pool table starts in a saved position, so tourView recomputes
+      // the original framing instead of reusing the authored array.
+      const restored=(id==='pool'
+        ?item.pose.every((v,i)=>v===initialPose[i])&&JSON.stringify(views[view-1])===JSON.stringify(original)
+        :item.pose===item.origin&&views[view-1]===original)&&visit()
       results.push({id,before,preview,target,near,blocked,hidden,shown,restored})
     }
     return results

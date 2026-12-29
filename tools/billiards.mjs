@@ -6,7 +6,7 @@ import {Matrix4,Scene,Vector3} from 'three'
 // the felt shader, the hit test and the rendered ball instances.
 {
   const scene=new Scene(),poolInverse=new Matrix4()
-  const home={poolInverse,materials:Array(124).fill({base:[1,1,1]}),night:{value:0}}
+  const home={poolInverse,poolVisible:{value:true},materials:Array(124).fill({base:[1,1,1]}),night:{value:0}}
   const table=billiards(scene,home,{rod(){}},{roll(){}})
   const move=new Matrix4().makeRotationZ(.34).setPosition(-1,4,.2875)
   table.move(move,.34)
@@ -16,6 +16,11 @@ import {Matrix4,Scene,Vector3} from 'three'
   for(const mesh of scene.children){
     const point=bed.clone().applyMatrix4(mesh.matrixWorld).applyMatrix4(poolInverse)
     assert(point.distanceTo(bed)<1e-6)
+  }
+  for(const hidden of [true,false]){
+    table.move(move,.34,hidden)
+    assert.equal(home.poolVisible.value,!hidden)
+    assert(scene.children.every(mesh=>mesh.visible===!hidden))
   }
 }
 

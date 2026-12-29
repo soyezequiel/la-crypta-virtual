@@ -2,7 +2,7 @@ import {rememberQuality,motionQuality} from './quality'
 import {photoStart,detailView} from './photo-view'
 import {microphone} from './microphone.js'
 const stops=[
-  [4,'Salón de billar','Piso 1'],[30,'Estudio','Piso 1'],[3,'Comedor','Piso 1'],
+  [89,'Mesa de billar','Salón'],[30,'Estudio','Piso 1'],[3,'Comedor','Piso 1'],
   [8,'Hall de entrada','Piso 1'],[9,'Escalera principal','Piso 1'],[10,'Descanso','Piso 2'],[32,'Cocina','Piso 1'],
   [86,'Pileta de entrada','Cocina'],[87,'Cocina del fondo','Piso 1'],[88,'Barra y hornos','Cocina'],
   [17,'Palier','Piso 2'],[12,'Oficina','Piso 2'],[13,'Balcón','Piso 2'],
@@ -22,7 +22,7 @@ const stops=[
   [66,'Cafetería','Piso 1'],[67,'Afiches del comedor','Piso 1'],
   [68,'Villanueva desde la entrada','Exterior'],[69,'Barrio desde el jardín','Exterior'],
   [70,'Vereda de Villanueva','Exterior'],
-  [71,'Copa LABITCONF','Salón de billar'],[72,'Metegol','Patio bajo'],
+  [71,'Copa LABITCONF','Salón'],[72,'Metegol','Patio bajo'],
   [73,'Dispenser','Palier'],[74,'Cafetera','Cafetería'],[75,'Lavarropas','Lavadero'],
   [76,'Vitral del hall','Hall'],[77,'Chimenea','Salón','1000156552'],
   [77,'Kodak Ektar H35N','Chimenea','1000156555'],[77,'Burn the Fiat','Chimenea','1000156559'],
@@ -30,9 +30,41 @@ const stops=[
   [31,'Stickers del baño','Piso 1','1000156569'],[78,'Cristalero','Zaguán'],
   [79,'Obelisco de mesa','Comedor'],[80,'Vista del Obelisco','Jardín'],[81,'Moneda de Bitcoin','Jardín'],
   [82,'Postnet','Cafetería'],[83,'Top de zaps','Cafetería'],[84,'Café caliente','Cafetería'],[85,'Cielo de zaps','Jardín'],
+  [4,'Salón','Piso 1'],
 ]
 const $=s=>document.querySelector(s)
-export function controls(walker,viewer,go,views,sound,connect,recommended,destinations){
+const stopFor=id=>stops.findIndex(row=>row[0]===id)
+
+// While assets are loading, remember a destination only. Never dispatch a game
+// action or ask for pointer lock, audio or sign-in on the visitor's behalf.
+export function prepareActivities(offer){
+  const nav=$('#activities'),buttons=[...nav.children]
+  $('#start-here').hidden=!offer
+  const hints={
+    89:'Tocá el paño para dirigir la blanca.',
+    72:'Apuntá entre los jugadores y pateá al arco.',
+    58:'Tocá las brasas para avivar el fuego.',
+    52:'Leé las firmas o dejá la tuya en la pared.'
+  }
+  function mark(id){
+    for(const button of buttons)button.setAttribute('aria-pressed',String(+button.value===id))
+    if(nav.parentElement.id==='start-here')$('#start-hint').textContent=hints[id]??''
+  }
+  const activities={
+    first:+buttons[0].value,
+    mark,
+    includes:id=>buttons.some(button=>+button.value===id),
+    showMenu(){ $('#menu .identity').after(nav) }
+  }
+  for(const button of buttons)button.onclick=()=>{
+    const id=+button.value
+    if(activities.visit)activities.visit(id)
+    else {activities.first=id;activities.chosen=true;mark(id)}
+  }
+  return activities
+}
+
+export function controls(walker,viewer,go,views,sound,connect,recommended,destinations,activities){
   const canvas=$('#world'), menu=$('#menu'),touch=$('#touch')
   const state={active:false,microphone:microphone(sound)}
   const motion=$('#bodycam')
@@ -58,6 +90,7 @@ export function controls(walker,viewer,go,views,sound,connect,recommended,destin
   function locationLabel(id,original){
     const item=destinations.get(id)
     if(!item||item.pose===item.origin)return original
+    if(id===89&&item.pose[1]>8.12&&item.pose[1]<12.9&&item.pose[0]<6.4&&Math.abs(item.floor-3.4)<.15)return 'Comedor'
     if(item.floor>5.9)return 'Piso 2'
     if(item.floor>2.9)return 'Piso 1'
     if(item.floor>1)return item.pose[1]>18.3?'Jardín':'Patio'
@@ -68,6 +101,8 @@ export function controls(walker,viewer,go,views,sound,connect,recommended,destin
     const [id,name,floor]=stops[current]
     $('#floor').textContent=locationLabel(id,floor)
     $('#name').textContent=name
+    activities.mark(id)
+    state.atActivity=activities.includes(id)&&id!==52
     for(const [i,button] of [...$('#rooms').children].entries())button.classList.toggle('chosen',i===index)
   }
   function select(index){
@@ -78,13 +113,14 @@ export function controls(walker,viewer,go,views,sound,connect,recommended,destin
     walker.exitPhoto?.()
     if(go(id)===false)return tip('No hay lugar libre para acercarse a este objeto.')
     label(next)
+    state.choseActivity=false
     state.atPortal=false
     close()
     wallSelected=id===52
     if(detail)detailView(walker,viewer,detail,()=>go(id))
     input.visit(id)
     if(stops[current][0]===85&&!$('#night').disabled){$('#night').checked=true;adjust();tip('Cielo nocturno · Los zaps encienden estrellas fugaces')}
-    $('#enter span').textContent='Explorar'
+    $('#enter span').textContent=state.exploreLabel??'Explorar'
     return true
   }
   state.arrive=()=>{
@@ -269,6 +305,7 @@ export function controls(walker,viewer,go,views,sound,connect,recommended,destin
   }
   function begin(mobile){
     state.atPortal=false
+    state.choseActivity=false
     close()
     resetInput()
     wallSelected=false
@@ -283,8 +320,8 @@ export function controls(walker,viewer,go,views,sound,connect,recommended,destin
     menu.hidden=true;touch.hidden=!mobile
     hud.dataset.input=mobile?'touch':'mouse'
     if(!state.introduced){
-      if(mobile)tip('Movete con el círculo y arrastrá para mirar')
-      else if(innerWidth<=1270)tip('WASD para caminar · Shift para correr · X o C para agacharte · Esc para pausar')
+      if(mobile)tip('Caminá con el círculo · Arrastrá para mirar · Tocá para usar')
+      else if(innerWidth<=1270)tip('WASD para caminar · E para usar · Esc para pausar')
       state.introduced=true
     }
   }
@@ -297,6 +334,10 @@ export function controls(walker,viewer,go,views,sound,connect,recommended,destin
     delete hud.dataset.input
     if(document.pointerLockElement)document.exitPointerLock()
     resetInput()
+    state.labelPosition()
+    $('#enter span').textContent='Continuar'
+  }
+  state.labelPosition=()=>{
     const p=walker.camera.position
     let nearest=0,dist=Infinity
     stops.forEach(([id],i)=>{
@@ -307,8 +348,7 @@ export function controls(walker,viewer,go,views,sound,connect,recommended,destin
     })
     // Close-up camera marks (trophy, mantel, etc.) are not distinct rooms.
     const salon=p.x<6.4&&p.y>3.48&&p.y<8.12&&p.z>4.22&&p.z<5.88
-    label(salon?0:nearest)
-    $('#enter span').textContent='Continuar'
+    label(salon?stopFor(4):nearest)
   }
   function enter(event){
     sound.enable()
@@ -319,7 +359,7 @@ export function controls(walker,viewer,go,views,sound,connect,recommended,destin
   $('#enter').onclick=enter
   $('#pause').onclick=pause
   menu.onclick=e=>{
-    if(e.target.closest('button,aside'))return
+    if(e.target.closest('button,aside,a,nav,#nostr-welcome'))return
     if(!$('#prefs').hidden||!$('#rooms').hidden)close()
     else if(!input.point(e))enter(e)
   }
@@ -377,7 +417,7 @@ export function controls(walker,viewer,go,views,sound,connect,recommended,destin
       if(!e.repeat)walker.jump()
       return
     }
-    if(!state.active&&!e.target.matches('input,button')&&!e.repeat){
+    if(!state.active&&!e.target.matches('input,button,a')&&!e.repeat){
       if(e.code==='Enter')enter()
       if(e.code==='ArrowLeft')browse(-1)
       if(e.code==='ArrowRight')browse(1)
@@ -433,10 +473,14 @@ export function controls(walker,viewer,go,views,sound,connect,recommended,destin
     look=null
     if(tap&&state.active&&!touch.hidden)input.point(e)
   }
-  if(input.initialView)select(stops.findIndex(([id])=>id===input.initialView))
+  activities.visit=id=>{
+    if(select(stopFor(id)))state.choseActivity=true
+  }
+  if(input.initialView)select(stopFor(input.initialView))
   else if(!photoStart(walker,viewer,select,stops)){
     const start={'#sillas':3,'#cocina':32,'#frasco':88,'#chimenea':77,'#velas':77,'#bano':31,'#balcon':13,'#cafe':84,'#dispenser':73,'#dormitorio':39}[location.hash]
-    select(start?stops.findIndex(([id])=>id===start):0)
+    if(!select(stopFor(start||activities.first)))select(stopFor(4))
+    state.choseActivity=!!activities.chosen
     if(location.hash==='#sillas'){
       walker.place(['Sillas',null,[3.544,12.14,4.96],[3.544,11.17,4.067]])
     }

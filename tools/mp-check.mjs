@@ -99,7 +99,7 @@ const lab = await startLab()
 const errors = []
 const browser = await launchTestBrowser(['--use-fake-ui-for-media-stream',
   '--use-fake-device-for-media-stream','--disable-background-timer-throttling','--disable-renderer-backgrounding'])
-async function open(secret, touch=true) {
+async function open(secret, touch=true, activity) {
   const page = await browser.newPage({isMobile:touch,hasTouch:touch,viewport:{width:844,height:390}})
   page.on('pageerror',e=>{errors.push(e.message);console.error(e.message)})
   page.on('console',msg=>{if(msg.type()==='error' && !/Content Security Policy|Refused to connect|Failed to fetch/.test(msg.text())) console.log(msg.text().slice(0,160))})
@@ -109,6 +109,7 @@ async function open(secret, touch=true) {
     window.nostr={getPublicKey:()=>id,signEvent:e=>window.fixtureSign(e)}
   },getPublicKey(secret))
   await page.goto(lab.url+'?multijugador=qa')
+  if(activity)await page.tap('#loading #activities button[value="'+activity+'"]')
   await page.waitForSelector('#join',{timeout:90000})
   assert(await page.isVisible('#nostr-welcome #join'))
   page.setDefaultTimeout(10000)
@@ -147,6 +148,22 @@ async function localAccess(page) {
   await page.click('#guest')
   await page.waitForFunction(()=>crypta.multiplayer.identity && !document.querySelector('#visit').open)
   assert.match(await page.evaluate(()=>crypta.multiplayer.profile.name),/^Invitado · /)
+  assert.equal(await page.evaluate(()=>crypta.play.target()?.label),'Patear en el metegol')
+  await page.tap('#talk button:nth-child(2)')
+  const draft=page.locator('#chat-editor input')
+  await draft.fill('¿Alguien para un billar?')
+  await page.waitForSelector('#chat-editor button[type=submit]:disabled')
+  assert.match(await page.textContent('#chat-range'),/nadie cerca/)
+  await draft.press('Enter')
+  await page.tap('#chat-editor button[type=button]')
+  await page.getByText('T · Borrador',{exact:true}).tap()
+  assert.equal(await draft.inputValue(),'¿Alguien para un billar?')
+  await page.tap('#pause')
+  await page.waitForSelector('#chat-editor[hidden]',{state:'attached'})
+  await page.tap('#enter')
+  await page.getByText('T · Borrador',{exact:true}).tap()
+  assert.equal(await draft.inputValue(),'¿Alguien para un billar?')
+  await draft.press('Escape')
   await reopen(page)
   await page.tap('#pause')
   await page.click('#join')
@@ -168,7 +185,8 @@ async function localAccess(page) {
   console.log('Invitado y nsec · rechazo, cancelación, recarga y cierre sin guardar la clave principal OK')
 }
 try {
-  const a = await open(key)
+  const a = await open(key,true,72)
+  assert.equal(await a.textContent('#name'),'Metegol')
   await a.screenshot({path:'work/multiplayer/inicio.png'})
   await a.tap('#welcome-later')
   assert(await a.isVisible('.icons #join'))
@@ -231,6 +249,8 @@ try {
   await b.keyboard.up('v')
   await b.tap('#enter')
   await b.keyboard.press('t')
+  await b.waitForSelector('#chat-editor button[type=submit]:enabled')
+  assert.match(await b.textContent('#chat-range'),/1 persona cerca/)
   await b.keyboard.type('wasd')
   await b.keyboard.press('Enter')
   await a.waitForFunction(()=>document.querySelector('.visitor b')?.textContent==='wasd')
@@ -382,6 +402,15 @@ try {
   await b.evaluate(()=>crypta.multiplayer.game.sound.toggleStage())
   await a.waitForFunction(()=>!crypta.multiplayer.game.sound.playing)
   await a.evaluate(()=>{Date.now=window.realClock;crypta.multiplayer.peerConnected()})
+  // Both visitors need to leave the simulated four-second clock skew.
+  // Otherwise a periodic probe during the video can make the spectator
+  // treat the next live shot as already four seconds old.
+  await b.evaluate(()=>crypta.multiplayer.peerConnected())
+  for(const page of [a,b])await page.waitForFunction(()=>{
+    const {mesh,environment}=crypta.multiplayer
+    const [other]=mesh.peers.keys()
+    return other && Math.abs(environment.peerTime(other)-Date.now())<500
+  })
   await b.evaluate(()=>crypta.pc.toggle())
   for (const p of [a,b]) await p.waitForFunction(()=>crypta.pc.video.currentTime>.4)
   await b.evaluate(()=>crypta.pc.toggle())

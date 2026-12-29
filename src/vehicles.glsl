@@ -1,4 +1,5 @@
 uniform samplerCube env;
+uniform sampler2D treeShadows;
 uniform vec3 paint;
 uniform float night;
 varying vec3 wp,n,tint;
@@ -9,23 +10,35 @@ void main(){
   vec3 N=normalize(n),eye=normalize(cameraPosition-wp);
   float grazing=pow(1.-clamp(dot(N,eye),0.,1.),4.);
   vec3 ray=reflect(-eye,N);
+  vec3 sun=normalize(vec3(.43,-.39,1.));
+  float light=max(dot(ray,sun),0.);
+  float shadow=texture(treeShadows,(wp.xy+vec2(-.43,.39)*wp.z)/vec2(160.,30.)+vec2(.5,1.)).a;
+  vec2 delta=vec2(mod(wp.x+16.45,21.)-10.5,wp.y+16.);
+  float pool=exp(-dot(delta,delta)*.028);
+  vec3 lamp=normalize(vec3(-delta.x,-delta.y-1.4,7.32-wp.z));
+  float highlight=pow(max(dot(ray,lamp),0.),85.);
+  vec3 sodium=vec3(1.,.64,.34);
   float alpha=1.;
   #ifdef GLAZING
-    vec3 sky=min(textureLod(env,ray,1.7).rgb,vec3(1.35));
-    vec3 day=vec3(.031,.052,.064)+sky*(.15+.23*grazing);
-    alpha=surface==6.?.18+.25*grazing:.47+.38*grazing;
+    vec3 sky=min(textureLod(env,ray,1.12).rgb,vec3(1.65));
+    vec3 day=vec3(.021,.043,.053)+sky*(.194+.28*grazing);
+    alpha=surface==6.?.18+.25*grazing:.56+.36*grazing;
+    float clearcoat=.9;
   #else
     bool lacquer=surface==1.,metal=surface==3.,lens=surface==4.||surface==5.;
     vec3 base=lacquer?paint:(metal?tint*.55:tint);
-    float key=max(0.,dot(N,normalize(vec3(.28,-.55,.82))));
-    vec3 day=base*(.37+.54*key+.18*N.z);
-    float gloss=lacquer?.062:(metal?.31:(lens?.10:.012));
-    float mip=lacquer?2.4:(metal?1.6:3.7);
-    day+=min(textureLod(env,ray,mip).rgb,vec3(1.35))*(gloss+grazing*min(.18,2.*gloss));
+    float key=max(0.,dot(N,sun));
+    vec3 day=base*(vec3(.34,.38,.42)*(.93+.45*N.z)+vec3(.69,.575,.46)*key);
+    float gloss=lacquer?.085:(metal?.38:(lens?.11:.009));
+    float mip=lacquer?1.6:(metal?1.14:3.7);
+    day+=min(textureLod(env,ray,mip).rgb,vec3(1.5))*(gloss+grazing*min(.27,2.3*gloss));
+    float clearcoat=metal?.86:lens?.77:lacquer?.48:.035;
   #endif
-  vec2 delta=vec2(mod(wp.x+16.45,21.)-10.5,wp.y+13.);
-  vec3 street=vec3(.12,.13,.17)+vec3(.86,.57,.27)*exp(-dot(delta,delta)*.032);
-  vec3 col=day*mix(vec3(1.),street,night)*mix(.45,1.,smoothstep(-.088,.48,wp.z));
+  vec3 street=vec3(.094,.125,.204)+sodium*pool*(.38+.65*max(dot(N,lamp),0.));
+  vec3 dusk=day*street+sodium*clearcoat*highlight*pool*1.6;
+  day+=clearcoat*vec3(1.2,1.07,.88)*pow(light,108.);
+  day*=mix(vec3(1.),vec3(.48,.56,.67),shadow);
+  vec3 col=mix(day,dusk,night)*mix(.31,1.,smoothstep(-.088,.51,wp.z));
   #ifdef DRIVING
     if(surface==5.)col+=night*vec3(3.2,3.1,2.79);
     if(surface==4.)col+=night*vec3(.7,.012,.008);

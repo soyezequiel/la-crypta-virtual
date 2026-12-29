@@ -5,7 +5,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 // Exterior finishes share a program. Keep the common plain and furniture
 // passes free of the garden-specific texture and discard paths.
 const finishes=['plain','rusted-bowl','washed-board','soil','shoot','pot-shadow','moss',
-  'vine','terracotta','chain','hearth-split','hot-coal','burning-bark']
+  'vine','terracotta','chain','hearth-split','hot-coal','burning-bark','tree-bark','tree-leaf']
 const finishCodes=finishes.map((name,i)=>'const int '+name.replace('-','_').toUpperCase()+'='+i+';').join('\n')
 
 // Group fittings by their moving parent. All coordinates are in the exported rest pose.
@@ -91,6 +91,31 @@ export function workshop(scene,doors,night,weathering,panoramas=null){
          vec3 oxide=texture(art,.012+.475*sheet).rgb;
          base*=mix(oxide,vec3(dot(oxide,vec3(.35,.51,.14))),.39);
          base*=.79+.48*texture(weathering,wp.xz*1.4+wp.y*.43).r;
+       }else if(coating==TREE_BARK){
+         // Negative V selects the end-grain quarter of the log atlas.
+         // On the stem both axes are in metres, including around each scar.
+         if(st.y<0.){
+           float r=length(st*vec2(1.,-1.)-.25);
+           base*=texture(art,st*vec2(1.,-1.)).rgb*vec3(1.27,1.02,.88)*
+             (1.-.76*smoothstep(.134,.22,r));
+         }else{
+           vec2 uv=st*vec2(2.63,1.61);
+           float stain=texture(weathering,wp.xy*.86+wp.z*vec2(.24,.17)).g;
+           uv.x+=.13*stain+.026*sin(st.y*11.+st.x*24.);
+           // Mirror inside the bark tile and break up the large ridges
+           // with a second, finer layer at a different scale.
+           vec2 atlas=vec2(.017,.517);
+           vec3 plates=texture(art,atlas+.466*abs(2.*fract(.5*uv)-1.)).rgb;
+           vec3 fine=texture(art,atlas+.466*abs(2.*fract(uv*vec2(1.38,1.17)+.313)-1.)).rgb;
+           float relief=dot(mix(plates,fine,.48),vec3(.32,.56,.12));
+           vec3 dx=dFdx(wp),dy=dFdy(wp);
+           vec3 u=cross(dy,n),v=cross(n,dx);
+           float det=dot(dx,u);
+           vec3 slope=(u*dFdx(relief)+v*dFdy(relief))*(.0029*sign(det)/max(abs(det),1e-7));
+           n=normalize(n-slope/(1.+length(slope)));
+           vec3 bark=mix(plates,fine,.45)*.54+vec3(.029,.03,.03)+relief*.167;
+           base*=bark*(.84+.54*stain)*mix(vec3(1.),vec3(.65,.9,.51),smoothstep(.36,.61,stain));
+         }
        }else if(hasArt){
          tex=texture(art,st);
          if(tex.a<.43)discard;
@@ -167,6 +192,30 @@ export function workshop(scene,doors,night,weathering,panoramas=null){
          spec*=.06;
          roughness=.87;
          base*=.84+.27*grit;
+       }
+       if(coating==TREE_BARK){
+         float fork=smoothstep(4.05,5.17,wp.z);
+         float direct=max(0.,dot(n,vec3(-.43,-.84,.33)));
+         float gaps=smoothstep(.18,.38,texture(weathering,wp.xy+wp.z*vec2(.23,.66)).g);
+         base*=(.36+.64*smoothstep(1.34,1.86,wp.z))*(1.-.33*fork);
+         light*=mix(vec3(.63,.69,.78)+direct*vec3(.97,.804,.577)*(.48+.82*gaps),vec3(1.),night);
+         light+=night*vec3(.22,.134,.052)*fork*max(0.,dot(n,vec3(.17,-.89,-.32)));
+         spec*=.035;
+         roughness=.91;
+       }
+       if(coating==TREE_LEAF){
+         float edge=abs(st.x-.25);
+         // Round the shoulders and taper to a tip without more leaf rings.
+         float t=(.421-st.y)/.29;
+         if(edge>.438*t*(1.-t)*(1.103-.24*t))discard;
+         float vein=1.-smoothstep(.001,.005,edge);
+         float facing=clamp(.51+.49*dot(n,normalize(vec3(.43,-.39,1.))),.0,1.);
+         float high=smoothstep(5.42,8.25,wp.z);
+         base=paint.rgb*(.25+2.64*tex.g+.17*vein)*(.61+.61*high+.24*facing);
+         light+=vec3(.336,.42,.16)*(1.-night)*high*(1.-facing);
+         light+=night*mix(vec3(.24,.14,.052),vec3(.053,.078,.11),high);
+         spec*=.26;
+         roughness=.65;
        }
        if(coating==TERRACOTTA){
          base*=.47+1.53*texture(weathering,wp.yz*2.+wp.x).g+.14*grit;

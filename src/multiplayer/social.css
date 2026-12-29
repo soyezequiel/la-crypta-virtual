@@ -1,0 +1,13 @@
+#talk:has(#chat-editor:not([hidden])) {width:min(90vw,410px);align-items:center}
+#chat-range {
+  flex:1;color:#ffdfab;background:#19140ef2;border-radius:16px;
+  padding:7px 10px;font:600 13px/1.3 Arial
+}
+#talk #chat-editor {display:flex;align-items:center;gap:6px;width:100%}
+#talk #chat-editor[hidden] {display:none}
+#talk #chat-editor input {flex:1;min-width:0;margin:0;touch-action:manipulation}
+#talk #chat-editor input::placeholder {color:#e8dac9}
+#talk #chat-editor :is(button,input) {min-height:44px}
+#talk #chat-editor button[type=submit] {color:#241c14;background:#ffce8b}
+#talk #chat-editor button:disabled {color:#d3c5b4;background:#2a231dee;cursor:default}
+#talk #chat-editor button[type=button] {width:44px;font-size:22px}
