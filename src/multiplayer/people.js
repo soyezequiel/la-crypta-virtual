@@ -180,6 +180,7 @@ export function startVisit(lab) {
   let lastLabels=0
   let seq = 0, previous = '', lastPose, lastSent = 0, dirty = false, wasMoving = false
   function status() {
+    state.refreshEntry?.()
     const members = [...lab.mesh.peers.values()]
     const limited = members.some(p=>p.limited)
     const count = members.length+1

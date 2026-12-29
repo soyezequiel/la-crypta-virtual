@@ -335,6 +335,7 @@ export function controls(walker,viewer,go,views,sound,connect,recommended,destin
     if(document.pointerLockElement)document.exitPointerLock()
     resetInput()
     state.labelPosition()
+    state.refreshEntry?.()
     $('#enter span').textContent='Continuar'
   }
   state.labelPosition=()=>{

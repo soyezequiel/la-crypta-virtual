@@ -39,7 +39,6 @@ async function login(page) {
     window.peer=()=>lab.mesh.peers.values().next().value
   },getPublicKey(owner))
   await page.click('#join')
-  await page.click('#extension')
   await page.waitForFunction(()=>lab.loaded && crypta.state.active)
 }
 async function expectClips(page,...names) {

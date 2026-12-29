@@ -147,7 +147,6 @@ try {
   let original
   if(!guest) {
     await click('#join')
-    await click('#extension')
     await wait(()=>crypta.multiplayer.identity && crypta.multiplayer.profile.name==='Valen de prueba')
     original=await p.evaluate(()=>crypta.multiplayer.identity.session)
     await p.evaluate(()=>document.exitPointerLock())

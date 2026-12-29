@@ -41,7 +41,6 @@ async function join(secret) {
     }
   },[getPublicKey(owner),getPublicKey(secret)])
   await page.click('#join')
-  await page.click('#extension')
   await page.waitForFunction(()=>lab.loaded && lab.game.state.active)
   return page
 }

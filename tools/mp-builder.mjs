@@ -27,7 +27,6 @@ async function join(secret,prepare){
   },[getPublicKey(owner),getPublicKey(secret)])
   await prepare?.(page)
   await page.click('#join')
-  await page.click('#extension')
   await page.waitForFunction(()=>lab.loaded&&crypta.state.active)
   return page
 }

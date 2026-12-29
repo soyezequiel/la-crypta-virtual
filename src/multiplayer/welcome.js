@@ -6,7 +6,7 @@ export function inviteToJoin(button) {
   const icons = button.parentElement
   const card = document.createElement('div')
   card.id = 'nostr-welcome'
-  card.innerHTML = `<div><span id="welcome-hint">Podés entrar sin cuenta</span>
+  card.innerHTML = `<div><span id="welcome-hint">Con Nostr o como invitado</span>
     <button type="button" id="welcome-later" aria-label="Cerrar aviso">×</button></div>`
   button.setAttribute('aria-describedby','welcome-hint')
   card.prepend(button)

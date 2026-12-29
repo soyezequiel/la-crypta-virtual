@@ -115,13 +115,46 @@ async function open(secret, touch=true, activity) {
   page.setDefaultTimeout(10000)
   return page
 }
-async function enter(page) {
+async function enter(page,afterLogout=false) {
   await page.click('#join')
-  await page.click('#extension')
+  if (afterLogout) await page.click('#extension')
   await page.waitForFunction(()=>crypta.multiplayer.identity && !document.querySelector('#visit').open)
+  assert.equal(await page.evaluate(()=>crypta.multiplayer.ideaMode),'extension')
   if (!await page.evaluate(()=>crypta.state.active)) await page.click('#enter')
 }
-async function reopen(page) {
+async function extensionFallback(page) {
+  await page.evaluate(()=>{
+    window.requests=0
+    window.nostr.signEvent=()=>{
+      window.requests++
+      return Promise.reject('cancelado')
+    }
+  })
+  await page.click('#join')
+  await page.waitForSelector('#byPhone')
+  assert(await page.isVisible('#guest'))
+  await page.click('#back')
+  await page.click('#join')
+  assert.equal(await page.evaluate(()=>window.requests),1)
+  await page.evaluate(()=>{
+    window.nostr.signEvent=e=>new Promise(resolve=>{
+      window.finishExtension=async()=>resolve(await window.fixtureSign(e))
+    })
+  })
+  await page.click('#extension')
+  await page.waitForFunction(()=>!!window.finishExtension)
+  await page.click('#cancel-extension')
+  await page.click('#guest')
+  await page.waitForFunction(()=>crypta.state.active && crypta.multiplayer.ideaMode==='guest')
+  await page.evaluate(()=>window.finishExtension())
+  await page.tap('#pause')
+  await page.click('#join')
+  assert.equal(await page.evaluate(()=>crypta.multiplayer.ideaMode),'guest')
+  await page.click('#logout')
+  await page.click('#back')
+  console.log('Extensión · rechazo, cambio a invitado y firma tardía OK')
+}
+async function reopen(page,expectedLabel) {
   const identity = ()=>page.evaluate(()=>{
     const {account,session,until} = crypta.multiplayer.identity
     return {account,session,until}
@@ -133,11 +166,18 @@ async function reopen(page) {
   await page.waitForSelector('#enter',{timeout:90000})
   assert.deepEqual(await identity(),previous)
   assert.equal(await page.locator('#nostr-welcome').count(),0)
+  if (expectedLabel) {
+    await page.waitForFunction(label=>document.querySelector('#enter span').textContent===label,expectedLabel)
+    assert.equal(await page.isVisible('#visit'),false)
+  }
   await page.click('#enter')
+  if (expectedLabel) await page.waitForFunction(()=>crypta.state.active)
 }
 async function localAccess(page) {
   await page.evaluate(()=>{delete window.nostr})
   await page.click('#join')
+  assert(await page.isVisible('#guest'))
+  await page.click('#other-nostr')
   await page.click('#nsec')
   const field=page.locator('#key-sign input')
   await field.fill(npubEncode(account))
@@ -168,6 +208,7 @@ async function localAccess(page) {
   await page.tap('#pause')
   await page.click('#join')
   await page.click('#logout')
+  await page.click('#other-nostr')
   await page.click('#nsec')
   await field.fill(nsecEncode(key))
   await field.press('Enter')
@@ -185,6 +226,9 @@ async function localAccess(page) {
   console.log('Invitado y nsec · rechazo, cancelación, recarga y cierre sin guardar la clave principal OK')
 }
 try {
+  const fallback = await open(generateSecretKey())
+  await extensionFallback(fallback)
+  await fallback.close()
   const a = await open(key,true,72)
   assert.equal(await a.textContent('#name'),'Metegol')
   await a.screenshot({path:'work/multiplayer/inicio.png'})
@@ -193,18 +237,25 @@ try {
   assert.equal(await a.locator('#nostr-welcome').count(),0)
   await localAccess(a)
   await a.evaluate(()=>{crypta.multiplayer.game.home.neon.value=1-crypta.multiplayer.game.home.neon.value})
-  await enter(a)
+  await enter(a,true)
+  const ownProfile=sign({...profile,created_at:now()})
+  for (const relay of lab.relays.values()) relay.store.set(ownProfile.id,ownProfile)
   assert(await a.evaluate(()=>!!crypta.multiplayer.game.home.neon.value===crypta.multiplayer.initial.get('garden/neon')))
-  await reopen(a)
+  await reopen(a,'Entrar como Sol')
   await a.tap('#pause')
+  assert.equal(await a.textContent('#enter span'),'Continuar')
   await a.click('#join')
   await a.click('#logout')
+  assert.equal(await a.textContent('#enter span'),'Explorar a solas')
+  for (const relay of lab.relays.values()) relay.store.delete(ownProfile.id)
   await a.waitForFunction(()=>localStorage.getItem(crypta.multiplayer.topic+':visit')===null)
+  await a.click('#other-nostr')
   await a.click('#byPhone')
   const cancelled = await scan(a)
   await a.click('#back')
   await checkCleared(a)
   await a.click('#join')
+  await a.click('#other-nostr')
   await a.click('#byPhone')
   assert.notEqual(await phone(a,lab.url),cancelled.host)
   await a.waitForFunction(()=>!document.querySelector('#visit').open)

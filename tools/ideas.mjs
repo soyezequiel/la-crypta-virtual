@@ -51,7 +51,6 @@ try{
   await show(game,'Entrá con tu cuenta Nostr desde el menú del juego para proponer, votar y comentar.')
   await game.click('#ideas .leave')
   await game.click('#join')
-  await game.click('#extension')
   await game.waitForFunction(()=>crypta.multiplayer.loaded&&crypta.state.active)
   await game.evaluate(()=>document.exitPointerLock())
   await openTable(game)

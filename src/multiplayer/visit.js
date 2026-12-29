@@ -33,18 +33,23 @@ export function mount(lab) {
   dialog.id = 'visit'
   dialog.innerHTML = `<h2>La Crypta compartida</h2>
     <div id="access">
+      <small class="profile-hint">Usá tu nombre y tu foto de Nostr para que tus amigos te reconozcan al acercarse.</small>
+      <button id="extension" class="primary">Entrar con Nostr</button>
+      <button id="other-nostr" aria-controls="nostr-methods">Otras formas de entrar con Nostr</button>
+      <div id="nostr-methods" hidden>
+        <button id="byPhone">Conectar otra app Nostr</button>
+        <button id="nsec">Entrar con nsec</button>
+      </div>
+      <h3>¿No tenés Nostr?</h3>
+      <button id="guest">Entrar como invitado</button>
+      <small>Podés jugar y charlar sin cuenta.</small>
       <small id="voice-notice"></small>
-      <button id="guest" class="primary">Entrar como invitado</button>
-      <small>Sin cuenta. Podés jugar y charlar con quienes estén cerca.</small>
-      <h3>Con tu cuenta Nostr</h3>
-      <button id="extension">Usar extensión Nostr</button>
-      <button id="byPhone">Conectar otra app Nostr</button>
-      <button id="nsec">Entrar con nsec</button>
       <input id="alias" placeholder="Nombre de prueba" maxlength="32" aria-label="Nombre de prueba">
       <button id="simulate">Usar cuenta de ensayo</button>
     </div>
     <div id="members" hidden></div>
     <p role="status"></p>
+    <button id="cancel-extension" hidden>Elegir otra forma de entrar</button>
     <img id="phone-qr" hidden alt="Código QR de Nostr Connect para iniciar sesión en La Crypta">
     <a id="phone-link" hidden>Abrir en este dispositivo</a>
     <button id="logout" hidden>Cerrar sesión</button>
@@ -56,6 +61,25 @@ export function mount(lab) {
   const notice = text => find('p').textContent = text
   const storageKey = `${lab.topic}:visit`
   let attempt, restoring, approval, activeVisit, previousLock, pageLeft = false, chooseAccount = false
+  // Only offer automatic sign-in once per page, and never after logout.
+  let autoExtension = true
+  const hasExtension = () => typeof window.nostr?.signEvent === 'function'
+  const alternatives = find('#other-nostr'), methods = find('#nostr-methods')
+  const cancelExtension = find('#cancel-extension')
+  function accessOptions(expanded=false) {
+    const available=hasExtension()
+    find('#extension').hidden=!available
+    alternatives.hidden=expanded
+    alternatives.classList.toggle('primary',!available)
+    alternatives.textContent=available?'Otras formas de entrar con Nostr':'Entrar con Nostr'
+    methods.hidden=!expanded
+    find('#byPhone').classList.toggle('primary',!available)
+  }
+  alternatives.onclick=()=>{
+    if (find('#extension').hidden && hasExtension()) return login('extension')
+    accessOptions(true)
+    find('#byPhone').focus()
+  }
   lab.owner = owner
   lab.dialog = dialog
   lab.connect = () => {
@@ -93,11 +117,28 @@ export function mount(lab) {
       }
     })
   }
+  const entryLabel = enter.querySelector('span')
+  lab.game.state.refreshEntry = () => {
+    const {state} = lab.game
+    const {identity, profile, ideaMode} = lab
+    let label = 'Explorar a solas'
+    if (identity) {
+      const name = profile.name.trim()
+      const knownName = name && name !== identity.account.slice(0,10)
+      if (state.introduced || state.atPortal) label = 'Continuar'
+      else if (ideaMode === 'guest') label = 'Entrar como invitado'
+      else if (knownName) label = 'Entrar como ' + name
+      else label = 'Entrar en grupo'
+    }
+    if (state.exploreLabel === label) return
+    state.exploreLabel = entryLabel.textContent = label
+  }
   function update() {
+    find('h2').textContent=lab.identity?'La Crypta compartida':'Entrá a La Crypta'
     button.textContent = lab.identity ? 'En la casa' : 'Entrar en grupo'
-    lab.game.state.exploreLabel=lab.identity ? 'Continuar' : 'Explorar a solas'
-    enter.querySelector('span').textContent = lab.game.state.exploreLabel
+    lab.game.state.refreshEntry()
     find('#access').hidden = !!lab.identity
+    if (!lab.identity) accessOptions()
     find('#logout').hidden = find('#members').hidden = !lab.identity
   }
   function cancelApproval() {
@@ -107,6 +148,7 @@ export function mount(lab) {
   function cancelAttempt() {
     attempt?.abort()
     attempt=null
+    cancelExtension.hidden=true
     clearPhone()
     find('#access').hidden=!!lab.identity
   }
@@ -120,6 +162,7 @@ export function mount(lab) {
   }
   function logout() {
     if (!activeVisit) return disconnect()
+    autoExtension=false
     const model=lab.admin && soundModel(lab.admin,lab.identity.account)
     const removal = forget(activeVisit.record)
     disconnect()
@@ -129,14 +172,17 @@ export function mount(lab) {
   }
   lab.logout = logout
   button.onclick = () => {
+    if (dialog.open || pageLeft) return
     lab.game.state.microphone.stopTest()
     find('#voice-notice').textContent=lab.game.state.microphone.preferred==='open'
-      ?'Al jugar en grupo, quienes estén cerca podrán oírte si das permiso. Usá V para silenciarte.':''
+      ?'Si das permiso, quienes estén cerca podrán oírte. Usá V para silenciarte.':''
+    if (!lab.identity) accessOptions()
     const stored=lab.identity && readVisit(storageKey)===activeVisit?.record
     notice(lab.identity ? lab.profile.name+(stored?'':' · Esta visita no se recuperará al recargar.') :
       chooseAccount?'No se pudo confirmar la cuenta guardada. Elegí con cuál entrar o volvé para explorar a solas.':
-      (lab.test?'Ensayo local · ':'')+'La visita dura cuatro horas. Si el navegador permite guardar la sesión, podés retomarla al volver.')
+      lab.test?'Ensayo local':'')
     dialog.showModal()
+    if (!lab.identity && !chooseAccount && !restoring && autoExtension && hasExtension()) return login('extension')
   }
   dialog.onclose = () => {
     if (dialog.open) return
@@ -144,10 +190,21 @@ export function mount(lab) {
     cancelApproval()
   }
   dialog.onkeydown = event => event.stopPropagation()
-  find('#back').onclick = () => dialog.close()
+  find('#back').onclick = () => {
+    cancelAttempt()
+    dialog.close()
+  }
+  dialog.oncancel = cancelAttempt
+  function showAlternatives(message) {
+    cancelAttempt()
+    notice(message)
+    accessOptions(true)
+    find('#byPhone').focus()
+  }
+  cancelExtension.onclick = () => showAlternatives('')
   find('#logout').onclick = logout
   function extension() {
-    if (!window.nostr?.signEvent) throw Error('Usá una extensión Nostr o conectá otra app.')
+    if (!hasExtension()) throw Error('Usá una extensión Nostr o conectá otra app.')
     return window.nostr
   }
   function localSigner(key) {
@@ -207,15 +264,27 @@ export function mount(lab) {
     restoring=null
     const current=attempt=new AbortController()
     const {signal}=current
-    let identity, release, localKey, record, handedOff=false
+    let identity, release, localKey, record, extensionTimer, handedOff=false
     find('#access').hidden = true
-    notice(mode === 'guest' ? 'Preparando tu visita…' : mode === 'byPhone' ? 'Preparando la conexión con Nostr…' : 'Esperando la firma…')
+    if (mode==='extension') {
+      autoExtension=false
+      notice('Confirmá la visita de 4 horas en tu extensión Nostr. '+find('#voice-notice').textContent)
+      cancelExtension.hidden=false
+      cancelExtension.focus()
+      extensionTimer=setTimeout(()=>{
+        if (attempt!==current) return
+        showAlternatives('La extensión no respondió. Podés volver a intentarlo.')
+      },30000)
+      signal.addEventListener('abort',()=>clearTimeout(extensionTimer),{once:true})
+    } else notice(mode === 'guest' ? 'Preparando tu visita…' : mode === 'byPhone' ? 'Preparando la conexión con Nostr…' : 'Esperando la firma…')
     try {
       if (mode === 'guest' || mode === 'simulate') localKey=generateSecretKey()
       const signer = localKey ? localSigner(localKey) : mode === 'byPhone' ? phone(signal) :
         mode === 'nsec' ? keySigner(signal) : extension()
       identity = await authorize(lab.topic,signer,signal)
       if (signal.aborted) return
+      clearTimeout(extensionTimer)
+      cancelExtension.hidden=true
       const saved = {mode,identity:identity.remember(),
         name:mode === 'simulate' ? find('#alias').value.trim() :
           mode === 'guest' ? 'Invitado · '+identity.account.slice(0,6) : '',
@@ -237,19 +306,25 @@ export function mount(lab) {
       enter.click()
     } catch (e) {
       if (!signal.aborted) {
-        const timeout = mode === 'byPhone' && (e.name === 'TimeoutError' || /timeout after/.test(e.message))
-        notice(timeout ? 'Se agotó el tiempo. Elegí «Conectar otra app Nostr» para generar otro QR.' :
-          e.message || 'Se canceló la firma')
+        if (mode==='extension' && !identity) {
+          showAlternatives('No se pudo entrar con la extensión. Podés reintentar o elegir otra opción.')
+        } else {
+          const timeout = mode === 'byPhone' && (e?.name === 'TimeoutError' || /timeout after/.test(e?.message))
+          notice(timeout ? 'Se agotó el tiempo. Elegí «Conectar otra app Nostr» para generar otro QR.' :
+            e?.message || 'Se canceló la firma')
+        }
       }
       if (identity && lab.identity === identity) disconnect()
       if (record && release) await forget(record)
     } finally {
+      clearTimeout(extensionTimer)
       if (mode === 'guest') localKey?.fill(0)
       if (!handedOff) {
         identity?.close()
         release?.()
       }
       if (attempt===current) {
+        cancelExtension.hidden=true
         clearPhone()
         attempt=null
         find('#access').hidden=!!lab.identity
