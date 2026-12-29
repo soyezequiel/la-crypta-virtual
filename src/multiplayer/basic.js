@@ -1,3 +1,5 @@
+import {armView} from './arm-view.js'
+import {bindHands} from './avatars/capabilities/hands.js'
 import * as T from 'three'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {clone} from 'three/addons/utils/SkeletonUtils.js'
@@ -52,14 +54,14 @@ function material(poses,drape,night={value:0}) {
 function instance(template) {
   const model=clone(template)
   const skeleton=model.getObjectByName(visitor.model).skeleton
-  return {model,skeleton,animate:basicRig(model,Math.random()*Math.PI*2),last:-Infinity,stopAt:0,open:0}
+  return {model,skeleton,hands:bindHands(model,skeleton),animate:basicRig(model,Math.random()*Math.PI*2),last:-Infinity,stopAt:0,open:0}
 }
 
 function pose(rig,root,distance,walking,down,yaw,now,game,audio) {
   const {camera,state}=game
   const near=distance<8 && state.active
   const crouch=root.crouch||0
-  if (walking || down || rig.sitting!==root.sitting || (rig.crouch||0)!==crouch) rig.stopAt=now+450
+  if (root.gesture || walking || down || rig.sitting!==root.sitting || (rig.crouch||0)!==crouch) rig.stopAt=now+450
   rig.sitting=root.sitting
   rig.crouch=crouch
   const idle=rig.near===near && now>=rig.stopAt
@@ -83,6 +85,7 @@ function pose(rig,root,distance,walking,down,yaw,now,game,audio) {
   rig.near=near
   rig.last=now
   rig.open=rig.animate(now*.001,{walking,position:root.position,yaw,down,crouch,sitting:root.sitting,voice,x,y,near,motion:rig.cloth?.motion})>.001
+  if (root.gesture && !down) rig.hands(root.gesture,now,root.position,yaw,game.firstPerson)
   if (near) rig.cloth.update(now*.001,root.position,yaw,down)
   rig.model.updateMatrixWorld(true)
   rig.skeleton.update()
@@ -92,7 +95,7 @@ function pose(rig,root,distance,walking,down,yaw,now,game,audio) {
 export function basicBatch(game,name='Visitantes') {
   const {camera,scene}=game
   const frustum=new T.Frustum(),matrix=new T.Matrix4(),bounds=new T.Sphere(new T.Vector3(),1.12)
-  let template,mesh,poses,drape,skinTones,loading=false,closed=false,previous=0
+  let showArm,template,mesh,poses,drape,skinTones,loading=false,closed=false,previous=0
   async function load() {
     loading=true
     try {
@@ -110,6 +113,7 @@ export function basicBatch(game,name='Visitantes') {
       bindCloth(source,visitor.clothing)
       drape=clothTexture(capacity)
       mesh=new T.InstancedMesh(source.geometry,material(poses,drape,game.viewer.u?.night),capacity)
+      if(game.firstPerson)showArm=armView(mesh,source.skeleton)
       skinTones=new T.InstancedBufferAttribute(new Float32Array(capacity*3),3).setUsage(T.DynamicDrawUsage)
       mesh.geometry.setAttribute('skinTone',skinTones)
       mesh.name=name
@@ -145,6 +149,7 @@ export function basicBatch(game,name='Visitantes') {
       matrix.multiplyMatrices(root.matrix,upright)
       bounds.center.set(0,.89,0).applyMatrix4(matrix)
       if (!frustum.intersectsSphere(bounds) && !game.viewer.mirrors?.intersects(bounds)) return false
+      showArm?.(root.gesture?.left)
       const rig=avatar.basic ??= instance(template)
       const changed=pose(rig,root,distance,walking,down,yaw,now,game,audio)
       if (rig.near) this.delay=34

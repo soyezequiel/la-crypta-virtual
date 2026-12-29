@@ -19,6 +19,7 @@ import {inventory} from './inventory.js'
 import {falls} from './falls.js'
 import {flights} from './flights.js'
 import {pool} from './pool.js'
+import {gestures} from './gestures.js'
 import {environment} from './environment.js'
 
 export function mount(lab) {
@@ -64,7 +65,7 @@ export function mount(lab) {
     life.initialize(()=>{
       try {
         lab.generation='initial'
-        for (const start of [startVisit,share,manage,appearance,social,fixtures,inventory,falls,flights,pool,environment]) {
+        for (const start of [startVisit,share,manage,appearance,social,fixtures,inventory,falls,flights,pool,environment,gestures]) {
           if (life.closed) return
           start(lab)
         }

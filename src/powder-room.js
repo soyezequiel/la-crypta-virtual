@@ -67,10 +67,20 @@ export function powderRoom(scene,home,stickers){
    box([x,y,.068],[w+.009,d+.009,.136],black,.003)
    box([x,y,h+.026],[w+.008,d+.008,.052],black,.004)
  }
- for(const [x,y,w,d] of perimeter){
-   const vertical=w<d
-   box([x,y,2.076],[w-(vertical?.012:0),d-(vertical?0:.012),.722],0xf2efe7)
+ // The upper lining follows the sloped soffit below the walnut treads.
+ // Keep the flat part up to the start of the flight at y=8.15.
+ const plaster=0xf2efe7
+ box([9.04,6.971,2.076],[2,.025,.722],plaster)
+ box([9.52,8.92,1.805],[1.04,.023,.18],plaster)
+ box([10.021,7.55,2.076],[.017,1.20,.722],plaster)
+ const lining=new T.BoxGeometry(.017,.785,1)
+ const points=lining.attributes.position
+ for(let i=0;i<points.count;i++){
+   const t=points.getY(i)/.785+.5
+   points.setZ(i,points.getZ(i)<0?1.715:2.39-.555*t)
  }
+ lining.computeVertexNormals()
+ add(lining,[10.021,8.5425,0],plaster)
  const [wallX,wallY,wallW,wallD]=wcWall
  box([wallX,wallY,2.006],[wallW-.014,wallD-.013,.592],0xf0ede7)
  // Return of the timber screen, with a translucent white panel below its rail.

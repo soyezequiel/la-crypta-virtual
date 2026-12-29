@@ -71,7 +71,9 @@ export function bindGait(hip,ankle,offset=0) {
     pose.phase=phase
     pose.step=step
     pose.swing=step*forward*(1-.7*crouch)
-    pose.arm=Math.sin(phase-.26)*weight*forward*(1-.7*crouch)
+    // Relax the recovery and let the shoulder trail the leg.
+    const armPhase=phase-.31-.07*Math.sin(phase*2)
+    pose.arm=Math.sin(armPhase)*weight*forward*(1-.7*crouch)
     pose.walk=weight
     pose.run=run*weight
     pose.clock=now+offset

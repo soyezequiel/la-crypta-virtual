@@ -1,3 +1,4 @@
+import {bindExpression} from './avatars/capabilities/expression.js'
 import {bindGait} from './avatars/capabilities/gait.js'
 import {bindSquat,hipBack,hipDrop,seatedLeg} from './avatars/capabilities/crouch.js'
 
@@ -14,6 +15,7 @@ export function basicRig(model,offset=0) {
   model.traverse(node=>{if (node.isBone) bones[node.name]=node})
   const {Hips,Chest,Head,Jaw}=bones
   const home=Hips.position.clone(),mouth=Jaw.position.clone()
+  const express=bindExpression()
   const gait=bindGait(bones.ThighL,bones.FootL,offset)
   const sides=['L','R'].map((key,i)=>{
     const eye=bones['Eye'+key]
@@ -40,6 +42,9 @@ export function basicRig(model,offset=0) {
     open=approach(open,voice,dt,voice>open?32:17)
     const pose=gait(now,position,yaw,walking,down,sitting,crouch)
     const {walk,step,swing,run}=pose
+    const gesture=express(dt,pose.clock,voice,(1-walk)*(1-down)*(1-crouch)*(sitting?0:1))
+    const {breath,lean,nod,turn}=gesture
+    pose.shift+=.021*lean
     const idle=near ? Math.sin(now*2.3+offset)*(1-down) : 0
     Hips.position.copy(home)
     Hips.position.y+=pose.rise-hipDrop*crouch
@@ -50,8 +55,8 @@ export function basicRig(model,offset=0) {
       motion.swing=swing
     }
     Hips.rotation.set(0,-.065*swing,.03*swing)
-    Chest.rotation.set(.05*walk+.11*run+.012*idle+.72*crouch,.13*swing,-.018*swing)
-    Head.rotation.set(hy-.04*walk+.02*open-.6*crouch,hx-.066*swing,.018*idle,'YXZ')
+    Chest.rotation.set(.05*walk+.11*run-.022*breath+.06*nod+.72*crouch,.13*swing+.14*turn,-.018*swing-.03*lean)
+    Head.rotation.set(hy-.04*walk+.02*open+.135*nod-.6*crouch,hx-.066*swing-.07*turn,.018*idle+.055*lean,'YXZ')
     Jaw.position.copy(mouth)
     Jaw.position.y-=.032*open
     Jaw.position.z-=.004*open
@@ -61,10 +66,13 @@ export function basicRig(model,offset=0) {
       eye.position.x+=.043*ex
       eye.position.y+=.04*ey
       eye.position.z-=sign*.009*ex
+      const reach=sign>0?gesture.left:gesture.right
+      const bend=sign>0?gesture.leftWrist:gesture.rightWrist
       const stride=sign*pose.arm
-      arm.rotation.set((.36+.15*run)*stride-.61*crouch-.34*sitting,0,sign*(.025+.007*idle+.052*walk+.89*down+.19*crouch))
-      elbow.rotation.x=-.095-.15*walk-.5*run+.07*stride-.22*down-.85*crouch-.89*sitting
-      hand.rotation.z=sign*.026*idle
+      arm.rotation.set((.36+.15*run)*stride-.43*reach-.61*crouch-.34*sitting,0,sign*(.025+.18*reach+.019*idle+.052*walk+.89*down+.19*crouch))
+      elbow.rotation.y=-sign*.21*bend
+      elbow.rotation.x=-.17-.92*bend-.15*walk-.5*run+.07*stride-.22*down-.85*crouch-.89*sitting
+      hand.rotation.z=sign*(.026*idle+.18*bend)
       const target=sign>0?pose.left:pose.right
       const leg=sitting?seatedLeg:squat(crouch,sign*step,target.lift,target.travel,pose.rise,target.height)
       const lateral=(target.side-pose.shift)*1.92

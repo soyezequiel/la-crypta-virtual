@@ -196,11 +196,25 @@ export function optics(renderer,scene,camera,{clusters,walls,sun,sky,night,setTe
  Object.assign(u,{historyTex:{value:null},frame:{value:0},finalTex:{value:null},useFXAA:{value:!!profile.fxaa}})
  // Reuse Three's FXAA functions in the existing display pass, before grain
  // and output conversion. No extra full-size render target or draw call.
- const fxaa=FXAAShader.fragmentShader
+ // FXAA searches stop at different pixels. Sample the single-level display
+ // buffer explicitly so the driver never differentiates across a divergent loop.
+ const fxaa=FXAAShader.fragmentShader.replace('texture( tex2D, uv )','textureLod( tex2D, uv, 0. )')
  const present=quad(`varying vec2 st;uniform sampler2D finalTex;uniform bool useFXAA;
- ${fxaa.slice(fxaa.indexOf('#define EDGE_STEP_COUNT'),fxaa.lastIndexOf('void main('))}
+ ${fxaa.slice(fxaa.indexOf('#define EDGE_STEP_COUNT'),fxaa.indexOf('vec4 ApplyFXAA('))}
  void main(){
-   vec3 rgb=useFXAA?ApplyFXAA(finalTex,1./vec2(textureSize(finalTex,0)),st).rgb:texture(finalTex,st).rgb;
+   // Compute the optional offset first and always take one final sample.
+   // This avoids an early return in ApplyFXAA on the ANGLE/D3D path.
+   vec2 uv=st;
+   if(useFXAA){
+     vec2 pixel=1./vec2(textureSize(finalTex,0));
+     LuminanceData l=SampleLuminanceNeighborhood(finalTex,pixel,st);
+     if(!ShouldSkipPixel(l)){
+       EdgeData edge=DetermineEdge(pixel,l);
+       float blend=max(DeterminePixelBlendFactor(l),DetermineEdgeBlendFactor(finalTex,pixel,l,edge,st));
+       uv+=edge.pixelStep*blend*(edge.isHorizontal?vec2(0.,1.):vec2(1.,0.));
+     }
+   }
+   vec3 rgb=textureLod(finalTex,uv,0.).rgb;
    float grain=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))-.5;
    gl_FragColor=vec4(linearToOutputTexel(vec4(rgb,1.)).rgb+grain*.009,1.);
  }`,u)

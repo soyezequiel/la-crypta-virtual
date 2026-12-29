@@ -1,3 +1,4 @@
+import {bindHands} from '../capabilities/hands.js'
 import * as T from 'three'
 import {acquireModel} from './resources.js'
 import {clothTexture,garment} from '../../cloth.js'
@@ -14,6 +15,7 @@ export async function loadAnimal(definition) {
 }
 
 function createAnimal({model:name,clothing,capabilities,dimensions:{eyes,height}},{model,mesh,release}) {
+  const hands=bindHands(model,mesh.skeleton)
   const animate=animalRig(model,capabilities)
   const stateInput={}
   let disposed=false,night
@@ -52,7 +54,7 @@ function createAnimal({model:name,clothing,capabilities,dimensions:{eyes,height}
       if (!body.visible) return wasVisible
       const near=distance<8 && state.active
       const crouch=root.crouch||0
-      if (walking || down || stateInput.sitting!==root.sitting || (stateInput.crouch||0)!==crouch) stopAt=now+450
+      if (root.gesture || walking || down || stateInput.sitting!==root.sitting || (stateInput.crouch||0)!==crouch) stopAt=now+450
       const motion=now<stopAt
       const idle=wasVisible && wasNear===near && !motion
       if (idle && now-last<(near ? 32 : 95)) return false
@@ -69,13 +71,14 @@ function createAnimal({model:name,clothing,capabilities,dimensions:{eyes,height}
       let x=0,y=0
       if (near && !down && game.localPlayer) y=-game.walker.pitch
       else if (near && !down) {
-        const dx=camera.position.x-body.position.x,dy=camera.position.y-body.position.y
+        const target=game.focus??camera.position
+        const dx=target.x-body.position.x,dy=target.y-body.position.y
         const angle=yaw-Math.atan2(dx,dy)
         const diff=Math.atan2(Math.sin(angle),Math.cos(angle))
         if (Math.abs(diff)<.82) {
           const interest=Math.min(1,(8-distance)/3,(.82-Math.abs(diff))*4)
           x=diff*interest
-          y=Math.atan2(body.position.z+eyes-.5*crouch-camera.position.z,Math.hypot(dx,dy))*interest
+          y=Math.atan2(body.position.z+eyes-.5*crouch-target.z,Math.hypot(dx,dy))*interest
         }
       }
       stateInput.position=root.position
@@ -90,6 +93,7 @@ function createAnimal({model:name,clothing,capabilities,dimensions:{eyes,height}
       stateInput.near=near
       stateInput.motion=cloth.motion
       animate(now*.001,stateInput)
+      if (root.gesture && !down) hands(root.gesture,now,root.position,yaw,game.firstPerson)
       if (near && cloth.update(now*.001,root.position,yaw,down)) {
         cloth.write(drape)
         drape.needsUpdate=true

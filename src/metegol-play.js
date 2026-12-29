@@ -10,6 +10,32 @@ export const rows=[1,2,3,5,5,3,2,1].map((count,i)=>({
 export const ballStart=new Vector3(.106,-.159,.802)
 const hz=240,goalDistance=.62-ballStart.y,straight=-ballStart.x/goalDistance
 
+// Match the rounded toe used by the mesh. Solve first contact once, in the
+// rotating foot's local YZ plane, when the shot is lined up laterally.
+export const rodHeight=.877,ballRadius=.017
+export const playerLean=(x,y)=>.11*Math.sin(x*14+y*19)
+const striker=rows[2],toeX=striker.xs[2],slide=toeX-ballStart.x
+const ease=t=>t<=0?0:t>=1?1:t*t*(3-2*t)
+function swing(t){
+  return -.24*ease(t/.036)+1.16*ease((t-.036)/.102)-.92*ease((t-.138)/.193)
+}
+function contactTime(){
+  const lean=playerLean(toeX,striker.y)
+  const dy=ballStart.y-striker.y,dz=ballStart.z-rodHeight
+  let lo=.036,hi=.115
+  for(let i=0;i<24;i++){
+    const t=(lo+hi)/2,a=swing(t)
+    const y=dy*Math.cos(a)+dz*Math.sin(a)+.076*lean+.003
+    const z=dz*Math.cos(a)-dy*Math.sin(a)+.076
+    const u=Math.abs(y*Math.cos(lean)-z*Math.sin(lean))
+    const v=Math.abs(y*Math.sin(lean)+z*Math.cos(lean))
+    if(Math.hypot(Math.max(0,u-.0075),Math.max(0,v-.0055))>ballRadius+.004)lo=t
+    else hi=t
+  }
+  return hi
+}
+export const impactTime=contactTime()
+
 // Coordinates are local to the pitch. Advance in fixed steps so a slow frame
 // can't skip a foot or turn a saved shot into a goal.
 function shot(slope){
@@ -54,7 +80,7 @@ function step(b){
 }
 
 export function metegolPlay(shaft,ball){
-  const rest=ball.position.clone(),pivot=new Vector3(0,rows[2].y,.877)
+  const rest=ball.position.clone(),pivot=new Vector3(0,striker.y,rodHeight)
   const base=new Matrix4().makeTranslation(rest.x,rest.y,rest.z)
   const pose=base.clone(),inverse=base.clone().invert()
   const center=rest.clone().setZ(rest.z+.785),local=new Ray(),p=new Vector3()
@@ -99,14 +125,17 @@ export function metegolPlay(shaft,ball){
     },
     update(now,sound){
       if(!play)return false
-      const t=Math.max(0,(now-started)/1000),swing=Math.min(1,t/.46)
-      shaft.rotation.x=Math.sin(swing*Math.PI*2-Math.PI*.48)*.89*Math.sin(swing*Math.PI)
+      const t=Math.max(0,(now-started)/1000)
+      shaft.rotation.x=swing(t)
       shaft.position.copy(rest).add(pivot).sub(p.copy(pivot).applyQuaternion(shaft.quaternion))
-      shaft.position.x-=.064*Math.sin(Math.PI*swing)
+      shaft.position.x-=slide*(ease(t/.082)-ease((t-.153)/.18))
       shaft.updateMatrix()
-      const flight=t-.208
+      const flight=t-impactTime
       const ticks=Math.floor(Math.min(1.2,flight)*hz)
-      if(!play.tick&&ticks>0&&flight<.2)sound.game('kick',contact,.26)
+      if(!play.struck&&flight>=0){
+        play.struck=true
+        if(flight<.2)sound.game('kick',contact,.26)
+      }
       while(!play.goal&&play.tick<ticks){
         play.tick++
         const bounce=step(play)
@@ -125,8 +154,10 @@ export function metegolPlay(shaft,ball){
         if(play.goal&&flight-play.tick/hz<.54)sound.game('buffer',contact,.1)
         play=null
       }else{
-        ball.position.x+=play.x-ballStart.x
-        ball.position.y+=play.y-ballStart.y
+        // Move on the contact frame, even between fixed simulation ticks.
+        const remainder=play.goal?0:Math.max(0,flight-play.tick/hz)
+        ball.position.x+=play.x+play.vx*remainder-ballStart.x
+        ball.position.y+=play.y+play.vy*remainder-ballStart.y
         if(play.goal){
           const drop=flight-play.tick/hz
           ball.position.y+=Math.min(.645-play.y,play.vy*drop)

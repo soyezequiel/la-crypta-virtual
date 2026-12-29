@@ -1,3 +1,4 @@
+import {openLanding} from './stair-opening.js'
 import {surfaceProfile,usesGardenMaps} from './surface-profile.js'
 import {mosaic} from './exteriors'
 import {clearCloth} from './billiards'
@@ -250,10 +251,12 @@ async function buildHouse(scene,meta,boxes,slots,gardenMaps,report){
     arrangePatioPoufs(c,hi,short.array)
     fitBedroomFurniture(c,hi,short.array)
     clearCloth(c,short.array)
+    const stairFilter=openLanding(c,hi,short.array)
     const chairFilter=chairs.detach(id,c,short.array,index)
     const opaque=usesGardenMaps(c)?garden:materials[0]
     const partsFilter=detachFurniture(id,c,index,scene,clusters,c.glass?materials[1]:opaque,g)
-    const filter=partsFilter&&chairFilter?ix=>partsFilter(chairFilter(ix)):partsFilter||chairFilter
+    const filters=[stairFilter,chairFilter,partsFilter].filter(Boolean)
+    const filter=filters.length>1?ix=>filters.reduce((indices,apply)=>apply(indices),ix):filters[0]
     if(filter)index=filter(index)
     const count=c.mask?index.length:trimPlants(c,short.array,index,p=>{if(trimmedLeaves++%7===0)shrubTips.push(p)})
     g.setDrawRange(0,count)

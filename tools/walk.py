@@ -30,11 +30,12 @@ for bounds in [
 for bounds in [(6.49,7.80,7.83,8.16,.061),(6.49,8.02,6.75,8.105,1.13),
                (7.579,8.02,7.856,8.83,1.20),(6.48,7.21,6.61,7.795,.765),
                (7.94,11.97,8.052,12.26,2.02),(7.56,10.054,7.95,11.1,.16),
-               (7.72,10.07,7.83,10.163,1.027)]:
+               (7.52,9.35,7.62,9.45,1.027)]:
  kitchen_box(*bounds)
 # Match the splayed lower flight before the voxel dilation. The walkable
 # tops are continuous with the original four treads behind the new edge.
-kitchen_box(7.835,9.054,8.937,10.099,2.42,0)
+# Clear the old vertical riser through its last voxel at y=10.12.
+kitchen_box(7.835,9.054,8.937,10.14,2.42,0)
 kitchen_box(7.51,9.365,7.98,10.152,.16)
 kitchen_box(7.88,9.305,7.998,9.474,1.129)
 for i in range(24):
@@ -98,6 +99,11 @@ for bounds in [
  (6.43,17.22,10.40,17.50,1.11),
  (7.52,16.76,7.88,17.11,1.04)]:
  if not empty or bounds[0] not in (8.87,7.52):room_box(6.08,*bounds)
+# Remove the former landing over the winders. Rebuild the two short
+# runs of upper guardrail so the landing cannot lead into the opening.
+room_box(5.84,8.12,10.16,9.04,11.08,1.28,0)
+room_box(6.08,8.02,10.04,9.04,10.10,.98)
+room_box(6.08,8.02,10.08,8.08,11.12,.98)
 Z,Y,X=occ.shape
 # Opaque barriers at handle-to-eye height used by the door interaction rays.
 layers=np.array([occ[k+26:k+36].all(axis=0) for k in (10,95,162)])
@@ -109,10 +115,7 @@ def dilation(rad):
 fat=dilation(5)
 free=fat.copy()
 for k in range(1,42):
- if k==36:low=free[112:125,531:547,238:257].copy()
  free[:-k]&=1-fat[k:]
-# Slight head dip below the straight upper landing over the winding steps.
-free[112:125,531:547,238:257]|=low
 free[175:]=0;free[:8]=0
 free[:,:,:27]=0;free[:,:,284:]=0;free[:,:25]=0
 # compact per-cell stack
@@ -148,7 +151,7 @@ for (x,y),zs in table.items():
   out[Y-1-y,i*X+x]=(38,150+z%50,157) if (x,y,z) in seen else (255,128,55)
 if not empty:Image.fromarray(out).save(W/'walk.png')
 if not empty:stack.tofile(P/'public/walk.bin')
-# One byte of headroom per span, including the under-stair clearance exception.
+# One byte of headroom per span.
 space=np.zeros_like(stack)
 for level in range(5):
  ys,xs=np.nonzero(stack[:,:,level])

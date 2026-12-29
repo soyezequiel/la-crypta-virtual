@@ -258,6 +258,7 @@ export function social(lab) {
   }
   for (const type of ['keydown','keyup']) window.addEventListener(type,key,{capture:true,signal})
   lab.other=(p,m)=>{
+    if (m.type==='gesture') return lab.gestures?.receive(p,m)
     if (m.type==='mic') {
       if (typeof m.open==='boolean' && audible(p.pose)) nearbyCue(p,m.open?'unmute':'mute')
       return
@@ -296,6 +297,7 @@ export function social(lab) {
   }
   lab.track=p=>{detach(p);listen(p)}
   lab.peerLeft=p=>{
+    lab.gestures?.leave(p)
     detach(p)
     if (entered && !muted.has(p.account)) notify('leave',p.account)
   }

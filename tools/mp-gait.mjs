@@ -1,3 +1,4 @@
+import {bindExpression} from '../src/multiplayer/avatars/capabilities/expression.js'
 import assert from 'node:assert/strict'
 import {Group} from 'three'
 import {bindGait,armRelaxation} from '../src/multiplayer/avatars/capabilities/gait.js'
@@ -51,3 +52,22 @@ assert.equal(armRelaxation(hip,ankle),0)
 ankle.position.x=.61
 assert(armRelaxation(hip,ankle)>.45)
 console.log('OK · zancadas, apoyo, retroceso, carrera, desplazamiento lateral y postura a 24–120 FPS')
+
+// Repeated syllables should make one asymmetric gesture with a trailing wrist.
+for(const fps of [24,30,60,120]){
+  const actor=bindExpression()
+  let previous=0,peak=0,trailing=false,settled
+  for(let i=0;i<=fps*2;i++){
+    const t=i/fps
+    const p=actor(1/fps,t,t<.68 && Math.cos(t*30)>-.2 ? .7 : 0,1)
+    const reach=Math.max(p.left,p.right)
+    const wrist=Math.max(p.leftWrist,p.rightWrist)
+    assert(Math.abs(reach-previous)<.22)
+    if(reach>.3)assert(Math.min(p.left,p.right)<reach*.25)
+    if(wrist>reach+.06)trailing=true
+    peak=Math.max(peak,reach)
+    previous=reach
+    settled=wrist
+  }
+  assert(peak>.48 && trailing && settled<.01)
+}

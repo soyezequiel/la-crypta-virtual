@@ -247,7 +247,7 @@ function staircase(scene,home,kit){
  }
  for(let i=0;i<26;i++){
    const y=i<17?8.148+.1197*i:10.179+.116*(i-17)
-   carving(9.008,y,6.83)
+   carving(i<17?9.008:8.05,y,6.83)
    if(i<8){
      const x=8.006+.234*Math.floor(i/2)+.122*(i%2)
      carving(x,9.392+.743*(x-7.95)/.936,4.26+.0841*i)
@@ -259,8 +259,21 @@ function staircase(scene,home,kit){
      const d=side*.035
      rod([7.95,9.392+d,4.404+h],[8.886,10.135+d,5.077+h],.006,dark,walnut)
      rod([9.064+d,9.957,5.75+h],[9.064+d,8.15,6.928+h],.006,light,walnut)
-     rod([9.008+d,8.15,7.014+h],[9.008+d,11.135,7.014+h],.006,light,walnut)
+     rod([9.008+d,8.15,7.014+h],[9.008+d,10.07,7.014+h],.006,light,walnut)
+     rod([8.05+d,10.07,7.014+h],[8.05+d,11.11,7.014+h],.006,light,walnut)
+     rod([8.05,10.07+d,7.014+h],[9.008,10.07+d,7.014+h],.006,light,walnut)
    }
+ }
+ // Close the exposed slab edges and return the walnut rail at the landing.
+ box([8.008,10.608,5.987],[.126,1.008,.17],0xe7dbcc,.002)
+ box([8.009,10.608,6.076],[.128,1.008,.016],light,.002,walnut)
+ box([8.55,10.106,5.987],[.966,.012,.17],0xe7dbcc,.002)
+ box([8.529,10.07,7.014],[1.031,.073,.07],dark,.009,walnut)
+ box([8.05,10.59,7.014],[.073,1.042,.07],dark,.009,walnut)
+ for(let i=0;i<=8;i++){
+   const x=8.05+i*.958/8,w=i===0||i===8?.06:.034
+   box([x,10.07,6.536],[w,w,.917],dark,.004,walnut)
+   carving(x,10.07,6.83)
  }
  for(const z of [7.06,7.62])kit.box([9.52,6.77,z],[.943,.027,.025],dark)
  build()

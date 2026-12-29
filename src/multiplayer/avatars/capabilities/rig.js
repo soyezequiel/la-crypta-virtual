@@ -1,3 +1,4 @@
+import {bindExpression} from './expression.js'
 import {armRelaxation,bindGait} from './gait.js'
 import {Euler,Quaternion} from 'three'
 import {bindFace,bindNeck,bindPincers,bindTail,bindTrunk,bindWings} from './anatomy.js'
@@ -11,17 +12,20 @@ function bindStride(bones,turn,side,sign,{armSwing,armRest=0}) {
   const Thigh=bones['Thigh'+side],Shin=bones['Shin'+side],Foot=bones['Foot'+side],Toe=bones['Toe'+side]
   const squat=bindSquat(Thigh.node,Shin.node,Foot.node)
   const restAngle=Math.max(armRest,armRelaxation(Arm.node,Hand.node))
-  return (gait,down,crouch,sitting,voice)=>{
+  return (gait,down,crouch,sitting,expression)=>{
     const {walk,step,run,arm,clock,shift}=gait
     const foot=sign>0?gait.left:gait.right
     const rest=restAngle*(1-down)
-    const gesture=voice*(.6+.4*Math.sin(clock*4.2+sign))*(1-walk)*(1-down)
-    const sway=.018*Math.sin(clock*1.83+sign)*(1-walk)
-    // Bring the elbows in and turn the forearms toward the lap when seated.
-    const roll=.028*walk+.78*down+.22*crouch-rest+.045*gesture-.12*sitting
-    turn(Arm,sign*arm*(armSwing+.15*run)+.05+sway-.6*crouch-.34*sitting-.08*gesture,-sign*.05,sign*roll)
-    turn(Forearm,-.12-.16*walk-.57*run+sign*.09*arm-.26*down-.75*crouch-.36*sitting-.25*gesture,-sign*.69*sitting,-sign*.08*rest)
-    turn(Hand,-.05*walk+.018*Math.sin(clock*2+sign))
+    const gesture=sign>0?expression.left:expression.right
+    const wrist=sign>0?expression.leftWrist:expression.rightWrist
+    const sway=(.032*Math.sin(clock*1.83+sign)+.025*expression.lean)*(1-walk)
+    // Raise the upper arm first, with the elbow and wrist following.
+    const roll=.028*walk+.78*down+.22*crouch-rest+.19*gesture-.12*sitting
+    const swing=sign*arm
+    turn(Arm,swing*(armSwing+.15*run)+.03+sway-.6*crouch-.34*sitting-.43*gesture,-sign*(.05+.16*gesture),sign*roll)
+    turn(Forearm,-.225-.075*walk-.54*run+.12*swing-.26*down-.75*crouch-.36*sitting-1.02*wrist,
+      -sign*(.69*sitting+.24*wrist),-sign*.08*rest)
+    turn(Hand,-.05*walk+.032*Math.sin(clock*2+sign)+.23*wrist,sign*.23*wrist,sign*.14*gesture)
     const leg=sitting?seatedLeg:squat(crouch,sign*step,foot.lift,foot.travel,gait.rise,foot.height)
     const lateral=(foot.side-shift)*1.48
     turn(Thigh,leg.thigh-sign*.27*down,0,lateral)
@@ -50,6 +54,7 @@ export function animalRig(model,{locomotion,facial,neck,tailBones,raisedTail,tai
   const up=home.clone().set(0,1,0).applyQuaternion(Pelvis.inverse)
   const forward=home.clone().set(0,0,1).applyQuaternion(Pelvis.inverse)
   const gait=bindGait(bones.ThighL.node,bones.FootL.node)
+  const express=bindExpression()
   const across=up.clone().cross(forward)
   const head=bindNeck(bones,turn,neck)
   const sides=['L','R'].map((side,i)=>{
@@ -79,6 +84,11 @@ export function animalRig(model,{locomotion,facial,neck,tailBones,raisedTail,tai
     jaw=near ? smooth(jaw,voice,dt,voice>jaw?39:16) : voice
     const pose=gait(now,position,yaw,walking,down,sitting,crouch)
     const {walk,swing,phase,clock,run}=pose
+    const expression=express(dt,clock,voice,(1-walk)*(1-down)*(1-crouch)*(sitting?0:1))
+    const {breath,lean,nod,turn:twist}=expression
+    // Move the hips onto the supporting leg. The leg solver offsets the
+    // lateral translation so idle shifts do not drag both feet along.
+    pose.shift+=.025*lean
     const rise=pose.rise-hipDrop*crouch
     pelvis.position.copy(home).addScaledVector(up,rise).addScaledVector(forward,-hipBack*crouch).addScaledVector(across,pose.shift)
     if (motion) {
@@ -86,13 +96,13 @@ export function animalRig(model,{locomotion,facial,neck,tailBones,raisedTail,tai
       motion.swing=swing
     }
     turn(Pelvis,0,-.05*swing,.014*swing)
-    turn(Spine,.044*walk+.12*run+.46*crouch,.075*swing)
-    turn(Chest,.006*Math.sin(clock*2.34)+.26*crouch,.052*swing+.025*jaw,.012*Math.sin(clock*1.21)-.018*swing)
-    head(clock,hx,hy-.60*crouch-.09*run,walk,phase,jaw,swing)
+    turn(Spine,.044*walk+.12*run+.46*crouch+.012*breath,.075*swing+.070*twist,-.049*lean)
+    turn(Chest,-.032*breath+.064*nod+.26*crouch,.052*swing+.09*twist+.035*lean,.022*lean-.018*swing)
+    head(clock,hx-.078*twist+.055*lean,hy-.60*crouch-.09*run+.135*nod+.033*breath,walk,phase,jaw,swing,lean)
     turn(Jaw,jaw*facial.jawAngle)
     for(const side of sides) {
       side.face(clock,ex,ey,lid)
-      side.stride(pose,down,crouch,sitting,jaw)
+      side.stride(pose,down,crouch,sitting,expression)
     }
     flap?.(clock,walk,phase,jaw,down)
     pinch?.(clock,walk,swing,jaw,grip)

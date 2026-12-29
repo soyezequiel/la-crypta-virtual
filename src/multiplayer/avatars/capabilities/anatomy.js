@@ -15,9 +15,9 @@ export function bindNeck({Neck,Nape,Head},turn,neck) {
     yaw-=neck.yaw
     move=(hx,hy)=>turn(Neck,hy*neck.pitch,hx*neck.yaw)
   }
-  return (now,hx,hy,walk,phase,jaw,swing)=>{
+  return (now,hx,hy,walk,phase,jaw,swing,lean=0)=>{
     move?.(hx,hy,walk,phase)
-    turn(Head,hy*pitch-.03*walk+.032*jaw,hx*yaw-.07*swing,.012*Math.sin(now*1.83))
+    turn(Head,hy*pitch-.03*walk+.032*jaw,hx*yaw-.07*swing,.018*Math.sin(now*1.83)+.062*lean)
   }
 }
 

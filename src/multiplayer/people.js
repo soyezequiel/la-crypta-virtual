@@ -224,6 +224,8 @@ export function startVisit(lab) {
     lab.mesh.broadcast({...current,seq:++seq,stamp:performance.now()},moving && !force)
     if (moving && state.active && !walker.lift && !walker.vz) dirty = true
   }
+  lab.flushPose=()=>sendPose(true)
+  life.add(()=>{lab.flushPose=null})
   function save() {
     if (!dirty || !lastPose || lastPose.seat || walker.lift || walker.vz) return
     const {x,y,yaw,floor} = lastPose
@@ -337,6 +339,7 @@ export function startVisit(lab) {
       if (down) {root.position.z=p.floor+.23*down;moving=true}
       const distance = camera.position.distanceTo(point.set(p.x,p.y,p.z))
       root.visible = distance > .45
+      root.gesture=lab.gestures?.sample(peer.id,now)
       if (character) {
         if (character.update(root,distance,walking,down,yaw,now,game,lab.voice?.sources.get(peer.id))) moving=true
         if (character.body.visible && state.active && distance<18)
@@ -351,6 +354,7 @@ export function startVisit(lab) {
         bodies.add(root,distance)
         root.scale.z=1
       }
+      if (root.gesture && root.visible) moving=true
       if (feet && root.visible && distance<6.5 && (!character||character.body.visible)) {
         model.distance=distance
         model.floor=from.floor+(to.floor-from.floor)*fraction
@@ -392,6 +396,7 @@ export function startVisit(lab) {
     if (visitors.delay) animationDelay=Math.min(animationDelay||Infinity,visitors.delay)
     if (animationDelay && !animationTimer)
       animationTimer=setTimeout(()=>{animationTimer=null;wake()},animationDelay)
+    if(lab.gestures?.frame(now))moving=true
     return moving||!!lab.fall
   }
 }

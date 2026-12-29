@@ -1,0 +1,10 @@
+#talk:has(#gestures){align-items:flex-start}
+#gestures{display:flex;align-items:center;gap:5px;flex-wrap:wrap;max-width:min(90vw,420px)}
+#talk:has(#chat-editor:not([hidden])) #gestures{display:none}
+#gestures [role=status]{background:#19140ef2;color:#ffe0b2;font:600 14px/1.35 Arial;padding:8px 13px;border-radius:15px;overflow-wrap:anywhere}
+#talk #gestures:has(button:nth-child(3):not([hidden])) button:nth-child(2):enabled{background:#ffce8b;color:#241c14}
+#gestures button:disabled{opacity:.7}
+@media (pointer:coarse){
+ #talk #gestures button{min-height:44px}
+ #gestures:has(button:nth-child(3):not([hidden])) button:first-child{display:none}
+}

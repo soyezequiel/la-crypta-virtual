@@ -1,7 +1,7 @@
 import * as T from 'three'
 import {canvas} from './fittings'
 import {fixture,steel} from './pieces'
-import {rows,ballStart,metegolPlay} from './metegol-play.js'
+import {rows,ballStart,metegolPlay,playerLean,rodHeight,ballRadius} from './metegol-play.js'
 
 const enamel=0xf5f3ed, dark=0x15161a, chrome=0xdcdfe3
 const pi=Math.PI
@@ -83,12 +83,23 @@ export function metegol(scene,home){
    oval([s*.069,s*.692,.904],[.011,.011,.011],0xe9b318)
  }
  build()
+ // The house culls furniture using its authored bounds, even while the mesh
+ // moves. Include the whole stroke before worldEntity caches the rest boxes.
+ function movingPart(min,max){
+   const {m,bounds,center,lo,hi}=home.clusters.at(-1)
+   bounds.expandByPoint(new T.Vector3(...min).add(m.position))
+   bounds.expandByPoint(new T.Vector3(...max).add(m.position))
+   bounds.getCenter(center)
+   bounds.min.toArray(lo)
+   bounds.max.toArray(hi)
+   return m
+ }
  const striker=rows[2]
  let shaft
  for(const row of rows){
    const {y,xs,side}=row
    if(row===striker)build()
-   const z=.877,team=side<0?0x9e1017:0x093f9e
+   const z=rodHeight,team=side<0?0x9e1017:0x093f9e
    const bar=(a,b,r,c,k=0)=>rod([a*side,y,z],[b*side,y,z],r,c,k,16)
    bar(-.383,.42,.007,chrome,steel)
    bar(-.287,.288,.011,team)
@@ -108,7 +119,7 @@ export function metegol(scene,home){
    for(let i=1;i<9;i++)bar(.396+.013*i,.398+.013*i,.0188,0x303034)
    for(const x of xs){
      // A tapered one-piece casting around the bar, facing the other goal.
-     const lean=.11*Math.sin(x*14+y*19)
+     const lean=playerLean(x,y)
      const shift=h=>y+lean*(h-z)
      oval([x,y,z],[.027,.019,.024],team)
      oval([x,shift(.85),.85],[.018,.015,.035],team,0,-lean)
@@ -121,11 +132,14 @@ export function metegol(scene,home){
    }
    if(row===striker){
      build()
-     shaft=home.clusters.at(-1).m
+     // Handle slides 63 mm left. Feet swing about the bar at z=.877.
+     shaft=movingPart([-.46,y-.1,.777],[.53,y+.1,.977])
    }
  }
  build()
- oval(ballStart.toArray(),[.017,.017,.017],0xfff1c7,0,0,20)
+ oval(ballStart.toArray(),[ballRadius,ballRadius,ballRadius],0xfff1c7,0,0,20)
  build()
- return metegolPlay(shaft,home.clusters.at(-1).m)
+ // Cover the pitch and the drop inside the goal, including the ball radius.
+ const ball=movingPart([-.312,-.62,.694],[.312,.663,.82])
+ return metegolPlay(shaft,ball)
 }

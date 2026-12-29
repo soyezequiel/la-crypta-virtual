@@ -91,3 +91,34 @@ walker.tick(.05)
 assert.equal(end,walker.camera.position.x)
 console.log('Colisión contra pared verificada')
 
+
+// A path search alone can pass through the very last open cell at the wall.
+// Exercise normal head height across several lines through the main winder.
+const stairs=new Walker(new PerspectiveCamera(),fs.readFileSync('public/walk.bin'),doors,fs.readFileSync('public/clearance.bin'))
+for(const hz of [24,60,120])for(const run of [false,true])for(const back of [false,true]){
+  for(const y of [10.48,10.60,10.74]){
+    const path=[[7.10,y],[9.53,y],[9.53,7.69]]
+    if(back)path.reverse()
+    const eye=back?7.64:4.96
+    stairs.place(['stairs',null,[...path[0],eye],[...path[1],eye]])
+    const pos=stairs.camera.position
+    for(const [x,y] of path.slice(1)){
+      stairs.stop()
+      stairs.yaw=Math.atan2(x-pos.x,y-pos.y)
+      stairs.keys.add('KeyW')
+      if(run)stairs.keys.add('ShiftLeft')
+      for(let i=0;i<hz*3 && Math.hypot(pos.x-x,pos.y-y)>.082;i++){
+        stairs.advance(1/hz)
+        assert.equal(stairs.groundTarget,stairs.level/25+1.16,'head dipped under the landing')
+        if(pos.x>8.68&&pos.x<9.38&&pos.y>10.4)
+          assert(stairs.headroom(pos.x,pos.y,stairs.level)>=.24,'low ceiling at winder')
+      }
+      assert(Math.hypot(pos.x-x,pos.y-y)<=.082,'blocked at '+pos.toArray())
+    }
+    assert.equal(stairs.level,back?95:162)
+  }
+}
+// The new opening and the returned rail must not be walkable upstairs.
+for(const [x,y] of [[8.37,10.57],[8.05,10.6],[8.72,10.08]])
+  assert.equal(stairs.height(x,y,162),null)
+console.log('Main staircase: 36 upright crossings and upper guardrail OK')

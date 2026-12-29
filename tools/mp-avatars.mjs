@@ -33,23 +33,23 @@ GLTFLoader.prototype.loadAsync=async function(url) {
 // Distance-based gait and cloth at 17 ms steps. Round transforms to 1e-9.
 const fingerprints={
   "tigre": [
-    "d98a77e5a9a8724a7c9f2e4cb6ea4eca759e8343e7e1bc879cee289a4bc3390a",
+    "3ee1e574de3bb6728f027e001e7fae242bfbfa73445c91fcb8692732ece80b14",
     "2020e5e63544ec70b63e457dbf1b3a5b7f822bb5f2a522edc77528d802af744c"
   ],
   "gorila": [
-    "f98a09035a87d7806af4eadd1e76f043487dcc08bc8046df8c10b159e7ead81b",
+    "28178aa302c047b60174810ae31ee446dffe8dfb41358118204ebd3c031980e7",
     "1ed2fd7378525d6d694adbf2d7f26020d18044c39051ecb33f116bc9f8100c3a"
   ],
   "pantera": [
-    "b02f77606759fff00bb52be89c6427c5f9fd7312964e79e1c22948731783f6f9",
+    "db7c98d9c50f9b7fb8812d7dca8930eb07382939a8d6e93db43488d5ced8db55",
     "ffc401da549d06d9ebe36a086f820a9ea830c5bb7db7c4331572e3bbdfebfb6f"
   ],
   "avestruz": [
-    "e2967c035270747234d3014776dd2b91de14c4d8051402fe73fc58f24cacd35b",
+    "b858c0e0b4758a2cd7de5135996e0225a9047d29396a1d217fb8e6ded7a287d1",
     "23d2f0c66cf814134bac16b220543ca317620f03596ad728bde6e6a465c8827b"
   ],
   "oso": [
-    "18b2cf7a8fb407bf30432965c08ce667dcbe9315ca7f3a40cdcb53adb86d70be",
+    "431b598235059aada2c4108afcb4fba4203d5d7101c5de13964a7089a6aa0045",
     "4326f0ae62f8a2a8071f094fee2be7aaff1c7ab44f75be56e5e16dc43d1295a9"
   ]
 }

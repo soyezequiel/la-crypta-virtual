@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import {Matrix4,Object3D,PerspectiveCamera,Vector3} from 'three'
-import {ballStart,metegolPlay} from '../src/metegol-play.js'
+import {mock} from 'node:test'
+import {ballStart,metegolPlay,impactTime,rows,playerLean,rodHeight,ballRadius} from '../src/metegol-play.js'
 import {playthings} from '../src/playthings.js'
 
 globalThis.innerWidth=960
@@ -14,6 +15,29 @@ ball.position.copy(rest)
 const game=metegolPlay(shaft,ball),events=[]
 const sound={enable(){},game(name,p){events.push({name,p:p.clone()})}}
 const controls=playthings(camera,{hidden:true},{},{},{},sound,{resetView(){}},()=>{},{},game)
+
+// Transform the stationary ball into toe space. Check contact against the
+// rounded box rather than just testing that the timer has expired.
+{
+  const clock=mock.method(performance,'now',()=>1000)
+  try{game.kick(sound)}finally{clock.mock.restore()}
+  const row=rows[2],x=row.xs[2],lean=playerLean(x,row.y)
+  const offset=new Vector3(x,row.y-.076*lean-.003,.801)
+  const at=ms=>game.update(1000+impactTime*1000+ms,sound)
+  at(-.1)
+  assert.deepEqual(events.map(e=>e.name),['bar'])
+  assert(ball.position.equals(rest))
+  at(0)
+  const point=ballStart.clone().add(rest).applyMatrix4(shaft.matrix.clone().invert())
+    .sub(offset).applyAxisAngle(new Vector3(1,0,0),lean)
+  const gap=Math.hypot(Math.max(0,Math.abs(point.y)-.0075),Math.max(0,Math.abs(point.z)-.0055))
+  assert(Math.abs(point.x)<.001 && Math.abs(gap-ballRadius-.004)<.00001)
+  at(.5)
+  assert(ball.position.y>rest.y+.0008,'ball should move within the first simulation tick')
+  assert.deepEqual(events.map(e=>e.name),['bar','kick'])
+  at(2000)
+  assert(shaft.position.distanceTo(rest)<1e-9 && ball.position.equals(rest))
+}
 
 // View 72, then the same approach after moving the game to another floor.
 for(const pose of [new Matrix4(),new Matrix4().makeRotationZ(Math.PI/2).setPosition(24.13,13.279,1.35)]){

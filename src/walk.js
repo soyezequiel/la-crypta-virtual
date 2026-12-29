@@ -188,11 +188,9 @@ export class Walker {
         }
       }
     }
-    const dip=this.level>=112&&this.level<=124&&pos.y>10.2&&pos.y<11.02 ?
-      .245*T.MathUtils.smoothstep(pos.x,8.44,8.81)*(1-T.MathUtils.smoothstep(pos.x,9.10,9.51)):0
     const travel=Math.hypot(pos.x-startX,pos.y-startY)
     this.meters+=travel
-    this.groundTarget=this.level/25+1.16-dip
+    this.groundTarget=this.level/25+1.16
     this.groundEye=T.MathUtils.damp(this.groundEye,this.groundTarget,15,dt)
     // Drive each footfall by actual ground travel, including strafing and wall contact.
     const pace=travel/Math.max(dt,.001)
