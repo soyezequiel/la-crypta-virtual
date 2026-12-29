@@ -1,12 +1,64 @@
 import {verifyEvent} from 'nostr-tools/pure'
 import {kinds,validGrant,now,isKey} from './identity.js'
 
+// Never take a verification flag from an event or persist it on a mutable
+// object. Only the worker response path has access to this token.
+const verifiedByWorker=Symbol()
+
+function relayInbox(topic,receive,synced) {
+  const queue=[]
+  let worker,disabled=typeof Worker==='undefined',closed=false
+  function close() {
+    closed=true
+    worker?.terminate()
+    queue.length=0
+  }
+  function fallback() {
+    worker?.terminate()
+    worker=null
+    disabled=true
+    // The original envelopes are retained until verification completes.
+    for (const {event,url} of queue.splice(0)) enqueue(event,url)
+  }
+  function deliver({data}) {
+    if (closed || !worker) return
+    const {event,url}=queue.shift()
+    if (!event) return synced(url)
+    try {
+      if (event.kind===kinds.admin) return receive(event,url)
+      for (const change of data) receive(change,url,verifiedByWorker)
+    } catch { /* Ignore malformed relay data. */ }
+  }
+  function enqueue(event,url) {
+    if (closed) return
+    // Administrative decisions and end-of-history markers must not overtake
+    // earlier changes, even when multiple relays are streaming concurrently.
+    const verify=event?.kind===kinds.change || event?.kind===kinds.snapshot
+    if (disabled || (!verify && !queue.length)) {
+      if (!event) return synced(url)
+      try {receive(event,url)} catch { /* Invalid payload. */ }
+      return
+    }
+    queue.push({event,url})
+    try {
+      if (!worker) {
+        worker=new Worker(new URL('./history-worker.js',import.meta.url),{type:'module'})
+        worker.onmessage=deliver
+        worker.onerror=worker.onmessageerror=fallback
+      }
+      worker.postMessage({topic,event:verify ? event : null})
+    } catch { fallback() }
+  }
+  return {enqueue,close}
+}
+
 // Each object has its own chain. Resolve forks at their common parent,
 // independent of relay delivery order or clock skew.
 export function history(lab, accept, apply) {
   const branches = new Map()
   const heads = new Map()
   const events = new Map()
+  const broken = new Set()
   const missing = new Set()
   const head = object => heads.get(object)?.id ?? null
   function reset(generation) {
@@ -14,20 +66,23 @@ export function history(lab, accept, apply) {
     branches.clear()
     heads.clear()
     events.clear()
+    broken.clear()
     missing.clear()
     lab.incomplete=false
   }
-  function ingest(event) {
+  function ingest(event,verification) {
     if (events.has(event.id)) return false
+    const checked=verification===verifiedByWorker
     if (event.kind !== kinds.change || event.tags[0]?.[1] !== lab.topic ||
-        event.created_at > now()+60 || !verifyEvent(structuredClone(event))) return false
+        event.created_at > now()+60 || (!checked && !verifyEvent(structuredClone(event)))) return false
     const data = JSON.parse(event.content)
     const {grant,object,value,previous,generation} = data
     if (generation !== lab.generation || !lab.objects.has(object) ||
         (previous !== null && !isKey(previous)) ||
-        validGrant(grant,lab.topic,event.created_at)?.session !== event.pubkey ||
+        (!checked && validGrant(grant,lab.topic,event.created_at)?.session !== event.pubkey) ||
         !accept(object,value,grant.pubkey,event)) return false
     events.set(event.id,event)
+    if (value?.mode==='broken') broken.add(event.id)
     if (previous && !events.has(previous)) missing.add(previous)
     missing.delete(event.id)
     if (lab.incomplete!==!!missing.size) {
@@ -40,14 +95,15 @@ export function history(lab, accept, apply) {
     const old = children.get(previous)
     if (old && old.id < event.id) return true
     children.set(previous,event)
-    return resolve(object)
+    return resolve(object,previous)
   }
-  function resolve(object) {
+  function resolve(object,previous) {
     const children=branches.get(object)
-    let winner = children.get(null)
+    // Appending to the current head needs no replay of the entire chain.
+    let winner = previous && previous===head(object) ? heads.get(object) : children.get(null)
     if (!winner) return true
     while (children.has(winner.id)) {
-      if (JSON.parse(winner.content).value?.mode==='broken' && !lab.admin?.repairs.has(winner.id)) break
+      if (broken.has(winner.id) && !lab.admin?.repairs.has(winner.id)) break
       winner = children.get(winner.id)
     }
     if (winner.id === head(object)) return true
@@ -60,10 +116,12 @@ export function history(lab, accept, apply) {
 
 export function journal(lab,accept,apply) {
   const log = history(lab,accept,apply)
+  const inbox=relayInbox(lab.topic,receive,synced)
   let retry,checkpoint,closed=false
   function close() {
     if (closed) return
     closed=true
+    inbox.close()
     clearInterval(retry)
     clearInterval(checkpoint)
     lab.event=lab.ack=lab.synced=null
@@ -77,10 +135,10 @@ export function journal(lab,accept,apply) {
   const deferred = new Map()
   function retryDeferred() {
     for (const id of log.heads.keys()) log.resolve(id)
-    for (const [id,event] of [...deferred]) {
+    for (const [id,{event,verification}] of [...deferred]) {
       if (JSON.parse(event.content).generation!==lab.generation) continue
       deferred.delete(id)
-      receive(event)
+      receive(event,undefined,verification)
     }
   }
   let nextRetry = 0, delay = 1000, changed = false
@@ -116,7 +174,7 @@ export function journal(lab,accept,apply) {
     const {object,previous,grant} = JSON.parse(e.content)
     lab.trace(phase,{id:e.id,author:grant.pubkey,object,previous})
   }
-  function receive(event,url) {
+  function receive(event,url,verification) {
     if (closed) return
     const admin = event.kind === kinds.admin
     if (admin && !lab.adminEvent?.(event)) return
@@ -133,12 +191,13 @@ export function journal(lab,accept,apply) {
       const parent=log.events.get(previous)
       if ((generation!==lab.generation && isKey(generation)) ||
           (parent && JSON.parse(parent.content).value?.mode==='broken' && !lab.admin?.repairs.has(previous))) {
-        if (deferred.size<2000 && verifyEvent(event)) deferred.set(event.id,event)
+        if (deferred.size<2000 && (verification===verifiedByWorker || verifyEvent(event)))
+          deferred.set(event.id,{event,verification})
         return
       }
     }
     const recovered=log.missing.has(event.id)
-    if (!admin && log.ingest(event)) {
+    if (!admin && log.ingest(event,verification)) {
       if (!log.missing.size) resetRecovery()
       else if (recovered) {
         // A recovered change can reveal its own missing predecessor.
@@ -190,14 +249,15 @@ export function journal(lab,accept,apply) {
   function sync(peer) {
     for (const event of log.events.values()) lab.mesh.transmit(peer,{type:'change',event})
   }
-  lab.event = receive
+  lab.event = (event,url)=>inbox.enqueue(event,url)
   lab.ack = (id,ok,url,ws) => {
     if (!ok || !pending.has(id)) return
     const sub = 'read-'+id.slice(0,24)
     ws.send(JSON.stringify(['REQ',sub,{ids:[id]}]))
     ws.send(JSON.stringify(['CLOSE',sub]))
   }
-  lab.synced = url => {
+  lab.synced = url => inbox.enqueue(null,url)
+  function synced(url) {
     if (closed) return
     if (!lab.loaded) replay()
     lab.loaded = true
