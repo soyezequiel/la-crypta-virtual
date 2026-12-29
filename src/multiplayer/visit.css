@@ -26,6 +26,12 @@
 #menu:has(#join) #enter {width:auto; padding:0 16px; gap:9px}
 #menu:has(#join) #enter {min-width:0;max-width: min(310px, 100%)}
 #menu:has(#join) #enter span {overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#enter img {width:32px;height:32px;flex:none;object-fit:cover;border-radius:50%}
+#menu:has(#join) #enter:has(img:not([hidden])) {padding-left:8px}
+@media(max-width:480px) {
+  #enter:has(img:not([hidden])) svg {display:none}
+  #enter img {width:28px;height:28px}
+}
 #menu:has(#join) #enter svg, #menu:has(#join) .actions > button:not(#enter) {flex-shrink:0}
 @media(max-width:680px) and (max-height:520px) {
   #menu:has(#join) #enter {max-width:42vw}

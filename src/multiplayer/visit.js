@@ -118,17 +118,32 @@ export function mount(lab) {
     })
   }
   const entryLabel = enter.querySelector('span')
+  const entryPhoto = document.createElement('img')
+  entryPhoto.alt = ''
+  entryPhoto.referrerPolicy = 'no-referrer'
+  entryPhoto.hidden = true
+  entryPhoto.onload = () => { entryPhoto.hidden = !entryPhoto.hasAttribute('src') }
+  entryPhoto.onerror = () => { entryPhoto.hidden = true }
+  entryLabel.before(entryPhoto)
   lab.game.state.refreshEntry = () => {
     const {state} = lab.game
     const {identity, profile, ideaMode} = lab
     let label = 'Explorar a solas'
+    let picture = ''
     if (identity) {
       const name = profile.name.trim()
       const knownName = name && name !== identity.account.slice(0,10)
       if (state.introduced || state.atPortal) label = 'Continuar'
       else if (ideaMode === 'guest') label = 'Entrar como invitado'
-      else if (knownName) label = 'Entrar como ' + name
-      else label = 'Entrar en grupo'
+      else if (knownName) {
+        label = 'Entrar como ' + name
+        if (ideaMode !== 'simulate') picture = profile.picture || ''
+      } else label = 'Entrar en grupo'
+    }
+    if (picture !== (entryPhoto.getAttribute('src') || '')) {
+      entryPhoto.hidden = true
+      if (picture) entryPhoto.src = picture
+      else entryPhoto.removeAttribute('src')
     }
     if (state.exploreLabel === label) return
     state.exploreLabel = entryLabel.textContent = label
