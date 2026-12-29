@@ -89,7 +89,7 @@ export function builderPanel(lab,auth){
       <button id="builder-preview">Probar en 3D</button>
       <button class="primary" id="save-builder">Guardar en Nostr</button>
     </div>`
-  dialog.querySelector('#members').prepend(open)
+  dialog.querySelector('#house-tools').prepend(open)
   dialog.append(panel)
   const [back,multi,plus,minus,move,hide,left,right,reset,undo,west,north,south,east,preview,save]=panel.querySelectorAll('button')
   const [zone,select,destination]=panel.querySelectorAll('select')

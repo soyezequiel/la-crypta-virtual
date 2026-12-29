@@ -13,6 +13,7 @@ import {share} from './shared.js'
 import {manage} from './admin.js'
 import {appearance} from './appearance.js'
 import {social} from './social.js'
+import {visitMenu} from './visit-menu.js'
 import {soundModel,visitSounds} from './visit-sounds.js'
 import {fixtures} from './fixtures.js'
 import {inventory} from './inventory.js'
@@ -95,6 +96,7 @@ export function mount(lab) {
           if (life.closed) return
           start(lab)
         }
+        visitMenu(lab)
         lab.shared.restore()
         const timer=setInterval(()=>{if (now()>=identity.until) logout()},1000)
         life.add(()=>clearInterval(timer))
@@ -155,6 +157,7 @@ export function mount(lab) {
     find('#access').hidden = !!lab.identity
     if (!lab.identity) accessOptions()
     find('#logout').hidden = find('#members').hidden = !lab.identity
+    find('#back').textContent = lab.identity ? 'Volver al juego' : 'Volver'
   }
   function cancelApproval() {
     approval?.abort()
@@ -193,9 +196,10 @@ export function mount(lab) {
       ?'Si das permiso, quienes estén cerca podrán oírte. Usá V para silenciarte.':''
     if (!lab.identity) accessOptions()
     const stored=lab.identity && readVisit(storageKey)===activeVisit?.record
-    notice(lab.identity ? lab.profile.name+(stored?'':' · Esta visita no se recuperará al recargar.') :
+    notice(lab.identity ? (stored?'':'Esta visita no se recuperará al recargar.') :
       chooseAccount?'No se pudo confirmar la cuenta guardada. Elegí con cuál entrar o volvé para explorar a solas.':
       lab.test?'Ensayo local':'')
+    lab.menu?.open()
     dialog.showModal()
     if (!lab.identity && !chooseAccount && !restoring && autoExtension && hasExtension()) return login('extension')
   }
@@ -204,12 +208,17 @@ export function mount(lab) {
     cancelAttempt()
     cancelApproval()
   }
-  dialog.onkeydown = event => event.stopPropagation()
+  dialog.onkeydown = event => {
+    event.stopPropagation()
+    lab.menu?.key(event)
+  }
   find('#back').onclick = () => {
     cancelAttempt()
     dialog.close()
   }
-  dialog.oncancel = cancelAttempt
+  dialog.oncancel = event => {
+    if (!lab.menu?.back(event)) cancelAttempt()
+  }
   function showAlternatives(message) {
     cancelAttempt()
     notice(message)

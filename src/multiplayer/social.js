@@ -10,6 +10,7 @@ export function social(lab) {
   const {signal}=life
   const levels=portals(doors)
   const panel=document.createElement('section'), bar=document.createElement('form')
+  panel.id='voice-panel'
   life.add(()=>panel.remove())
   life.add(()=>bar.remove())
   lab.dialog.querySelector('#members').prepend(panel)
@@ -178,6 +179,7 @@ export function social(lab) {
     if (signal.aborted) return
     mode.value=input.mode
     info.textContent=input.info
+    lab.menu?.voice()
     if (track!==input.track) clearMeter()
     track=input.track
     if (track || mode.value==='off') announceMic(!!track && (mode.value==='open' || pressed))
@@ -189,6 +191,7 @@ export function social(lab) {
     if (!track) {
       document.querySelector('#pause').click()
       document.querySelector('#join').click()
+      lab.menu?.show('voice')
       mode.focus()
       return
     }

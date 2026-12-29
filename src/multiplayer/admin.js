@@ -156,7 +156,10 @@ export function manage(lab) {
   const models=auth.canAssign(key) ? modelPanel(lab,auth) : null
   if (models) life.add(models.dispose)
   const panel=document.createElement('section')
-  life.add(()=>panel.remove())
+  panel.id='moderation'
+  const house=document.createElement('section')
+  house.id='house-tools'
+  life.add(()=>{panel.remove();house.remove()})
   panel.innerHTML=`<strong></strong><select aria-label="Visitante"></select>
     <input placeholder="Clave pública en hexadecimal" aria-label="Clave de la cuenta">
     <div><label>Rol de moderación
@@ -171,8 +174,9 @@ export function manage(lab) {
   tidy.id='restore-objects'
   tidy.textContent='Restablecer objetos'
   life.add(()=>tidy.remove())
-  lab.dialog.querySelector('#members').append(tidy,panel)
+  lab.dialog.querySelector('#members').append(house,panel)
   const [title,users,target,roles,duration,ban,party,reset]=panel.children
+  house.append(party,tidy,reset)
   const notice=s=>{if (!life.closed) lab.dialog.querySelector('p').textContent=s}
   const roster=()=>{
     if(plan&&auth.canBuild(key))builder??=builderPanel(lab,auth)
@@ -180,6 +184,9 @@ export function manage(lab) {
     models?.refresh()
     tidy.hidden=!auth.canRestore(key)
     panel.hidden=!auth.animal(key)
+    party.hidden=reset.hidden=panel.hidden
+    house.hidden=panel.hidden && tidy.hidden && !auth.canBuild(key)
+    lab.menu?.permissions()
     roles.hidden=key!==lab.owner
     title.textContent=key===lab.owner?'Moderación · Naranja':auth.animal(key)||''
     const previous=users.value
