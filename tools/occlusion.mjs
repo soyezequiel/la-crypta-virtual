@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import {BufferAttribute,BufferGeometry,Mesh,PerspectiveCamera} from 'three'
 import {spatialIndex,filterIndices} from '../src/visible-indices.js'
 import {fixtureRuns,occlusion,panels,runs} from '../src/visibility.js'
+import {buildIndices} from '../src/warm-materials.js'
 
 const camera=new PerspectiveCamera(65,2,.03,120)
 const wall={mesh:{visible:true},k:2,u:0,v:1,plane:-1,x:-1,y:-1,X:1,Y:1}
@@ -80,6 +81,18 @@ const indices=Uint16Array.from({length:start+length},(_,i)=>i%6)
 const chunk={lo:[-3,14,-3],size:[6,1,1]}
 const leaves=new Mesh(new BufferGeometry())
 const range=runs(chunk,foliage,indices,start,length)
+// A GPU wait can end before all jobs run. Shadows already have their
+// coarse ranges, and the final drain must reproduce all camera detail.
+const jobs=[]
+const delayed=runs(chunk,foliage,indices,start,length,jobs)
+assert.equal(delayed.detail,undefined)
+assert.equal(delayed.length,range.length)
+assert.equal(jobs.length,1)
+await buildIndices(jobs,()=>true)
+assert.equal(jobs.length,1)
+await buildIndices(jobs)
+assert.equal(jobs.length,0)
+assert.deepEqual(delayed,range)
 const other={visible:true}
 const gardenWall={...wall,y:13,Y:15}
 const view=occlusion([{...gardenWall,x:-1.3,X:-.7},{...gardenWall,mesh:other,x:.7,X:1.3}])
@@ -133,7 +146,11 @@ for(const n of [2,1,0,2]){
  }
  const n=8193*3
  const ix=Uint16Array.from({length:start+n},(_,i)=>i<start?0:(i-start)%9)
- const packed=runs({lo:[0,18,2],size:[6,1,1]},verts,ix,start,n)
+ const garden={lo:[0,18,2],size:[6,1,1]}
+ const packed=runs(garden,verts,ix,start,n,jobs)
+ assert.equal(packed.spatial,undefined)
+ await buildIndices(jobs)
+ assert.deepEqual(packed,runs(garden,verts,ix,start,n))
  const geo=new BufferGeometry().setIndex(new BufferAttribute(ix,1))
  const full=geo.index
  const scene=occlusion([]),part={m:new Mesh(geo),fast:{start,count:n,ranges:packed}}

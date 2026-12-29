@@ -120,7 +120,7 @@ export async function loadHouse(scene,report,quality){
       progress()
     }))
   ])
-  const {meta,boxes,u,clusters,walls,shrubTips,chairs,applyMotion}=built
+  const {meta,boxes,u,clusters,walls,shrubTips,chairs,applyMotion,indexJobs}=built
   for(const map of [lawn,climbers]){
     map.colorSpace=T.SRGBColorSpace
     map.wrapS=map.wrapT=T.MirroredRepeatWrapping
@@ -174,6 +174,7 @@ export async function loadHouse(scene,report,quality){
   }
   const home={firePoint:u.firePoint,stageLamp:u.stageLamp.value,gravelCover:u.gravelCover.value,fireHeat:u.fireHeat,breeze:u.breeze,clusters,walls,shrubTips,setTextureQuality,loadOriginals,loadMotion,materials:meta.materials,probes:boxes,night:u.night,party:u.party,neon:u.neon,weathering:u.map1,houseBrick:u.map2,brick:u.map4,grass:u.map3,panoramas:u.panos,openings:meta.openings,sky,sun:u.sunDir.value,chairs:[]}
   chairs.build(scene,home)
+  home.indexJobs=indexJobs
   home.poolInverse=u.poolInverse.value
   home.poolVisible=u.poolVisible
   return home
@@ -215,7 +216,7 @@ async function buildHouse(scene,meta,boxes,slots,gardenMaps,report){
     exterior:variant(garden,'outsideOnly'),
     foliage:variant(garden,'outsideOnly',{FOLIAGE:1})
   }
-  const clusters=[],walls=[],shrubTips=[]
+  const clusters=[],walls=[],shrubTips=[],indexJobs=[]
   let trimmedLeaves=0
   let pos=0,last=performance.now()
   const pending=new Map()
@@ -280,7 +281,7 @@ async function buildHouse(scene,meta,boxes,slots,gardenMaps,report){
     const solid=!c.leaf&&!c.glass
     const hasMotion=solid&&c.count>=3000
     const batchable=solid&&!hasMotion&&!c.event
-    const cluster={m,leaf:c.leaf,center,lo:c.lo,hi,bounds,batchable,ranges:runs(c,short.array,index,0,count)}
+    const cluster={m,leaf:c.leaf,center,lo:c.lo,hi,bounds,batchable,ranges:runs(c,short.array,index,0,count,indexJobs)}
     clusters.push(cluster)
     // The stream reuses its scratch buffer. Retain only the vertex bitset
     // needed if the visitor switches to Performance after the initial load.
@@ -321,7 +322,7 @@ async function buildHouse(scene,meta,boxes,slots,gardenMaps,report){
     }
     pending.clear()
   }
-  return {meta,boxes,u,clusters,walls,shrubTips,chairs,applyMotion}
+  return {meta,boxes,u,clusters,walls,shrubTips,chairs,applyMotion,indexJobs}
 }
 
 function houseFiles({streams:files,mapVersions={}}){
@@ -355,7 +356,20 @@ function houseFiles({streams:files,mapVersions={}}){
   // Start the first requests while textures load. Bound the number of
   // unread response bodies so they cannot monopolize HTTP/1 connections.
   const names=files??['house.bin']
-  const request=i=>open(names[i]).catch(error=>({error}))
+  // Packed streams are bounded (12 MiB each). Inflate the next one while
+  // decoding this one, without a JS round trip per decompressor output block.
+  // The single, much larger development archive still streams incrementally.
+  const request=i=>open(names[i]).then(async chunk=>{
+    if(!files)return chunk
+    const {response,discard}=chunk
+    try{
+      const stream=response.body.pipeThrough(new DecompressionStream('gzip'))
+      return {data:new Uint8Array(await new Response(stream).arrayBuffer())}
+    }catch(error){
+      await discard?.()
+      throw error
+    }
+  }).catch(error=>({error}))
   const pending=names.slice(0,2).map((_,i)=>request(i))
   async function* chunks(){
     for(let i=0;i<names.length;i++){
@@ -370,7 +384,8 @@ function houseFiles({streams:files,mapVersions={}}){
   return {geometry:chunks(),images}
 }
 async function* inflate(responses){
-  for await(const {response,discard} of responses){
+  for await(const {response,discard,data} of responses){
+    if(data){yield data;continue}
     const reader=response.body.pipeThrough(new DecompressionStream('gzip')).getReader()
     let complete=false
     try{

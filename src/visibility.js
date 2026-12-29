@@ -1,5 +1,5 @@
 import {covers,portalClearance} from './portal-visibility.js'
-import {spatialIndex,filterIndices} from './visible-indices.js'
+import {spatialIndex,filterIndices,includePosition} from './visible-indices.js'
 import {portalParts} from './visibility-sectors.js'
 import {Box3,Vector3,Matrix4} from 'three'
 import {blocks,blockSize} from './interaction-geometry.js'
@@ -38,7 +38,6 @@ function plantCells(chunk,vertices,indices,groups){
   const cells=new Map(),tiles=new Map()
   const scale=new Vector3(...chunk.size).multiplyScalar(1/65535),origin=new Vector3(...chunk.lo)
   const {x:sx,y:sy,z:sz}=scale
-  const point=new Vector3()
   for(const range of groups){
     if(!range.plants||range.animated)continue
     const parts=[]
@@ -59,7 +58,7 @@ function plantCells(chunk,vertices,indices,groups){
         parts.push(part)
       }
       part.count++
-      for(let i=j;i<j+3;i++)part.box.expandByPoint(point.fromArray(vertices,indices[i]*10))
+      for(let i=j;i<j+3;i++)includePosition(part.box,vertices,indices[i]*10)
     }
     if(parts.length<=1||parts.length>16)continue
     range.parts=parts.sort((a,b)=>b.count-a.count)
@@ -80,7 +79,7 @@ function plantCells(chunk,vertices,indices,groups){
 
 // Meshopt puts neighboring triangles next to each other. Keep the original
 // index order, vertex buffers and material, and bound consecutive runs.
-export function runs(chunk, vertices, indices, start, count) {
+export function runs(chunk, vertices, indices, start, count, indexJobs) {
   if (chunk.leaf || chunk.glass || count < 3*4096) return
   const medium = [], step = 3*512
   const at = (k,n) => chunk.lo[k]+chunk.size[k]*n/65535
@@ -110,16 +109,25 @@ export function runs(chunk, vertices, indices, start, count) {
   // Build all levels in one scan. Only the granularity of rejection changes:
   // adjacent ranges still reference the same triangles in the same order.
   const large=combine(medium)
-  if(chunk.lo[1]+chunk.size[1]>13&&chunk.lo[1]<38&&medium.some(r=>r.plants&&!r.animated)){
-    plantCells(chunk,vertices,indices,medium)
-    large.detail=medium
-  }
+  const garden=chunk.lo[1]+chunk.size[1]>13&&chunk.lo[1]<38
+  const plants=garden&&medium.some(r=>r.plants&&!r.animated)
   // Several architectural chunks cross rooms or floors. One open
   // doorway should not pull in every part of a contiguous index run.
   const acrossRooms=chunk.lo[1]<17.5&&chunk.lo[1]+chunk.size[1]>.3&&
     chunk.lo[0]<10.4&&chunk.lo[0]+chunk.size[0]>0&&(chunk.size[0]>3||chunk.size[1]>4)
-  if(acrossRooms||chunk.lo[1]+chunk.size[1]>13&&chunk.lo[1]<38&&medium.some(r=>r.plants||r.animated)){
-    large.spatial=spatialIndex(vertices,indices,start,count,chunk)
+  const spatial=acrossRooms||garden&&medium.some(r=>r.plants||r.animated)
+  // Shadow draws only need the coarse ranges. The camera's extra culling
+  // levels can be indexed while the GPU finishes those draws.
+  if(plants||spatial){
+    const build=()=>{
+      if(plants){
+        plantCells(chunk,vertices,indices,medium)
+        large.detail=medium
+      }
+      if(spatial)large.spatial=spatialIndex(vertices,indices,start,count,chunk)
+    }
+    if(indexJobs)indexJobs.push(build)
+    else build()
   }
   large.fine=medium
   return large

@@ -9,6 +9,7 @@ import {shadowRegions} from './shadow-regions.js'
 import {profiles,renderRatio} from './quality'
 import {prepareFixtures} from './motion-detail.js'
 import {uploadImages} from './texture-upload.js'
+import {submitted,buildIndices} from './warm-materials.js'
 import meteor from './meteor.glsl?raw'
 import finish from './finish.glsl?raw'
 const vs=`varying vec2 st;void main(){st=uv;gl_Position=vec4(position.xy,0.,1.);}`
@@ -388,7 +389,7 @@ export function optics(renderer,scene,camera,{clusters,walls,sun,sky,night,setTe
    submitMs=performance.now()-start
    return stats
  }
- async function prepare(){
+ async function prepare(indexJobs=[]){
    // Submit the scene and the full-screen passes together before waiting for
    // any one shader. Use the same output color space as the actual pass.
    renderer.setRenderTarget(hdr)
@@ -406,7 +407,9 @@ export function optics(renderer,scene,camera,{clusters,walls,sun,sky,night,setTe
    refreshShadows()
    renderer.setRenderTarget(null)
    prepareScene(renderer,scene,camera)
-   await submitted(renderer.getContext())
+   // Overlap CPU indexing with native pipeline creation. Finish both before
+   // enabling input so even the first interaction has its acceleration data.
+   await Promise.all([submitted(renderer.getContext()),buildIndices(indexJobs)])
  }
  return {render,u,mirrors,refreshShadows,resetView,addStatic,prepare,
    get automatic(){return automatic},get cameraMoving(){return cameraMoving},
@@ -414,8 +417,6 @@ export function optics(renderer,scene,camera,{clusters,walls,sun,sky,night,setTe
    inView:view.inView,
    setQuality,get quality(){return quality},get settled(){return frame>=profile.frames}}
 }
-
-const nextFrame=()=>new Promise(resolve=>requestAnimationFrame(resolve))
 
 function prepareImages(renderer,scene){
  const textures=new Set()
@@ -427,17 +428,6 @@ function prepareImages(renderer,scene){
    }
  })
  return uploadImages(renderer,textures)
-}
-
-// First draws can trigger native pipeline compilation after linking. Wait
-// without blocking input or the loading indicator on a synchronous GL query.
-async function submitted(gl){
- const sync=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0)
- if(!sync)return
- try{
-   gl.flush()
-   do{await nextFrame()}while(gl.clientWaitSync(sync,0,0)===gl.TIMEOUT_EXPIRED)
- }finally{gl.deleteSync(sync)}
 }
 
 // Some drivers finish building pipelines on the first actual draw. Stage a

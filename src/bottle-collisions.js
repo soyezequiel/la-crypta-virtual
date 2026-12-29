@@ -9,7 +9,6 @@ const surfaces={1:'metal',4:'fabric',8:'glass',9:'wood',12:'tile',13:'tile',14:'
 // moving doors, worktops and shelves. Cache only a small area along a throw.
 export function surroundings(objects,doors){
  const inv=new T.Matrix4(),box=new T.Box3(),tri=new T.Triangle()
- for(const {m} of objects)blocks(m.geometry)
  function nearby(item){
    const p=item.group.position
    if(item.area?.containsPoint(p)&&item.revision===doors.revision)return item.faces

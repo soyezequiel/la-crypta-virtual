@@ -1,5 +1,17 @@
 import {Box3,BufferAttribute,DynamicDrawUsage,Vector3} from 'three'
 
+// Read packed positions directly. Avoid routing millions of cell bounds
+// through a temporary Vector3 shared with other geometry formats.
+export function includePosition({min,max},positions,i){
+  const x=positions[i],y=positions[i+1],z=positions[i+2]
+  if(x<min.x)min.x=x
+  if(y<min.y)min.y=y
+  if(z<min.z)min.z=z
+  if(x>max.x)max.x=x
+  if(y>max.y)max.y=y
+  if(z>max.z)max.z=z
+}
+
 // A single exported mesh can contain ivy on several walls, interleaved in
 // index order. Keep the vertex streams and triangle order. Only repack the
 // index spans when the set of visible cells actually changes.
@@ -10,7 +22,6 @@ export function spatialIndex(position,index,start,count,chunk){
   const [sx,sy,sz]=chunk?chunk.size:[1,1,1]
   const scale=new Vector3(sx/unit,sy/unit,sz/unit)
   const origin=new Vector3().fromArray(chunk?chunk.lo:[0,0,0])
-  const point=new Vector3()
   const grid=2
   const dx=scale.x*grid,dy=scale.y*grid,dz=scale.z*grid
   let previous=-1
@@ -31,7 +42,7 @@ export function spatialIndex(position,index,start,count,chunk){
     cell.count+=3
     for(let j=i;j<i+3;j++){
       const off=(index?index[j]:j)*stride
-      cell.box.expandByPoint(point.fromArray(position,off))
+      includePosition(cell.box,position,off)
       if(chunk){
         const id=position[off+3]
         if(id===2)cell.flag=true

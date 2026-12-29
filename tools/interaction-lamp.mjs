@@ -5,8 +5,10 @@ for(const mobile of [false,true])await scene({mobile},async page=>{
  if(mobile)await page.tap('#enter')
  else await page.click('#enter')
  await page.waitForFunction(()=>crypta.state.active)
- await page.evaluate(()=>crypta.go(49))
- await page.waitForFunction(()=>crypta.viewer.settled)
+ // go() queues a draw. Until it runs, settled and the visible action can
+ // still describe the pool table on the opening screen.
+ const frame=await page.evaluate(()=>{crypta.go(49);return crypta.frames})
+ await page.waitForFunction(n=>crypta.frames>n&&crypta.viewer.settled,frame)
  await page.evaluate(()=>{
   const {state}=crypta
   window.lamp={on:false,hits:0,disposed:0}

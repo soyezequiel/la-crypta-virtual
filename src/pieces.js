@@ -18,10 +18,15 @@ export function pickupLight(group){
 export const steel=1,water=2,wicker=3,fabric=4,alloy=5,led=6,smoked=7,crystal=8,walnut=9
 export function fixture(scene,home,name,position,angle,probe,day,evening,shader=finish,bedroom=false){
  const groups=new Map()
+ const rounded=new Map()
  function add(g,p,c,kind=0,map=null){
-   g.translate(...p)
+   if(p[0]||p[1]||p[2])g.translate(...p)
    const n=g.attributes.position.count, tint=new T.Color(c)
-   if(!g.index)g.setIndex(Array.from({length:n},(_,i)=>i))
+   if(!g.index){
+     const index=n>65535?new Uint32Array(n):new Uint16Array(n)
+     for(let i=0;i<n;i++)index[i]=i
+     g.setIndex(new T.BufferAttribute(index,1))
+   }
    const paint=new Float32Array(n*4)
    for(let i=0;i<n;i++){
      tint.toArray(paint,i*4)
@@ -33,8 +38,16 @@ export function fixture(scene,home,name,position,angle,probe,day,evening,shader=
    groups.get(batch).push(g)
  }
  function box(p,d,c,r=0,kind=0,tilt=0){
-   const g=r?new RoundedBoxGeometry(...d,1,r):new T.BoxGeometry(...d)
-   add(g.rotateX(tilt),p,c,kind)
+   let g
+   if(r){
+     // Slats, keys and handles repeat within one fixture. Copy the unplaced
+     // attributes so each part can still be transformed independently.
+     const key=[...d,r].join()
+     if(!rounded.has(key))rounded.set(key,new RoundedBoxGeometry(...d,1,r))
+     g=new T.BufferGeometry().copy(rounded.get(key))
+   }else g=new T.BoxGeometry(...d)
+   if(tilt)g.rotateX(tilt)
+   add(g,p,c,kind)
  }
  function rod(a,b,r,c,kind=0,segments=12){
    const u=new T.Vector3(...a),v=new T.Vector3(...b),axis=v.clone().sub(u)
@@ -90,6 +103,7 @@ export function fixture(scene,home,name,position,angle,probe,day,evening,shader=
      scene.add(mesh)
    }
    groups.clear()
+   rounded.clear()
  }
  return {add,box,rod,oval,tube,lathe,build}
 }

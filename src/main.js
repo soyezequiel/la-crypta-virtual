@@ -4,6 +4,7 @@ import {playthings} from './playthings'
 import {wall} from './wall'
 import {meteors} from './meteors'
 import {bottleControls} from './bottles'
+import {blocks} from './interaction-geometry.js'
 import {coffee} from './coffee'
 import {fluidQuality} from './fluid-physics.js'
 import {postnet} from './postnet'
@@ -157,7 +158,9 @@ async function start(){
   // phases, before attaching controls or starting the simulation.
   const advance=async value=>{
     $('#progress').value=value
-    await (globalThis.scheduler?.yield?.()??new Promise(resolve=>setTimeout(resolve,0)))
+    // Three polls shader readiness with a timer. A chain of boosted
+    // scheduler continuations can starve that poll until the scene is built.
+    await new Promise(resolve=>setTimeout(resolve,0))
   }
   home.bottles=[];home.taps=[]
   powderRoom(scene,home,paintings.calcos)
@@ -193,6 +196,7 @@ async function start(){
   const eventDoors=Object.assign(Object.create(doors),{barriers:[]})
   const partyKit=workshop(scene,eventDoors,home.night,home.weathering)
   const smoke=patio(kit,scene,camera,home.night,woodpileMaps,home.shrubTips,partyKit)
+  await advance(92)
   kit.moveWith('pool')
   const table=billiards(scene,home,kit,sound)
   kit.moveWith('')
@@ -202,6 +206,7 @@ async function start(){
   laundryBottles(scene,home)
   appliances(scene,home)
   kitchen(scene,home,kitchenArt)
+  await advance(93)
   const stage=collectSetup(scene,doors,'event',()=>{
     garden(partyKit)
     bitcoin(scene,home)
@@ -217,7 +222,11 @@ async function start(){
   const monument=obelisk(scene,home,camera)
   const simulate=fluidQuality(navigator,software)
   const cafe=coffee(scene,home,walker,sound,wake,furniture)
-  const bottles=bottleControls(home,walker,sound,wake,cafe,[...home.clusters,...furniture,...fittings])
+  const solids=[...home.clusters,...furniture,...fittings]
+  const bottles=bottleControls(home,walker,sound,wake,cafe,solids)
+  for(const {m} of solids)home.indexJobs.push(()=>blocks(m.geometry))
+  await advance(94)
+  await warm.finish(home.indexJobs)
   const skyShow=meteors(camera,home.night,wake)
   // Live textures are already marked dirty. Only restart the
   // accumulation when the updated surface is in the current view.
@@ -392,10 +401,9 @@ async function start(){
     if(scheduled)requestAnimationFrame(draw)
     else if(pendingTextures.size)flushTextures()
   }
-  $('#progress').value=92
+  $('#progress').value=95
   $('#status').textContent='Encendiendo las luces'
-  await warm.ready
-  try{await viewer.prepare()}finally{warm.dispose()}
+  try{await viewer.prepare(home.indexJobs)}finally{warm.dispose()}
   $('#status').textContent='Preparando Villanueva'
   $('#progress').value=96
   await new Promise(resolve=>requestAnimationFrame(resolve))
