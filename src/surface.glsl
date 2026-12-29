@@ -3,7 +3,7 @@ uniform mat4 windowMatrix;
 uniform sampler2D table, lm, panos;
 uniform sampler2D map0,map1,map2,map3,map4,nr0,nr1,nr2,nr3,nr4;
 uniform vec3 boxes[60],sunDir,stageLamp;
-uniform vec4 firePoint;
+uniform vec4 firePoint,gravelCover;
 uniform vec3 candleCenters[5];
 uniform sampler2D tiles,flag;
 uniform float rowCut,night,party,neon,fireHeat;
@@ -700,7 +700,10 @@ void main(){
       color*=.566+.434*smoothstep(.13,.695,cart);
       color*=.54+.46*smoothstep(.021,.802,desk);
     }else{
-      float furniture=length(max(abs(p.xy-vec2(2.95,30.11))-vec2(1.632,1.284),vec2(0.)));
+      // Match the grass cutout in vertex.glsl when the gravel moves or turns.
+      vec2 delta=p.xy-gravelCover.xy;
+      vec2 local=vec2(dot(delta,gravelCover.zw),dot(delta,vec2(-gravelCover.w,gravelCover.z)));
+      float furniture=length(max(abs(local)-vec2(1.632,1.284),vec2(0.)));
       color*=.53+.47*smoothstep(.042,.365,furniture);
     }
     color*=ao;
