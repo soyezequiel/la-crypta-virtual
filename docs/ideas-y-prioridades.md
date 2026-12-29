@@ -20,12 +20,12 @@ La primera entrega propuesta es la **mesa de ideas del patio** con una vista par
 
 ## 2. Permisos y convivencia
 
-- **Naranja como administrador.** Puede acceder a todas las funciones de gestión y probar todos los flujos como desarrollador.
-- **Gorila.** Puede asignar a otra persona un modelo de animal, crear asados y gestionar solicitudes de patrocinio y de la galería. La asignación de un modelo y el permiso para administrar son dos decisiones distintas.
-- **Animales asignados.** Todos pueden usar el modo constructor. Hoy la documentación describe su uso con Naranja. Al ampliarlo, queda por definir cómo se guardan los cambios si dos personas construyen a la vez.
-- **Micrófono.** Micrófono abierto como modo predeterminado. Una pulsación corta de `B` activa o silencia el micrófono. La interfaz indica si está activo y reacciona al volumen al hablar. Queda pendiente definir si el chat de texto cambia de `Enter` y qué tecla usaría.
-- **Asientos.** Poder sentarse y levantarse en todos los sillones y sillas de la casa. Los demás jugadores ven quién está sentado.
-- **Saludo.** Mejorar el gesto entre dos avatares para que el acercamiento, las posturas, el contacto y la sincronización se vean naturales.
+- **Naranja** administra la casa, los roles, los modelos y las ideas.
+- **Gorila** puede asignar modelos a otras cuentas con su clave pública de Nostr. La gestión de asados, patrocinios y galería queda para las entregas correspondientes.
+- **Animales asignados.** La asignación habilita el modo constructor. Cada cambio firmado identifica los muebles que modifica. El editor avisa si alguien cambió una pieza del borrador antes de guardarlo.
+- **Micrófono.** Se abre por defecto en grupo con permiso del navegador. Una pulsación de `V` activa o silencia la voz. La entrada, la ganancia y el modo se conservan al recargar. El chat usa `T`.
+- **Asientos.** Usá `Q` o el botón para sentarte y levantarte. Las plazas se comparten con los demás jugadores.
+- **Saludo.** Usá `1` para saludar y `2` para invitar a chocar las manos o aceptar. El movimiento incluye el torso, la cabeza y las manos.
 
 ## 3. Envíos de sats
 
