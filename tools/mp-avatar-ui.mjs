@@ -26,7 +26,7 @@ try {
     const extra=createCatalog([fixture]).get(fixture.id)
     characters.set(extra.id,extra)
     const dialog=document.querySelector('#visit')
-    const lab={dialog,relays:[],mesh:{peers:new Map()},owner:'0'.repeat(64),topic:'selector'}
+    const lab={dialog,relays:[],mesh:{peers:new Map()},owner:'0'.repeat(64),topic:'selector',loaded:true}
     const auth={modelFor:()=>'',assignments:new Map()}
     const panel=modelPanel(lab,auth)
     // Come and go while the panel is hidden, then start a new visit.
@@ -49,6 +49,18 @@ try {
     const matches=accounts.querySelectorAll('option[value="'+account+'"]')
     if (matches.length!==1 || matches[0].parentElement.label!=='En línea')
       throw Error('Cuenta repetida o desconectada')
+    const count=id=>document.querySelector('#model-options input[value="'+id+'"]').parentElement.querySelector('.model-count').textContent
+    const offline='2'.repeat(64)
+    auth.assignments.set(account,'tigre')
+    auth.assignments.set(offline,'tigre')
+    reopened.refresh()
+    if (count('tigre')!=='2 usuarios') throw Error('Conteo de cuentas únicas')
+    auth.assignments.set(account,'oso')
+    reopened.refresh()
+    if (count('tigre')!=='1 usuario' || count('oso')!=='1 usuario') throw Error('Cambio de modelo')
+    auth.assignments.set(offline,'')
+    reopened.refresh()
+    if (count('tigre')!=='0 usuarios') throw Error('Asignación retirada')
     await Promise.all([...document.querySelectorAll('#model-options img')].map(img=>img.decode()))
     return [...characters.keys(),'']
   })

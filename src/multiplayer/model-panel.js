@@ -1,6 +1,6 @@
 import {SimplePool} from 'nostr-tools/pool'
 import {contacts} from '../contacts.js'
-import {publicRelays} from '../local-relays.js'
+import {publicRelays,zapProfileRelay} from '../local-relays.js'
 import {isKey,readProfile} from './identity.js'
 import {npubEncode} from 'nostr-tools/nip19'
 import {accountKey,characters} from './characters.js'
@@ -56,6 +56,7 @@ export function modelPanel(lab,auth) {
   const assignmentList=assignments.querySelector('ul')
   const assignmentEmpty=assignments.querySelector('.empty')
   const options=new Map()
+  const counts=new Map()
   const grid=panel.querySelector('#model-options')
   grid.style.setProperty('--model-count',characters.size+1)
   for (const {id,name:label,portrait} of [...characters.values(),visitor]) {
@@ -69,16 +70,21 @@ export function modelPanel(lab,auth) {
     image.src=portrait
     const name=document.createElement('span')
     name.textContent=label
-    tile.append(radio,image,name)
+    const count=document.createElement('span')
+    count.className='model-count'
+    if (id) counts.set(id,count)
+    else count.textContent='Por defecto'
+    tile.append(radio,image,name,count)
     grid.append(tile)
     options.set(id,radio)
     radio.onchange=()=>{notice.textContent='';render()}
   }
   let target,saved,busy=false,signature='',assignmentSignature='',applied=false
   // Public relays only receive profile lookups, without room or avatar data.
-  const relays=import.meta.env.MODE==='multiplayer-local' ? [...lab.relays,...publicRelays] : lab.relays
+  const relays=import.meta.env.MODE==='multiplayer-test' || !lab.relays.length
+    ? lab.relays : [...new Set([...lab.relays,...publicRelays,zapProfileRelay])]
   const profiles=new Map()
-  const requestedProfiles=new Set()
+  const profileAttempts=new Map()
   // Presence is ephemeral. Keep only account keys and display names, never sessions.
   const storageKey=lab.topic+':model-visitors:'+self
   const visits=new Map()
@@ -108,7 +114,9 @@ export function modelPanel(lab,auth) {
       changed=true
     }
     online=current
-    if (!changed) return
+    if (changed) saveVisits()
+  }
+  function saveVisits() {
     while (visits.size>maxVisits) visits.delete(visits.keys().next().value)
     try { localStorage.setItem(storageKey,JSON.stringify([...visits])) } catch {}
   }
@@ -131,6 +139,10 @@ export function modelPanel(lab,auth) {
     const profile=readProfile(event)
     if (!profile) return false
     profiles.set(key,{...profile,profileAt:event.created_at})
+    if (visits.has(key) && profile.name!==key.slice(0,10) && visits.get(key)!==profile.name) {
+      visits.set(key,profile.name)
+      saveVisits()
+    }
     return true
   }
   function lookupProfile(key) {
@@ -151,12 +163,17 @@ export function modelPanel(lab,auth) {
   }
   function lookupRoster(rows) {
     if (rosterLookup || !relays.length) return
-    const authors=rows.filter(({key})=>!requestedProfiles.has(key) && !profiles.has(key))
-      .sort((a,b)=>Number(Boolean(b.id))-Number(Boolean(a.id)))
+    // An EOSE can arrive with only part of the batch. Retry missing names once per opening.
+    const authors=rows.filter(({key,name})=>{
+      const attempts=profileAttempts.get(key) ?? 0
+      return attempts<2 && (!name || (attempts===0 && !profiles.has(key)))
+    })
+      .sort((a,b)=>(profileAttempts.get(a.key) ?? 0)-(profileAttempts.get(b.key) ?? 0)
+        || Number(Boolean(b.id))-Number(Boolean(a.id)))
       .slice(0,32).map(({key})=>key)
     if (!authors.length) return
     const included=new Set(authors)
-    for (const key of included) requestedProfiles.add(key)
+    for (const key of included) profileAttempts.set(key,(profileAttempts.get(key) ?? 0)+1)
     const request=rosterLookup={}
     request.sub=pool.subscribeEose(relays,{authors,kinds:[0]},{
       maxWait:4500,
@@ -237,7 +254,7 @@ export function modelPanel(lab,auth) {
       if (known.has(key)) return
       const {name}=accountInfo(key,member)
       const title=key===self?name+' (tu cuenta)':name || 'Sin nombre'
-      known.set(key,{key,group,title,npub:shortKey(key),model:label(auth.modelFor(key)),id:auth.assignments.get(key)})
+      known.set(key,{key,group,name,title,npub:shortKey(key),model:label(auth.modelFor(key)),id:auth.assignments.get(key)})
     }
     add(self,'',lab.profile)
     for (const [key,member] of online) add(key,'En línea',member)
@@ -271,6 +288,14 @@ export function modelPanel(lab,auth) {
     render()
   }
   function refreshAssignments(rows) {
+    const totals=new Map()
+    for (const {id} of rows) totals.set(id,(totals.get(id) ?? 0)+1)
+    for (const [id,count] of counts) {
+      const total=totals.get(id) ?? 0
+      const text=lab.loaded ? total+(total===1 ? ' usuario' : ' usuarios') : '…'
+      if (count.textContent!==text) count.textContent=text
+      count.classList.toggle('assigned',total>0)
+    }
     assignmentCount.textContent=lab.loaded || rows.length ? String(rows.length) : ''
     assignmentEmpty.hidden=rows.length>0
     assignmentEmpty.textContent=lab.loaded
@@ -341,7 +366,7 @@ export function modelPanel(lab,auth) {
     stopLookup()
     const previous=rosterLookup
     rosterLookup=null
-    requestedProfiles.clear()
+    profileAttempts.clear()
     closeRequest(previous)
     pool.destroy()
     dialog.classList.remove('models-open')

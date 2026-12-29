@@ -200,6 +200,12 @@ body:has(#menu:not([hidden])) #presence {display:none}
   accent-color:#ffbc60;cursor:inherit;color-scheme:dark}
 #model-options img {width:100%;aspect-ratio:420/320;object-fit:contain;object-position:center bottom;max-height:146px}
 #model-options span {padding:9px 2px;background:#0003;font-size:14px;overflow-wrap:anywhere}
+#model-options label > span:first-of-type {padding-bottom:3px}
+#model-options .model-count {
+  padding:0 2px 8px;color:#c5b9aa;font-size:12px;font-weight:400;
+  font-variant-numeric:tabular-nums;
+}
+#model-options .model-count.assigned {color:#ffce8b;font-weight:600}
 @media (max-width:768px) {
   #model-options {--columns:3}
   #model-options img {max-height:86px}
