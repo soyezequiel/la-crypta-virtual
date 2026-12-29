@@ -58,6 +58,21 @@ function pattern(clothing) {
   return patterns.get(clothing)
 }
 
+// Some imported shirts have one dye flag per triangle, sampled at a single
+// corner of the atlas. Rebuild a continuous mask in the unposed mesh instead.
+// The fragment shader separates the ink and fur within the edge triangles.
+function shirtMask(x,y,z,{hem,collar,backRise=0},body,sleeve) {
+  const side=Math.abs(x)
+  const torso=body.rx*1.25-side
+  const cuff=sleeve.bottom+.72*(side-sleeve.shoulder-sleeve.reach)-.63*sleeve.rx
+  const arm=Math.min(y-cuff,sleeve.shoulder+sleeve.reach+1.4*sleeve.rx-side)
+  // Follow the hem up the hips and above the base of the tail.
+  const hip=Math.min(1,(side/body.rx)**2)
+  const waist=hem+.009*hip+backRise*Math.max(0,Math.min(1,-z/body.rz))
+  const distance=Math.min(y-waist,collar-y,Math.max(torso,arm),z+1.25*body.rz,body.rz*1.95-z)
+  return .5+clamp(distance*10,.5)
+}
+
 // Bind once per shared geometry. The pocket, stitching and drawcords use the
 // same surface coordinates as the sweatshirt even though they have other dyes.
 export function bindCloth(mesh,clothing) {
@@ -66,9 +81,11 @@ export function bindCloth(mesh,clothing) {
   const coords=new BufferAttribute(new Float32Array(position.count*2),2)
   for(let i=0;i<position.count;i++) {
     const x=position.getX(i),y=position.getY(i),z=position.getZ(i)
-    if (tee && !uv1.getX(i)) continue
+    if (clothing.dye) uv1.setX(i,shirtMask(x,y,z,clothing.dye,body,sleeves[0]))
+    if (tee && uv1.getX(i)<.5) continue
     const bone=mesh.skeleton.bones[skinIndex.getX(i)].name
     const arm=/^(Shoulder|Arm|Elbow)/.test(bone)
+    if (clothing.dye && !arm && !/^(Chest|Spine|Pelvis)$/.test(bone)) continue
     if (!tee && (!arm && bone!=='Chest' && bone!=='Hips' || !uv.getX(i) && y<.92)) continue
     const p=arm?sleeves[+(x>0)]:body
     if(y>=p.top || y<p.bottom-.055) continue

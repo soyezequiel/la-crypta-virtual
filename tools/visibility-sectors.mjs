@@ -6,6 +6,7 @@ import {visibilityBudget} from '../src/visibility-budget.js'
 import {occlusion,runs} from '../src/visibility.js'
 import {portalVisibility} from '../src/portal-visibility.js'
 import {sceneVisibility,VisibilityFrustum} from '../src/scene-visibility.js'
+import {fireEffects} from '../src/fire-effects.js'
 
 // Match the library's exact plane test, including edge-on boxes and
 // points on clip planes, over both landscape and portrait projections.
@@ -186,6 +187,57 @@ function cluster(x){
   const bounds=new Box3().setFromCenterAndSize(center,new Vector3(.1,.1,.1))
   const lo=bounds.min.toArray(),hi=bounds.max.toArray()
   return {m,center,bounds,lo,hi,min:lo,max:hi}
+}
+// A change of room must not erase the skyline behind the coffee machine.
+// The stairwell can also expose a different floor, in either direction.
+{
+  const eye=new PerspectiveCamera(65,16/9,.03,120)
+  eye.up.set(0,0,1)
+  for(const [z,y,targetZ] of [[4.8,52,8],[1.9,17,7],[7.4,18,1.6],[4.8,90,8]]){
+    const item=cluster(3)
+    item.center.set(3,y,targetZ)
+    item.bounds.setFromCenterAndSize(item.center,new Vector3(1,1,1))
+    item.bounds.min.toArray(item.lo)
+    item.bounds.max.toArray(item.hi)
+    const scene=sceneVisibility(eye,[item],[],{revision:0})
+    for(const depth of [12.4,12.94,12.96,13.1]){
+      eye.position.set(3,depth,z)
+      eye.lookAt(item.center)
+      scene.update()
+      scene.select('high',false,2)
+      assert(item.m.visible,'missing visible geometry at '+[depth,z,y,targetZ])
+      scene.visibility.restore()
+    }
+  }
+}
+// At the balcony the plume should stay visible even when no extra
+// animation frames are requested. Moving or storing it still takes effect.
+{
+  const eye=new PerspectiveCamera(60,16/9,.03,120)
+  const previous=globalThis.matchMedia
+  globalThis.matchMedia=()=>({matches:false})
+  try{
+    const fire=fireEffects(new Scene(),eye,{value:1},()=>.5)
+    const move=new Matrix4().makeRotationZ(-Math.PI/2).setPosition(-21.26,31.6,0)
+    fire.move(move,-Math.PI/2,false)
+    for(const y of [16,19,20,24]){
+      eye.position.set(5.31,y,3)
+      eye.lookAt(fire.target)
+      eye.updateMatrixWorld()
+      fire.update(y*100)
+      assert(fire.fire.visible)
+      assert.equal(fire.animating,y>=20)
+    }
+    fire.move(move,-Math.PI/2,true)
+    fire.update(3000)
+    assert(!fire.fire.visible)
+    fire.move(move,-Math.PI/2,false)
+    fire.update(3100,false)
+    assert(!fire.fire.visible)
+  }finally{
+    if(previous===undefined)delete globalThis.matchMedia
+    else globalThis.matchMedia=previous
+  }
 }
 const items=[.1,.2,.3,.4,.5,.6].map(cluster)
 items[3].m.userData.furniture='chair'

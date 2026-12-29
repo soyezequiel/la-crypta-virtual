@@ -3,7 +3,7 @@ import {join,resolve} from 'node:path'
 import {createHash} from 'node:crypto'
 import {gzipSync,gunzipSync} from 'node:zlib'
 import {MeshoptDecoder as decoder,MeshoptEncoder as encoder} from 'meshoptimizer'
-import {trimPlants} from '../src/house-data.js'
+import {surfaceFiles,trimPlants} from '../src/house-data.js'
 
 // The source export stays intact for Blender, the chair extractor and dev.
 // Preserve chunk numbers, face order and all 20 bytes of each surviving vertex.
@@ -59,6 +59,13 @@ export async function packHouse(dir){
   // Independent gzip streams also allow concurrent transfers on slow links.
   await mkdir(join(dir,'assets'),{recursive:true})
   meta.streams=[]
+  // The 6K lightmap can exceed the browser's HTTP cache entry limit.
+  // Version each map independently so a change only invalidates that file.
+  meta.mapVersions={}
+  for(const name of surfaceFiles){
+    const bytes=await readFile(join(dir,name))
+    meta.mapVersions[name]=createHash('sha256').update(bytes).digest('hex').slice(0,16)
+  }
   const size=12*1024*1024
   for(let offset=0;offset<packed.length;offset+=size){
     const body=gzipSync(packed.subarray(offset,offset+size),{level:4})

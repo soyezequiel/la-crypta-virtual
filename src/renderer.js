@@ -8,6 +8,7 @@ import {createMirrors} from './mirrors'
 import {shadowRegions} from './shadow-regions.js'
 import {profiles,renderRatio} from './quality'
 import {prepareFixtures} from './motion-detail.js'
+import {uploadImages} from './texture-upload.js'
 import meteor from './meteor.glsl?raw'
 import finish from './finish.glsl?raw'
 const vs=`varying vec2 st;void main(){st=uv;gl_Position=vec4(position.xy,0.,1.);}`
@@ -146,6 +147,7 @@ export function optics(renderer,scene,camera,{clusters,walls,sun,sky,night,setTe
  }
  const aperture={windowDepth:{value:local.depthTexture},candleCenters:{value:candleCenters},chairFeet:{value:chairFeet},
    smoothGrille:{value:quality==='balanced'},
+   visitorFeet:{value:new Float32Array(8*4)},
    windowMatrix:{value:new T.Matrix4().multiplyMatrices(windowCam.projectionMatrix,windowCam.matrixWorldInverse)}}
  for(const {m} of clusters)Object.assign(m.material.uniforms,aperture)
  const batches=drawBatches(scene,clusters)
@@ -411,25 +413,6 @@ function prepareImages(renderer,scene){
    }
  })
  return uploadImages(renderer,textures)
-}
-
-async function uploadImages(renderer,textures,needed=()=>true){
- // Decode one image ahead so a driver upload can overlap the next decode
- // without pinning every full-resolution map in memory at once.
- const list=Array.from(textures)
- const decode=i=>list[i]?.image.decode?.().catch(()=>{})
- let ready=decode(0)
- let last=performance.now()
- for(let i=0;i<list.length;i++){
-   await ready
-   if(!needed())break
-   ready=decode(i+1)
-   renderer.initTexture(list[i])
-   if(performance.now()-last>20){
-     await nextFrame()
-     last=performance.now()
-   }
- }
 }
 
 // First draws can trigger native pipeline compilation after linking. Wait

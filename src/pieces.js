@@ -8,7 +8,6 @@ export function pickupLight(group){
  const focus={value:0}
  for(const {material} of group.children){
    if(material?.fragmentShader!==finish)continue
-   material.defines.PICKABLE=1
    material.uniforms.pickupFocus=focus
  }
  return focus
@@ -17,7 +16,7 @@ export function pickupLight(group){
 // A fixture has its own local metre grid (+Z up, -Y front), probe and culling bounds.
 // Bake transforms once, so handles, buttons and individual feathers cost no extra draws.
 export const steel=1,water=2,wicker=3,fabric=4,alloy=5,led=6,smoked=7,crystal=8,walnut=9
-export function fixture(scene,home,name,position,angle,probe,day,evening,shader=finish){
+export function fixture(scene,home,name,position,angle,probe,day,evening,shader=finish,bedroom=false){
  const groups=new Map()
  function add(g,p,c,kind=0,map=null){
    g.translate(...p)
@@ -57,8 +56,11 @@ export function fixture(scene,home,name,position,angle,probe,day,evening,shader=
    for(const [batch,geos] of groups){
      const clear=batch==='glass',map=clear?null:batch
      const material=new T.ShaderMaterial({
-       transparent:clear,depthWrite:!clear,side:T.DoubleSide,defines:{DECAL:!!map},
-       uniforms:{art:{value:map},day:{value:new T.Vector3(...day)},evening:{value:new T.Vector3(...evening)},
+       transparent:clear,depthWrite:!clear,side:T.DoubleSide,
+       uniforms:{art:{value:map},hasDecal:{value:!!map},pickupFocus:{value:0},jarGlass:{value:0},
+         bedroom:{value:bedroom},mural:{value:false},wideArt:{value:null},toWide:{value:new T.Matrix3()},
+         dimensions:{value:new T.Vector2()},surface:{value:new T.Vector4()},agitation:{value:new T.Vector3()},
+         day:{value:new T.Vector3(...day)},evening:{value:new T.Vector3(...evening)},
          probe:{value:new T.Vector2(probe%4,Math.floor(probe/4))},night:home.night,
          atlas:home.panoramas,grain:home.weathering},
        vertexShader:`attribute vec4 paint;

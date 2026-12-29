@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {MapLoader} from './texture-upload.js'
 import woodURL from './firewood.jpg'
 import ivyURL from './ivy.webp'
 import soilURL from './woodpile-soil.jpg'
@@ -9,7 +10,7 @@ const floor=1.35
 const vec=(x,y,z)=>new T.Vector3(x,y,z)
 
 export async function gardenTextures(){
-  const loader=new T.TextureLoader()
+  const loader=new MapLoader()
   const textures=await Promise.all([woodURL,ivyURL,soilURL,brazierURL].map(url=>loader.loadAsync(url)))
   for(const texture of textures){
     texture.colorSpace=T.SRGBColorSpace

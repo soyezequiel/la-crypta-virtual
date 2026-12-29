@@ -16,13 +16,14 @@ export async function loadAnimal(definition) {
 function createAnimal({model:name,clothing,capabilities,dimensions:{eyes,height}},{model,mesh,release}) {
   const animate=animalRig(model,capabilities)
   const stateInput={}
-  let disposed=false
+  let disposed=false,night
   const shirt=new T.Vector4(0,0,0,0)
   const cloth=garment(clothing),drape=clothTexture()
   // Material and atlas are shared. Upload this visitor's tint for this draw.
   mesh.onBeforeRender=()=>{
     mesh.material.uniforms.shirt.value.copy(shirt)
     mesh.material.uniforms.drape.value=drape
+    mesh.material.uniforms.night.value=night?.value??0
     mesh.material.uniformsNeedUpdate=true
   }
   const body=new T.Group()
@@ -41,6 +42,7 @@ function createAnimal({model:name,clothing,capabilities,dimensions:{eyes,height}
     },
     update(root,distance,walking,down,yaw,now,game,audio) {
       const {camera,state}=game
+      night=game.viewer.u?.night
       const wasVisible=body.visible
       body.position.copy(root.position)
       body.rotation.set(root.rotation.x,0,root.rotation.z,'ZXY')

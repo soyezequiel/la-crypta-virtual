@@ -23,9 +23,13 @@ export function detachFurniture(id,chunk,index,scene,clusters,material,geometry)
     g.boundingBox=new T.Box3()
     for(const i of indices)g.boundingBox.expandByPoint(p.fromBufferAttribute(g.attributes.position,i))
     g.boundingSphere=g.boundingBox.getBoundingSphere(new T.Sphere())
-    // The fascia and turf keep their finish even outside the garden.
-    const finish=data.list[part].id==='stage'?new T.ShaderMaterial({
-      uniforms:material.uniforms,defines:{...material.defines,PLATFORM:1},
+    // The trestle spans three chunks. Use the same rest-space projection
+    // as moving doors so the grain stays attached in the builder.
+    const id=data.list[part].id
+    const surface=id==='stage'?{stageSurface:{value:true}}:id==='pine'?
+      {movingSurface:{value:true},origin:{value:new T.Vector3(...chunk.lo)}}:null
+    const finish=surface?new T.ShaderMaterial({
+      uniforms:{...material.uniforms,...surface},defines:material.defines,
       vertexShader:material.vertexShader,fragmentShader:material.fragmentShader,side:material.side
     }):material
     const m=new T.Mesh(g,finish)
@@ -34,7 +38,7 @@ export function detachFurniture(id,chunk,index,scene,clusters,material,geometry)
     m.updateMatrix()
     m.matrixAutoUpdate=false
     if(chunk.event)m.userData.garden='event'
-    m.userData.furniture=data.list[part].id
+    m.userData.furniture=id
     m.name=data.list[part].name
     const bounds=g.boundingBox.clone().applyMatrix4(m.matrix)
     clusters.push({m,bounds,center:bounds.getCenter(new T.Vector3()),lo:bounds.min.toArray(),hi:bounds.max.toArray()})

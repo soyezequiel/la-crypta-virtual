@@ -9,16 +9,29 @@ import { HDRLoader } from 'three/addons/loaders/HDRLoader.js'
 import { MeshoptDecoder as decoder } from 'meshoptimizer'
 import houseSurface from './surface.glsl?raw'
 import chairShadow from './chair-shadow.glsl?raw'
-import vertex from './vertex.glsl?raw'
+import houseVertex from './vertex.glsl?raw'
 import {panels,runs} from './visibility'
 import lawnURL from './lawn.webp'
 import climbersURL from './climbers.webp'
-import {maps,trimPlants} from './house-data'
+import {maps,surfaceFiles,trimPlants} from './house-data'
 import poufs from './patio-poufs.json'
 import {appendDetail} from './motion-detail.js'
+import {MapLoader} from './texture-upload.js'
 import motionURL from './compact/motion.bin?url'
 
-const surface=chairShadow+houseSurface
+// Use one program for opaque surfaces. Each flag is constant for a whole
+// draw, so adjacent fragments follow the same material path.
+const modes=`
+#ifdef FOLIAGE
+const bool insideOnly=false,outsideOnly=true,movingSurface=false,gardenSurface=true,stageSurface=false,onlyLeaves=true;
+#else
+uniform bool insideOnly,outsideOnly,movingSurface,gardenSurface,stageSurface;
+const bool onlyLeaves=false;
+#endif
+`
+const vertex=modes+houseVertex
+const surface=modes+chairShadow+houseSurface
+export const houseProgram={vertexShader:vertex,fragmentShader:surface,side:T.DoubleSide}
 // The three seats share two fabric materials and straddle the house batches.
 // Move the actual vertices so picking and collision see the same clear aisle.
 function arrangePatioPoufs(c,hi,vertices){
@@ -68,12 +81,15 @@ function lookup(materials){
   return t
 }
 export async function loadHouse(scene,report,quality){
-  const loader=new T.TextureLoader()
+  const loader=new MapLoader()
+  const metadata=get('house.json').then(r=>r.json()).then(meta=>({...meta,...houseFiles(meta)}))
   const compactStart=quality==='performance'
   const texture=async (name,compact=compactStart)=>{
     const small=compact&&compactMaps['./compact/'+name.replace(/\.jpg$/,'.webp')]
-    const t=await loader.loadAsync(small||asset(name))
-    if(name.endsWith('.jpg') && name!=='probes.jpg'){
+    const tiled=name.endsWith('.jpg') && name!=='probes.jpg'
+    const cached=small?null:(await metadata).images.get(name)
+    const t=await loader.loadAsync(small||asset(name),tiled,cached)
+    if(tiled){
       t.wrapS=t.wrapT=T.RepeatWrapping
       t.anisotropy=8
       if(!name.endsWith('-nr.jpg'))t.colorSpace=T.SRGBColorSpace
@@ -83,34 +99,38 @@ export async function loadHouse(scene,report,quality){
     }
     return t
   }
-  const files=['radiance.png','probes.jpg',...maps.flatMap(m=>[m+'.jpg',m+'-nr.jpg'])]
-  let loaded=0
-  const [meta,boxes,sky,textures,flag,lawn,climbers,motion]=await Promise.all([
-    get('house.json').then(r=>r.json()).then(meta=>({...meta,geometry:geometryStreams(meta.streams)})),
-    get('probes.json').then(r=>r.json()),
-    new HDRLoader().loadAsync(asset('sky.hdr')),
-    Promise.all(files.map(async f=>{let t=await texture(f);report(++loaded*4);return t})),
+  const files=surfaceFiles
+  let loaded=0,decoded=0
+  const progress=()=>report(loaded*4+decoded)
+  // Uniform slots are shared by all material variants. Populate them once
+  // the images arrive, while the mesh stream is already being decoded.
+  const slots=files.map(()=>({value:null}))
+  const gardenMaps={map3:{value:null},nr3:{value:null}}
+  const geometry=Promise.all([
+    metadata,get('probes.json').then(r=>r.json()),decoder.ready
+  ]).then(([meta,boxes])=>buildHouse(scene,meta,boxes,slots,gardenMaps,value=>{decoded=value;progress()}))
+  const [built,sky,flag,lawn,climbers,motion]=await Promise.all([
+    geometry,new HDRLoader().loadAsync(asset('sky.hdr')),
     texture('gadsden.svg'),loader.loadAsync(lawnURL),loader.loadAsync(climbersURL),
-    compactStart?motionIndices().catch(e=>{console.warn(e);return null}):null,decoder.ready
+    compactStart?motionIndices().catch(e=>{console.warn(e);return null}):null,
+    Promise.all(files.map(async (name,i)=>{
+      slots[i].value=await texture(name)
+      loaded++
+      progress()
+    }))
   ])
+  const {meta,boxes,u,clusters,walls,shrubTips,chairs,applyMotion}=built
   for(const map of [lawn,climbers]){
     map.colorSpace=T.SRGBColorSpace
     map.wrapS=map.wrapT=T.MirroredRepeatWrapping
     map.anisotropy=8
   }
   flag.colorSpace=T.SRGBColorSpace;flag.anisotropy=8
-  const u={firePoint:{value:new T.Vector4(2.56,26.57,2.06,1)},stageLamp:{value:new T.Vector3(5.35,34.1,2.1)},fireHeat:{value:0},breeze:{value:0},flag:{value:flag},night:{value:0},party:{value:0},neon:{value:1},tiles:{value:mosaic()},
-    gravelCover:{value:new T.Vector4(-100,0,1,0)},
-    table:{value:lookup(meta.materials)},lm:{value:textures[0]},panos:{value:textures[1]},
-    rowCut:{value:(meta.rows+.5)/meta.width},sunDir:{value:new T.Vector3(.186,-1,.41).normalize()},
-    // The same 60 probe vectors are sent for every door material.
-    // Pack them once instead of flattening Vector3s on each uniform upload.
-    boxes:{value:new Float32Array(boxes.flat(2))}
-  }
-  maps.forEach((_,i)=>{u['map'+i]={value:textures[2+i*2]};u['nr'+i]={value:textures[3+i*2]}})
+  u.flag.value=flag
   // Only shrink the repeating material maps. The lighting atlas uses
   // exact texel addresses, and signs, screens and interaction art stay sharp.
-  const gardenMaps={map3:{value:lawn},nr3:{value:climbers}}
+  gardenMaps.map3.value=lawn
+  gardenMaps.nr3.value=climbers
   const details=[...maps.flatMap((_,i)=>[u['map'+i],u['nr'+i]]),gardenMaps.map3,gardenMaps.nr3].map((slot,i)=>{
     const texture=slot.value
     const file=files[i+2],small=file&&compactStart
@@ -147,27 +167,50 @@ export async function loadHouse(scene,report,quality){
       slot.value=next
     }
   }
+  if(compactStart)applyMotion(motion)
+  function loadMotion(){
+    if(!compactStart)return motionIndices().then(applyMotion,e=>console.warn(e))
+  }
+  const home={firePoint:u.firePoint,stageLamp:u.stageLamp.value,gravelCover:u.gravelCover.value,fireHeat:u.fireHeat,breeze:u.breeze,clusters,walls,shrubTips,setTextureQuality,loadOriginals,loadMotion,materials:meta.materials,probes:boxes,night:u.night,party:u.party,neon:u.neon,weathering:u.map1,houseBrick:u.map2,brick:u.map4,grass:u.map3,panoramas:u.panos,openings:meta.openings,sky,sun:u.sunDir.value,chairs:[]}
+  chairs.build(scene,home)
+  home.poolInverse=u.poolInverse.value
+  return home
+}
+
+async function buildHouse(scene,meta,boxes,slots,gardenMaps,report){
+  const u={firePoint:{value:new T.Vector4(2.56,26.57,2.06,1)},stageLamp:{value:new T.Vector3(5.35,34.1,2.1)},fireHeat:{value:0},breeze:{value:0},flag:{value:null},night:{value:0},party:{value:0},neon:{value:1},tiles:{value:mosaic()},
+    gravelCover:{value:new T.Vector4(-100,0,1,0)},
+    poolInverse:{value:new T.Matrix4()},
+    table:{value:lookup(meta.materials)},lm:slots[0],panos:slots[1],
+    rowCut:{value:(meta.rows+.5)/meta.width},sunDir:{value:new T.Vector3(.186,-1,.41).normalize()},
+    // The same 60 probe vectors are sent for every door material.
+    // Pack them once instead of flattening Vector3s on each uniform upload.
+    boxes:{value:new Float32Array(boxes.flat(2))}
+  }
+  maps.forEach((_,i)=>{u['map'+i]=slots[2+i*2];u['nr'+i]=slots[3+i*2]})
+  Object.assign(u,{insideOnly:{value:false},outsideOnly:{value:false},movingSurface:{value:false},
+    gardenSurface:{value:false},stageSurface:{value:false},origin:{value:new T.Vector3()}})
   const materials=[false,true].map(glass=>new T.ShaderMaterial({
     uniforms:u,defines:glass?{PANE:1}:{},side:glass?T.FrontSide:T.DoubleSide,
     transparent:glass,depthWrite:!glass,vertexShader:vertex,fragmentShader:surface
   }))
   // Reuse the two grass sampler slots to stay within WebGL 2's 16-unit minimum.
   const garden=new T.ShaderMaterial({
-    uniforms:{...u,...gardenMaps},defines:{GARDEN:1},
+    uniforms:{...u,...gardenMaps,gardenSurface:{value:true}},
     side:T.DoubleSide,vertexShader:vertex,fragmentShader:surface
   })
   // Share all texture and lighting uniforms, including those mutated when
   // switching quality. A program may omit only unreachable shader branches.
-  function variant(base,defines){
-    const mat=new T.ShaderMaterial({uniforms:base.uniforms,defines:{...base.defines,...defines},
+  function variant(base,flag,defines={}){
+    const mat=new T.ShaderMaterial({uniforms:{...base.uniforms,[flag]:{value:true}},defines,
       side:base.side,vertexShader:vertex,fragmentShader:surface})
     mat.userData.surfaceOrder=base.id
     return mat
   }
   const variants={
-    interior:variant(materials[0],{INTERIOR:1}),
-    exterior:variant(garden,{EXTERIOR:1}),
-    foliage:variant(garden,{EXTERIOR:1,FOLIAGE:1})
+    interior:variant(materials[0],'insideOnly'),
+    exterior:variant(garden,'outsideOnly'),
+    foliage:variant(garden,'outsideOnly',{FOLIAGE:1})
   }
   const clusters=[],walls=[],shrubTips=[]
   let trimmedLeaves=0
@@ -215,7 +258,7 @@ export async function loadHouse(scene,report,quality){
     g.setIndex(new T.BufferAttribute(index.subarray(0,count),1))
     g.boundingSphere=new T.Sphere(new T.Vector3(.5,.5,.5),.867)
     const material=c.leaf?new T.ShaderMaterial({
-      uniforms:{...u,origin:{value:new T.Vector3(...c.lo)}},defines:c.glass?{MOVING:1,PANE:1}:{MOVING:1},transparent:c.glass,depthWrite:!c.glass,
+      uniforms:{...u,movingSurface:{value:true},origin:{value:new T.Vector3(...c.lo)}},defines:c.glass?{PANE:1}:{},transparent:c.glass,depthWrite:!c.glass,
       side:T.DoubleSide,vertexShader:vertex,fragmentShader:surface
     }):c.glass?materials[1]:variants[surfaceProfile(c,short.array,meta.materials)]??opaque
     const m=new T.Mesh(g,material)
@@ -239,8 +282,10 @@ export async function loadHouse(scene,report,quality){
     if(hasMotion)pending.set(id,{cluster,filter,live:c.mask?bytes.slice(c.v+c.i,c.v+c.i+c.mask):null})
     scene.add(m)
     if(performance.now()-last>44){
-      report(49+Math.floor(40*pos/meta.bytes))
-      await new Promise(r=>requestAnimationFrame(r))
+      report(1+Math.floor(40*pos/meta.bytes))
+      // Shader preparation can hold the compositor for several frames.
+      // Keep decoding independent of presentation while allowing input.
+      await (globalThis.scheduler?.yield?.()??new Promise(r=>setTimeout(r,0)))
       last=performance.now()
     }
   }
@@ -271,16 +316,14 @@ export async function loadHouse(scene,report,quality){
     }
     pending.clear()
   }
-  if(compactStart)applyMotion(motion)
-  function loadMotion(){
-    if(!compactStart)return motionIndices().then(applyMotion,e=>console.warn(e))
-  }
-  const home={firePoint:u.firePoint,stageLamp:u.stageLamp.value,gravelCover:u.gravelCover.value,fireHeat:u.fireHeat,breeze:u.breeze,clusters,walls,shrubTips,setTextureQuality,loadOriginals,loadMotion,materials:meta.materials,probes:boxes,night:u.night,party:u.party,neon:u.neon,weathering:u.map1,houseBrick:u.map2,brick:u.map4,grass:u.map3,panoramas:u.panos,openings:meta.openings,sky,sun:u.sunDir.value,chairs:[]}
-  chairs.build(scene,home)
-  return home
+  return {meta,boxes,u,clusters,walls,shrubTips,chairs,applyMotion}
 }
 
-function geometryStreams(files){
+function houseFiles({streams:files,mapVersions={}}){
+  const keys=new Map()
+  for(const name of surfaceFiles){
+    if(mapVersions[name])keys.set(name,name+'?v='+mapVersions[name])
+  }
   // Chromium may evict the entire model from the HTTP cache between visits.
   // Only persist content-addressed chunks. A blocked cache or quota failure
   // leaves the network path available, including on HTTP over the LAN.
@@ -289,13 +332,14 @@ function geometryStreams(files){
     try{
       const store=await caches.open('crypta-geometry:'+new URL('.',location.href).pathname)
       const keep=new Set(files.map(f=>new URL(asset(f),location.href).href))
+      for(const key of keys.values())keep.add(new URL(asset(key),location.href).href)
       for(const key of await store.keys())if(!keep.has(key.url))store.delete(key).catch(()=>{})
       return store
     }catch{}
   }
   const store=cache()
-  async function open(file){
-    const saved=await store,url=asset(file)
+  async function open(file,key=file){
+    const saved=await store,url=asset(key)
     const hit=await saved?.match(url).catch(()=>null)
     if(hit)return {response:hit,discard:()=>saved.delete(url).catch(()=>{})}
     const response=await get(file)
@@ -308,14 +352,17 @@ function geometryStreams(files){
   const names=files??['house.bin']
   const request=i=>open(names[i]).catch(error=>({error}))
   const pending=names.slice(0,2).map((_,i)=>request(i))
-  return (async function*(){
+  async function* chunks(){
     for(let i=0;i<names.length;i++){
       const chunk=await pending.shift()
       if(chunk.error)throw chunk.error
       yield chunk
       if(i+2<names.length)pending.push(request(i+2))
     }
-  })()
+  }
+  const images=new Map()
+  for(const [name,key] of keys)images.set(name,()=>open(name,key))
+  return {geometry:chunks(),images}
 }
 async function* inflate(responses){
   for await(const {response,discard} of responses){

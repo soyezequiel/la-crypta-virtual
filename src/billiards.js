@@ -149,19 +149,20 @@ export function billiards(scene,home,kit,sound){
   const sphere=new T.SphereGeometry(radius,28,18)
   const material=new T.ShaderMaterial({
     uniforms:{night:home.night},
-    vertexShader:`varying vec3 N,P,local,tint;
+    vertexShader:`varying vec3 N,P,local,tint,light;
       void main(){
         local=normal; tint=instanceColor;
-        N=mat3(instanceMatrix)*normal;
+        N=mat3(modelMatrix)*mat3(instanceMatrix)*normal;
+        light=(modelMatrix*vec4(3.42,5.64,5.37,1.)).xyz;
         P=(modelMatrix*instanceMatrix*vec4(position,1.)).xyz;
         gl_Position=projectionMatrix*viewMatrix*vec4(P,1.);
       }`,
-    fragmentShader:`varying vec3 N,P,local,tint;
+    fragmentShader:`varying vec3 N,P,local,tint,light;
       uniform float night;
       layout(location=1) out vec4 props;
       void main(){
         vec3 n=normalize(N),v=normalize(cameraPosition-P);
-        vec3 l=normalize(vec3(3.42,5.64,5.37)-P);
+        vec3 l=normalize(light-P);
         float shine=pow(max(0.,dot(n,normalize(l+v))),160.);
         float disc=smoothstep(.94,.96,abs(dot(normalize(local),vec3(.48,.48,.735))));
         vec3 c=mix(tint,vec3(.92,.85,.73),disc*step(tint.g,.71));
@@ -190,7 +191,7 @@ export function billiards(scene,home,kit,sound){
     mesh.setColorAt(i,new T.Color().fromArray(home.materials[117+i].base))
     return new T.Quaternion()
   })
-  const transform=new T.Matrix4(),inverse=new T.Matrix4()
+  const transform=new T.Matrix4(),inverse=home.poolInverse
   function world(b){
     const {x,y,z}=new T.Vector3(b.x,b.y,b.z).applyMatrix4(transform)
     return {...b,x,y,z}

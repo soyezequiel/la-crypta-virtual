@@ -7,11 +7,11 @@ import assert from 'node:assert/strict'
 const server=await createServer({server:{host:'127.0.0.1',port:5199,strictPort:true},plugins:[{
  name:'compare-visibility',enforce:'pre',transform(code,id){
   if(!id.endsWith('/src/scene-visibility.js'))return
-  const start=code.indexOf('collect(independent,inside,z)')
+  const start=code.indexOf('collect(independent)')
   assert(start>=0)
   const full=`if(window.fullScene){
      camera.layers.disable(2)
-     collect(clusters,inside,z)
+     for(const {m} of clusters)m.visible=!m.userData.stored
      for(const {m} of fixed)m.visible=!m.userData.stored
      return
    }
@@ -62,9 +62,25 @@ try{
     }
     if(count)changes.push({id,count,max})
    }
-   return {views:views.length,changes}
+   // Garden wall behind the sky selector. The first small step towards
+   // night must not switch the backdrop off while the ivy stays sunlit.
+   const {camera}=crypta
+   const original=viewer.u.night.value
+   camera.position.set(9.13,27.44,3.06)
+   camera.lookAt(9.76,27.51,2.96)
+   camera.fov=42
+   viewer.resetView()
+   viewer.u.night.value=0
+   draw(a,false)
+   viewer.u.night.value=.01
+   draw(b,false)
+   viewer.u.night.value=original
+   let blackouts=0
+   for(let j=1;j<a.length;j+=4)if(a[j]-b[j]>36)blackouts++
+   return {views:views.length,changes,blackouts,pixels:x*y}
   })
   console.log(width,rows)
+  assert(rows.blackouts<rows.pixels*.001,'garden wall went dark at the start of twilight')
   results.push(...rows.changes)
  }
  // Allow a single 8-bit rounding step on fewer than 0.01% of pixels.

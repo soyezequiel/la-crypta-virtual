@@ -1,23 +1,20 @@
 uniform sampler2D art,atlas,grain;
-#ifdef MURAL
- uniform sampler2D wideArt;
- uniform mat3 toWide;
-#endif
+uniform sampler2D wideArt;
+uniform mat3 toWide;
+uniform bool mural,bedroom;
 uniform vec3 day,evening;
 uniform vec2 probe;
-#ifdef BOTTLE
- uniform vec4 surface;
- uniform vec3 agitation;
- uniform vec2 dimensions;
-#endif
+uniform bool hasDecal;
+uniform int jarGlass;
+uniform vec4 surface;
+uniform vec3 agitation;
+uniform vec2 dimensions;
 uniform float night;
-#ifdef PICKABLE
- uniform float pickupFocus;
- // Keep the face of the object clear, especially on transparent shells.
- vec3 rim(float nv){
-   return vec3(.43,.88,.74)*pickupFocus*(.012+.42*pow(1.-nv,2.6));
- }
-#endif
+uniform float pickupFocus;
+// Keep the face of the object clear, especially on transparent shells.
+vec3 rim(float nv){
+  return vec3(.43,.88,.74)*pickupFocus*(.012+.42*pow(1.-nv,2.6));
+}
 varying vec4 tint;
 varying vec3 wp,N,local;
 varying vec2 st;
@@ -32,12 +29,13 @@ void main(){
  vec3 albedo=tint.rgb,n=normalize(N)*(gl_FrontFacing?1.:-1.);
  vec3 eye=normalize(cameraPosition-wp);
  int k=int(tint.a+.5);
- #ifdef DECAL
-   vec4 t=texture(art,st);
-   #ifdef MURAL
+ vec4 t=vec4(1.);
+ if(hasDecal){
+   t=texture(art,st);
+   if(mural){
      vec3 wide=toWide*vec3(st,1.);
      t.rgb=mix(t.rgb,texture(wideArt,wide.xy/wide.z).rgb,smoothstep(.86,.97,st.x));
-   #endif
+   }
    if(t.a<.4)discard;
    if(k!=11)albedo*=t.rgb;
    if(k==21){
@@ -48,12 +46,31 @@ void main(){
      albedo=pow(clamp((sqrt(t.rgb)-veil)/(1.-veil),.085,1.),vec3(2.15));
      albedo*=vec3(1.33,1.21,1.22)*(1.-.68*glare);
    }
- #endif
+ }
  vec3 light=mix(day,evening,night);
  float rough=.32,metal=0.;
  vec2 u=wp.xy+vec2(.63,-.41)*wp.z;
  float noise=texture(grain,2.4*u).r;
  if(k==1){rough=.205;metal=.85;}
+ // Printed wraps, baked enamel and knurled caps share a vessel draw.
+ if(k==23){
+   albedo*=texture(art,st).rgb;
+   rough=.57;
+ }
+ if(k==24){
+   float powder=texture(grain,local.xy*9.+local.z*vec2(4.,12.)).r;
+   albedo*=.87+.26*powder;
+   rough=.36+.13*powder;
+ }
+ if(k==25){
+   float grooves=st.x*48.;
+   float fade=(1.-smoothstep(.22,.61,fwidth(grooves)))*smoothstep(.18,.68,st.y);
+   float phase=6.283185*grooves;
+   vec3 tangent=dFdx(wp)*dFdy(st.y)-dFdy(wp)*dFdx(st.y);
+   n=normalize(n+.35*fade*sin(phase)*normalize(tangent+vec3(1e-12)));
+   albedo*=1.-fade*(.12+.12*cos(phase));
+   rough=.42;
+ }
  if(k==12){
    float grainy=texture(grain,wp.yz*6.3).r;
    albedo*=vec3(1.,.992,.943)*(.75+.36*grainy+.39*noise);
@@ -122,8 +139,7 @@ void main(){
      bands*(.74*panel+.94*rim+1.78*lamp));
    col=light*albedo*reflectance*(.72+.28*nv);
  }
- #ifdef BOTTLE
- if(k==2){
+ if(k==2&&dimensions.x>0.){
    float t=agitation.x,energy=agitation.y,radius=dimensions.x;
    vec3 p=local/radius;
    // Resolve the moving waterline in the frame of the shell. A short
@@ -156,9 +172,16 @@ void main(){
    }
    rough=.125;
  }
- #else
- if(k==2)col+=light*(vec3(.17,.27,.36)+.34*env);
- #endif
+ else if(k==2)col+=light*(vec3(.17,.27,.36)+.34*env);
+ if(k==26){
+   // Dark glass with a garnet meniscus and long window reflections.
+   float level=dot(local,surface.xyz)-surface.w;
+   float above=smoothstep(-.001,.001,level);
+   float pane=pow(max(0.,dot(normalize(reflected.xy+vec2(.0001)),vec2(.6,.8))),58.);
+   col=light*(albedo*(.15+.23*above)+vec3(.055,.008,.003)*exp(-abs(level)*320.)+
+     env*(.10+.27*sheen)+.15*sheen+.17*hot+.092*pane);
+   rough=.11;
+ }
  if(k==0){
    // Self shading under the worktops and in the two recessed dispenser bays.
    if(probe==vec2(0.,4.) && wp.z<1.1){
@@ -170,6 +193,15 @@ void main(){
    if(probe==vec2(2.,0.) && local.z<.30)col*=.56+.44*smoothstep(.14,.24,-local.y);
  }
  if(k==1)col*=.45+.26*n.z+.24*key;
+ if(dimensions.x>0.){
+   float window=pow(max(0.,dot(normalize(reflected.xy+vec2(.0001)),vec2(.6,.8))),16.);
+   if(k==1){
+     float brush=texture(grain,vec2(st.x,local.z*26.)).g;
+     col+=light*albedo*(.6+.72*brush)*(.10+.58*window+.27*sheen);
+   }
+   if(k==24)col+=light*(.034*window+.025*sheen);
+   col*=.66+.34*smoothstep(.0,.021,local.z);
+ }
  if(k==21||k==22){
    col=light*albedo*(.89+.22*key)+.012*env+.022*sheen;
    rough=.43;
@@ -190,25 +222,21 @@ void main(){
    // Keep the flat panes clear as the camera passes the light by the door.
    if(abs(n.x)>.99999&&local.y<-.16)glint*=.085;
    float edge=.065+.65*sheen+.42*glint;
-   #ifdef JAR_GLASS
+   if(jarGlass>0){
      // The curved wall catches long reflections of the kitchen windows.
      float strip=pow(max(0.,dot(normalize(reflected.xy+vec2(.0001)),vec2(-.8,.6))),74.);
      float shine=strip*.6+glint*.72+sheen*.35;
      vec3 glass=light*(albedo*vec3(.24,.33,.37)+env*.51+shine);
      edge=.115+.55*sheen+.37*shine;
-     #if JAR_GLASS == 2
+     if(jarGlass==2){
        vec2 d=min(st,1.-st)/max(fwidth(st),vec2(.0001));
        float cut=1.-smoothstep(.0,1.2,min(d.x,d.y));
        glass+=light*(.075+cut*(.33+.35*noise));
        edge+=.08+cut*.32;
-     #endif
+     }
      gl_FragColor=vec4(glass,clamp(edge,.1,.88));
-   #else
-   gl_FragColor=vec4(light*(albedo*.17+env*.56+glint+sheen*.65),clamp(edge,.06,.89));
-   #endif
-   #ifdef PICKABLE
-     gl_FragColor.rgb+=rim(nv);
-   #endif
+   }else gl_FragColor=vec4(light*(albedo*.17+env*.56+glint+sheen*.65),clamp(edge,.06,.89));
+   gl_FragColor.rgb+=rim(nv);
    props=vec4(0.);
    return;
  }
@@ -217,16 +245,14 @@ void main(){
    float angle=atan(face.y,face.x);
    float brushed=texture(grain,face*vec2(2.,37.)).g;
    float relief=1.;
-   #ifdef DECAL
-     if(k==11){
+   if(hasDecal&&k==11){
        vec2 dx=vec2(.00125,0.);
        vec2 slope=vec2(texture(art,st+dx).r-texture(art,st-dx).r,
                        texture(art,st+dx.yx).r-texture(art,st-dx.yx).r);
        vec3 across=vec3(-n.y,n.x,0.);
        n=normalize(n-1.34*(across*slope.x+vec3(0.,0.,slope.y)));
        relief=.18+.65*t.r;
-     }
-   #endif
+   }
    n=normalize(n+vec3(.007,.014,.018)*(brushed-.45));
    vec3 r=reflect(-eye,n);
    vec3 bounce=environment(r,1.8);
@@ -258,7 +284,7 @@ void main(){
    if(k==9)col*=.49+.25*noise+.22*max(n.z,0.);
    if(k==1)col=col*.64+light*vec3(.072,.069,.058)*(.28+.84*key+.46*noise);
  }
- #ifdef BEDROOM
+ if(bedroom){
    vec3 lamp=vec3(.206,.82,.875)-local;
    float falloff=1./(.11+dot(lamp,lamp));
    col+=albedo*vec3(.19,.099,.043)*falloff*(.14+.86*max(0.,dot(n,normalize(lamp))));
@@ -272,9 +298,7 @@ void main(){
      float pleat=cos(64.*atan(lamp.y,lamp.x));
      col=albedo*(1.85+.13*pleat+1.1*exp(-125.*lamp.z*lamp.z));
    }
- #else
-   if(k==6)col+=albedo*1.45;
- #endif
+ }else if(k==6)col+=albedo*1.45;
  if(k==14){
    vec2 wall=vec2(wp.x+wp.y,wp.z);
    float lime=texture(grain,wall*.73).g+.26*texture(grain,wall*3.8).r;
@@ -318,8 +342,6 @@ void main(){
    rough=.806;
  }
  props=vec4(mat3(viewMatrix)*n,rough);
- #ifdef PICKABLE
-   col+=rim(nv);
- #endif
+ col+=rim(nv);
  gl_FragColor=vec4(col,1.);
 }

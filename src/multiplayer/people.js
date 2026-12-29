@@ -5,18 +5,20 @@ import {motionInterval,recordMotion,sampleMotion} from './motion.js'
 import {characters} from './characters.js'
 import {basicBatch} from './basic.js'
 import {palette} from './basic-rig.js'
-import {baseSkin,colorsFor} from './colors.js'
+import {baseSkin,colorsFor,visitorLighting} from './colors.js'
 
 // One draw call for the entire group. The small transform hierarchy stays
 // on the CPU so each visitor can still walk, turn and fall independently.
-function fallbackModels(scene) {
+function fallbackModels(scene,night={value:0}) {
   const material=new T.ShaderMaterial({
+    uniforms:{night},
     vertexShader:`varying vec3 n,tint;
+      ${visitorLighting}
       void main(){
         mat3 m=mat3(instanceMatrix);
         vec3 scale2=vec3(dot(m[0],m[0]),dot(m[1],m[1]),dot(m[2],m[2]));
         n=normalMatrix*m*(normal/scale2);
-        tint=instanceColor;
+        tint=instanceColor*visitorLight(instanceMatrix[3].y);
         gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);
       }`,
     fragmentShader:`varying vec3 n,tint; layout(location=1) out vec4 properties;
@@ -113,10 +115,12 @@ export function startVisit(lab) {
   life.add(()=>badge.remove())
   document.body.append(badge)
   const point = new T.Vector3()
-  const avatars = new Map(),bodies=fallbackModels(scene)
+  const avatars = new Map(),bodies=fallbackModels(scene,game.viewer.u?.night)
   life.add(()=>bodies.dispose())
   const visitors=basicBatch(game)
   life.add(()=>visitors.dispose())
+  const feet=game.viewer.u?.visitorFeet?.value,nearby=[]
+  life.add(()=>feet?.fill(0))
   life.add(()=>game.viewer.mirrors?.releasePlayer())
   function removeAvatar(id) {
     const model=avatars.get(id)
@@ -306,6 +310,7 @@ export function startVisit(lab) {
     bodies.start()
     camera.updateMatrixWorld()
     visitors.start()
+    nearby.length=0
     for (const peer of lab.mesh.peers.values()) {
       const p = peer.pose
       if (!p) continue
@@ -343,6 +348,11 @@ export function startVisit(lab) {
         bodies.add(root,distance)
         root.scale.z=1
       }
+      if (feet && root.visible && distance<6.5 && (!character||character.body.visible)) {
+        model.distance=distance
+        model.floor=from.floor+(to.floor-from.floor)*fraction
+        if(root.position.z-model.floor<2/3)nearby.push(model)
+      }
       if (!labels) continue
       point.copy(root.position)
       point.z += 1.91-.5*crouch
@@ -363,6 +373,16 @@ export function startVisit(lab) {
         img.referrerPolicy = 'no-referrer'
         img.src = peer.picture
       }
+    }
+    nearby.sort((a,b)=>a.distance-b.distance)
+    feet?.fill(0)
+    for(let i=0;i<nearby.length && i*4<feet.length;i++){
+      const {root,distance,floor}=nearby[i]
+      const j=i*4
+      feet[j]=root.position.x
+      feet[j+1]=root.position.y
+      feet[j+2]=floor
+      feet[j+3]=Math.min(1,6.5-distance)*Math.max(0,1-Math.max(0,root.position.z-floor)*1.5)
     }
     bodies.finish()
     if (visitors.finish()) moving=true

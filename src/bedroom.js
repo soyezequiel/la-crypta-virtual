@@ -32,7 +32,7 @@ function cloth(nx,ny,point){
 export function bedroom(scene,home){
   // Local X runs from the headboard to the foot. The aisle is on +Y.
   const {box,add,rod,lathe,oval,tube,build}=fixture(scene,home,'Dormitorio · cama y mesa de luz',
-    [6.52,4.11,0],0,13,[.35,.292,.235],[.165,.113,.091],'#define BEDROOM\n'+finish)
+    [6.52,4.11,0],0,13,[.35,.292,.235],[.165,.113,.091],finish,true)
   const wood=0x884628,trim=0x603821,brass=0xd69e54,sheet=0xfff6e4,teal=0x387276
   for(const y of [-.437,.437]){
     for(const x of [.099,1.95])box([x,y,.135],[.078,.078,.27],trim,.006,walnut)

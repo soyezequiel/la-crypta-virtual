@@ -17,9 +17,10 @@ function bindStride(bones,turn,side,sign,{armSwing,armRest=0}) {
     const rest=restAngle*(1-down)
     const gesture=voice*(.6+.4*Math.sin(clock*4.2+sign))*(1-walk)*(1-down)
     const sway=.018*Math.sin(clock*1.83+sign)*(1-walk)
-    const roll=.028*walk+.78*down+.22*crouch-rest+.045*gesture
+    // Bring the elbows in and turn the forearms toward the lap when seated.
+    const roll=.028*walk+.78*down+.22*crouch-rest+.045*gesture-.12*sitting
     turn(Arm,sign*arm*(armSwing+.15*run)+.05+sway-.6*crouch-.34*sitting-.08*gesture,-sign*.05,sign*roll)
-    turn(Forearm,-.12-.16*walk-.57*run+sign*.09*arm-.26*down-.75*crouch-.78*sitting-.25*gesture,0,-sign*.08*rest)
+    turn(Forearm,-.12-.16*walk-.57*run+sign*.09*arm-.26*down-.75*crouch-.36*sitting-.25*gesture,-sign*.69*sitting,-sign*.08*rest)
     turn(Hand,-.05*walk+.018*Math.sin(clock*2+sign))
     const leg=sitting?seatedLeg:squat(crouch,sign*step,foot.lift,foot.travel,gait.rise,foot.height)
     const lateral=(foot.side-shift)*1.48

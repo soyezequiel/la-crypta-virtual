@@ -2,7 +2,7 @@ import * as T from 'three'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {clone} from 'three/addons/utils/SkeletonUtils.js'
 import {basicRig,baseCloth} from './basic-rig.js'
-import {baseSkin,basicShader} from './colors.js'
+import {baseSkin,basicShader,visitorLighting} from './colors.js'
 import {bindCloth,clothShader,clothTexture,garment} from './cloth.js'
 import {visitor} from './avatars/visitor.js'
 
@@ -11,13 +11,14 @@ const upright=new T.Matrix4().makeRotationFromEuler(new T.Euler(Math.PI/2,0,Math
 
 // Each instance uses one row of the texture. The GLB has identity bind matrices,
 // two weights per vertex and UV masks for clothing and skin respectively.
-function material(poses,drape) {
+function material(poses,drape,night={value:0}) {
   return new T.ShaderMaterial({
     vertexColors:true,side:T.DoubleSide,
-    uniforms:{poses:{value:poses},drape:{value:drape},cloth:{value:new T.Color(baseCloth)},complexion:{value:new T.Color(baseSkin)}},
+    uniforms:{night,poses:{value:poses},drape:{value:drape},cloth:{value:new T.Color(baseCloth)},complexion:{value:new T.Color(baseSkin)}},
     vertexShader:`
       uniform highp sampler2D poses;
       ${basicShader}
+      ${visitorLighting}
       ${clothShader}
       attribute vec3 skinTone;
       attribute vec4 skinIndex,skinWeight;
@@ -34,7 +35,7 @@ function material(poses,drape) {
         vec3 p=position,direction=normal;
         deformCloth(p,direction,gl_InstanceID);
         n=normalMatrix*mat3(m)*direction;
-        tint=dress(color.rgb,uv,instanceColor,skinTone);
+        tint=dress(color.rgb,uv,instanceColor,skinTone)*visitorLight(instanceMatrix[3].y);
         gl_Position=projectionMatrix*modelViewMatrix*m*vec4(p,1.);
       }`,
     fragmentShader:`
@@ -108,7 +109,7 @@ export function basicBatch(game,name='Visitantes') {
       poses=new T.DataTexture(new Float32Array(width*capacity*4),width,capacity,T.RGBAFormat,T.FloatType)
       bindCloth(source,visitor.clothing)
       drape=clothTexture(capacity)
-      mesh=new T.InstancedMesh(source.geometry,material(poses,drape),capacity)
+      mesh=new T.InstancedMesh(source.geometry,material(poses,drape,game.viewer.u?.night),capacity)
       skinTones=new T.InstancedBufferAttribute(new Float32Array(capacity*3),3).setUsage(T.DynamicDrawUsage)
       mesh.geometry.setAttribute('skinTone',skinTones)
       mesh.name=name

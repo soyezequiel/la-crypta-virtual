@@ -2,6 +2,12 @@ import * as T from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 
+// Exterior finishes share a program. Keep the common plain and furniture
+// passes free of the garden-specific texture and discard paths.
+const finishes=['plain','rusted-bowl','washed-board','soil','shoot','pot-shadow','moss',
+  'vine','terracotta','chain','hearth-split','hot-coal','burning-bark']
+const finishCodes=finishes.map((name,i)=>'const int '+name.replace('-','_').toUpperCase()+'='+i+';').join('\n')
+
 // Group fittings by their moving parent. All coordinates are in the exported rest pose.
 export function workshop(scene,doors,night,weathering,panoramas=null){
  const batches=new Map()
@@ -49,9 +55,10 @@ export function workshop(scene,doors,night,weathering,panoramas=null){
  function finish(){
    const supports=[]
    for(const {parent,furniture,map,finish,geos} of batches.values()){
+    const coating=finishes.indexOf(finish)
     const mat=new T.ShaderMaterial({
-      uniforms:{art:{value:map},night,weathering,panoramas,party:doors.party||{value:1},neon:doors.neon,fireHeat:doors.fireHeat||{value:0},firePoint:doors.firePoint||{value:new T.Vector4(2.56,26.57,2.06,1)}},side:T.DoubleSide,
-     defines:{PORTAL_FITTINGS:parent==='main',FURNITURE:!!panoramas,GLASS_TOP:finish==='glass'},
+      uniforms:{coating:{value:coating},hasArt:{value:!!map},art:{value:map},night,weathering,panoramas,party:doors.party||{value:1},neon:doors.neon,fireHeat:doors.fireHeat||{value:0},firePoint:doors.firePoint||{value:new T.Vector4(2.56,26.57,2.06,1)}},side:T.DoubleSide,
+     defines:{COATED:coating>0,PRINTED:coating<=0&&!!map,PORTAL_FITTINGS:parent==='main',FURNITURE:!!panoramas,GLASS_TOP:finish==='glass'},
      vertexShader:`attribute vec4 pigment;
      varying vec4 paint; varying vec3 wp,N; varying vec2 st;
      #ifdef PORTAL_FITTINGS
@@ -65,6 +72,11 @@ export function workshop(scene,doors,night,weathering,panoramas=null){
       wp=(modelMatrix*vec4(position,1.)).xyz;
       gl_Position=projectionMatrix*viewMatrix*vec4(wp,1.);}`,
       fragmentShader:`uniform sampler2D art,weathering,panoramas; uniform float night,party,neon,fireHeat; uniform vec4 firePoint;
+     #ifdef COATED
+       ${finishCodes}
+       uniform int coating;
+       uniform bool hasArt;
+     #endif
      layout(location=1) out vec4 props;
      varying vec4 paint; varying vec3 wp,N; varying vec2 st;
      #ifdef PORTAL_FITTINGS
@@ -72,13 +84,24 @@ export function workshop(scene,doors,night,weathering,panoramas=null){
      #endif
      void main(){
        vec3 base=paint.rgb,n=normalize(N)*(gl_FrontFacing?1.:-1.);
-       ${finish==='rusted-bowl'?`
+       #ifdef COATED
+       vec4 tex=vec4(1.);
+       if(coating==RUSTED_BOWL){
          vec2 sheet=vec2(abs(fract(st.x*3.)*2.-1.),st.y*.66+.06);
          vec3 oxide=texture(art,.012+.475*sheet).rgb;
          base*=mix(oxide,vec3(dot(oxide,vec3(.35,.51,.14))),.39);
          base*=.79+.48*texture(weathering,wp.xz*1.4+wp.y*.43).r;
-       `:map?'vec4 tex=texture(art,st); if(tex.a<.43)discard;base*=tex.rgb;':''}
-       ${finish==='washed-board'?'base=mix(vec3(.64,.62,.57),base,.23);':''}
+       }else if(hasArt){
+         tex=texture(art,st);
+         if(tex.a<.43)discard;
+         base*=tex.rgb;
+       }
+       if(coating==WASHED_BOARD)base=mix(vec3(.64,.62,.57),base,.23);
+       #elif defined(PRINTED)
+       vec4 tex=texture(art,st);
+       if(tex.a<.43)discard;
+       base*=tex.rgb;
+       #endif
        float exterior=(wp.y<.32||wp.y>17.32||wp.y>12.99&&wp.x<6.39||wp.z<3.&&wp.y<3.25&&wp.x<2.9)?1.:0.;
        float shade=.36+.36*n.z+.44*max(0.,dot(n,normalize(vec3(.2,-.7,.45))));
        vec3 light=mix(vec3(.48,.396,.32),vec3(1.15,1.13,1.12)*(.51+shade),exterior);
@@ -100,6 +123,10 @@ export function workshop(scene,doors,night,weathering,panoramas=null){
          }
          if(wp.y>24.&&wp.y<32.){
            moon+=neon*vec3(.68,.84,1.)*exp(-1.85*length(wp-vec3(9.96,28.92,2.86)));
+           if(wp.x>9.5){
+             vec3 delta=wp-vec3(9.76,27.51,2.96);
+             moon+=vec3(.13,.16,.21)*exp(-1.18*dot(delta,delta));
+           }
          }
          light=mix(light,mix(vec3(.41,.303,.205),moon,exterior),night);
        }
@@ -107,7 +134,9 @@ export function workshop(scene,doors,night,weathering,panoramas=null){
        if(wp.y>3.36&&wp.y<3.55&&wp.x<2.75&&wp.z<2.25)light*=1.53;
        float spec=.067*pow(max(0.,dot(h,n)),26.);
        float grit=fract(sin(dot(floor(wp*630.),vec3(57.26,7.81,51.15)))*4312.4);
-       ${finish==='soil'?`
+       float roughness=.51;
+       #ifdef COATED
+       if(coating==SOIL){
          vec2 bed=(st-.5)*2.16;
          float rim=length(bed)+.086*sin(wp.y*13.)+.064*sin(wp.x*19.);
          if(rim+.115*grit>1.)discard;
@@ -117,35 +146,35 @@ export function workshop(scene,doors,night,weathering,panoramas=null){
          float contact=min(dot(pile,pile),min(dot(stump,stump),dot(charred,charred)));
          base*=.25+.75*smoothstep(.25,2.1,contact);
          spec=0.;
-       `:''}
-       float roughness=.51;
-       ${finish==='shoot'?`
+       }
+       if(coating==SHOOT){
          base=paint.rgb*(.09+3.12*tex.g)*(.39+.7*smoothstep(1.33,1.94,wp.z));
          spec*=.17;
          roughness=.74;
-       `:''}
-       ${finish==='pot-shadow'?`
+       }
+       if(coating==POT_SHADOW){
          if(length(st-.5)>.39+.11*grit)discard;
          spec=0.;
-       `:''}
-       ${finish==='moss'?`
+       }
+       if(coating==MOSS){
          float moss=texture(weathering,vec2(wp.y*1.7,wp.z*2.+wp.x*1.3)).g;
          base*=.16+.45*grit+2.15*moss;
          if(wp.z<1.5)base*=mix(vec3(.19,.39,.12),vec3(.92,.74,.6),smoothstep(.14,.29,moss));
          spec*=.09;
          roughness=.91;
-       `:''}
-       ${finish==='vine'?`
+       }
+       if(coating==VINE){
          spec*=.06;
          roughness=.87;
          base*=.84+.27*grit;
-       `:''}
-       ${finish==='terracotta'?`
+       }
+       if(coating==TERRACOTTA){
          base*=.47+1.53*texture(weathering,wp.yz*2.+wp.x).g+.14*grit;
          base*=.52+.48*smoothstep(.0,.56,st.y);
          spec*=.18;
          roughness=.75;
-       `:''}
+       }
+       #endif
        #ifdef FURNITURE
          // The upper balcony sits above the enclosed service yard.
          if(wp.z>6.&&wp.y>15.14)light=mix(vec3(.94,1.,1.07),vec3(.17,.14,.115),night);
@@ -163,34 +192,36 @@ export function workshop(scene,doors,night,weathering,panoramas=null){
        #endif
        float power=wp.x>9.8&&abs(wp.y-28.92)<.56?neon:1.;
        vec3 col=(base*(.85+.27*grit)+spec)*light+base*paint.w*power;
-       ${finish==='rusted-bowl'?`
+       #ifdef COATED
+       if(coating==RUSTED_BOWL){
          float cut=smoothstep(-.05,-.026,wp.z-firePoint.z);
          col=light*(base*(.78+.19*n.z)+.007+.016*pow(max(0.,dot(n,h)),25.)+cut*.012);
          roughness=.79;
-       `:''}
-       ${finish==='chain'?`
+       }
+       if(coating==CHAIN){
          vec3 reflected=reflect(-normalize(cameraPosition-wp),n);
          float sky=smoothstep(.04,.72,reflected.z);
          col=light*(base*(.18+.61*sky)+.30*pow(max(0.,dot(n,h)),45.));
          roughness=.32;
-       `:''}
-       ${finish==='hearth-split'?`
+       }
+       if(coating==HEARTH_SPLIT){
          vec2 uv=wp.xy*5.+wp.z*vec2(3.,.8);
          float burn=1.-smoothstep(-.07,.085,wp.z-firePoint.z+.065*texture(weathering,uv).r);
          col=mix(col,vec3(.017,.014,.013)*light,burn*.91);
          roughness=.86;
-       `:''}
-       ${finish==='hot-coal'||finish==='burning-bark'?`
+       }
+       if(coating==HOT_COAL||coating==BURNING_BARK){
          float fissure=smoothstep(.007,.19,base.r-1.43*base.g);
          float crust=dot(base,vec3(.26,.63,.11));
-         float under=${finish==='hot-coal'?'(1.-smoothstep(-.25,.64,n.z))':'(1.-smoothstep(.52,.60,st.y))'};
+         float under=coating==HOT_COAL?(1.-smoothstep(-.25,.64,n.z)):(1.-smoothstep(.52,.60,st.y));
          float pockets=texture(weathering,wp.xz*4.+wp.y*vec2(.62,2.71)).r;
-         float heat=${finish==='burning-bark'?'fissure*(1.-smoothstep(.59,.81,st.y))':'fissure'}
+         float heat=(coating==BURNING_BARK?fissure*(1.-smoothstep(.59,.81,st.y)):fissure)
            +under*(1.-smoothstep(.025,.17,crust))*(.08+.57*smoothstep(.16,.54,pockets));
          col=base*light*(.82+.17*n.z)+vec3(.025,.021,.019)*smoothstep(.07,.36,crust);
          col+=vec3(4.1,.065,.016)*heat+vec3(1.5,.62,.08)*heat*heat;
          roughness=.89;
-       `:''}
+       }
+       #endif
        #ifdef PORTAL_FITTINGS
          // Keep the wear fixed to the ironwork through the entire swing.
          vec2 uv=rest.yz+rest.x*vec2(.33,.7);

@@ -1,4 +1,5 @@
 export const maps = ['dark_wood','dirty_concrete','brick_wall_006','grass_ground','red_brick_03']
+export const surfaceFiles=['radiance.png','probes.jpg',...maps.flatMap(m=>[m+'.jpg',m+'-nr.jpg'])]
 
 export function trimPlants(c,vertices,index,onTip){
   const hi=c.lo.map((x,j)=>x+c.size[j])

@@ -43,13 +43,13 @@ export function glassJar(scene,home,base){
  function contents(u,z){u.oval([0,0,z],[.061,.061,.074],0xcc903b,0,0,24)}
  lid(shell,.246-half);contents(shell,.084-half)
  shell.build(group)
- for(const mesh of group.children)if(mesh.material.transparent)mesh.material.defines.JAR_GLASS=1
+ for(const mesh of group.children)if(mesh.material.transparent)mesh.material.uniforms.jarGlass.value=1
 
  function piece(name,offset,mass,h,r,shape,draw,surface='glass'){
    const body=new T.Group(),u=make(name)
    body.name=name
    draw(u);u.build(body);root.add(body)
-   if(surface==='glass')body.children[0].material.defines.JAR_GLASS=2
+   if(surface==='glass')body.children[0].material.uniforms.jarGlass.value=2
    parts.push({group:body,offset,mass,h,r,shape,surface})
  }
  const at=z=>new T.Vector3(0,0,z-half)

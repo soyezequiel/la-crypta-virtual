@@ -108,7 +108,8 @@ export function fireEffects(scene,camera,night,rand){
   fire.add(flame,smoke,sparks)
   scene.add(fire)
   camera.layers.enable(1)
-  const bounds=new T.Box3(new T.Vector3(1.95,25.87,1.98),new T.Vector3(3.84,27.38,4.22))
+  // Include wind drift, the camera-facing quad corners and the stoked plume.
+  const bounds=new T.Box3(new T.Vector3(1.6,25.5,1.9),new T.Vector3(3.98,27.64,4.52))
   const original=bounds.clone(),base=fire.position.clone(),target=new T.Vector3(2.56,26.57,2.06)
   const frustum=new T.Frustum(),projection=new T.Matrix4()
   let last=0,stoked=-Infinity
@@ -126,16 +127,20 @@ export function fireEffects(scene,camera,night,rand){
     update(now,enabled=true){
       if(!enabled||this.hidden){fire.visible=false;return false}
       frustum.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))
-      fire.visible=camera.position.distanceToSquared(fire.position)<95&&frustum.intersectsBox(bounds)
-      if(!fire.visible||now-last<42)return false
+      const entering=!fire.visible
+      fire.visible=frustum.intersectsBox(bounds)
+      if(!fire.visible||!entering&&now-last<42)return false
       uniforms.time.value=now*.001
       const age=Math.max(0,(now-stoked)*.001)
       sparks.visible=!calm&&age<1.1
       uniforms.heat.value=(1-Math.exp(-age*16))*Math.exp(-age*.79)
       last=now
-      return true
+      // Keep the fire in distant views without forcing continuous redraws
+      // in rooms behind it. Camera movement still advances the particles.
+      return this.animating
     },
     get heat(){return fire.visible?uniforms.heat.value:0},
-    get visible(){return fire.visible}
+    get visible(){return fire.visible},
+    get animating(){return fire.visible&&camera.position.distanceToSquared(fire.position)<95}
   }
 }

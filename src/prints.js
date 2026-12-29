@@ -1,7 +1,8 @@
 import * as T from 'three'
+import {MapLoader} from './texture-upload.js'
 
 export async function maps(regions){
- const loader=new T.TextureLoader()
+ const loader=new MapLoader()
  return Object.fromEntries(await Promise.all(Object.entries(regions).map(async ([k,url])=>{
    const t=await loader.loadAsync(url)
    t.colorSpace=T.SRGBColorSpace

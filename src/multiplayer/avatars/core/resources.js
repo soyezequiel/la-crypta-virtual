@@ -18,6 +18,7 @@ async function prepare(definition) {
     if(!mesh.material.map) throw Error(definition.id+' · atlas')
     bindCloth(mesh,definition.clothing)
     const maps=surface(mesh.material)
+    if(definition.clothing.dye) maps.defines.SHIRT_CONTOUR=1
     const material=skin(maps)
     mesh.material.dispose()
     mesh.material=material

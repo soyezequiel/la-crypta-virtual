@@ -86,7 +86,7 @@ function muralWall(f,art,home){
  box([8.776,34.738,1.709],[.301,.163,.192],0xddd9d0,.018)
  f.build()
  const {material}=home.clusters.find(({m})=>m.material.uniforms?.art?.value===art.marca).m
- material.defines.MURAL=1
+ material.uniforms.mural.value=true
  material.uniforms.wideArt={value:art.mural}
  material.uniforms.toWide={value:toWide}
 }

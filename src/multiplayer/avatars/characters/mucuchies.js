@@ -12,6 +12,7 @@ export default {
   },
   clothing:{
     type:'shirt',
+    dye:{hem:.903,collar:1.478},
     torso:{top:1.403,bottom:.922,rx:.238,rz:.196},
     sleeve:{top:1.394,bottom:1.134,rx:.106,rz:.131,shoulder:.218,reach:.107}
   }

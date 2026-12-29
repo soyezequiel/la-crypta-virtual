@@ -1,5 +1,5 @@
 import * as T from 'three'
-import {shirtShader} from './colors.js'
+import {shirtShader,visitorLighting} from './colors.js'
 import {clothShader} from './cloth.js'
 
 // The room and the fitting preview replace the GLB material. Keep the embedded
@@ -49,7 +49,7 @@ export const surfaceShader=`
 // The house renderer writes both linear color and view-space normals.
 export function skin(maps) {
   return new T.ShaderMaterial({
-    uniforms:{...maps.uniforms,shirt:{value:new T.Vector4(0,0,0,0)},drape:{value:null}},side:T.DoubleSide,vertexColors:true,
+    uniforms:{...maps.uniforms,shirt:{value:new T.Vector4(0,0,0,0)},drape:{value:null},night:{value:0}},side:T.DoubleSide,vertexColors:true,
     defines:{USE_UV1:1,...maps.defines},
     vertexShader:`
       #include <skinning_pars_vertex>
@@ -61,10 +61,11 @@ export function skin(maps) {
       varying float fabric;
       varying vec3 occlusion;
       varying vec3 n;
+      ${visitorLighting}
       void main() {
         st=uv;
         fabric=uv1.x;
-        occlusion=color.rgb;
+        occlusion=color.rgb*visitorLight(modelMatrix[3].y);
         #include <skinbase_vertex>
         #include <beginnormal_vertex>
         #include <begin_vertex>

@@ -155,6 +155,31 @@ async function check(id,entry) {
   const first=a.body.getObjectByName(model),second=b.body.getObjectByName(model)
   assert(first.isSkinnedMesh && second.isSkinnedMesh)
   validateMesh(entry,first)
+  if(entry.clothing.dye) {
+    // A logo may split the UVs, but never the cloth or its deformation.
+    const {position,uv1,clothUV}=first.geometry.attributes
+    const {dye,torso}=entry.clothing
+    assert.equal(first.material.defines.SHIRT_CONTOUR,1)
+    const seam=new Map()
+    let chest=0
+    for(let i=0;i<position.count;i++) {
+      const x=position.getX(i),y=position.getY(i),z=position.getZ(i)
+      const weight=uv1.getX(i)
+      assert(weight>=0 && weight<=1)
+      if(y<dye.hem || y>dye.collar) assert(weight<.5,id+' dye outside garment')
+      if(clothUV.getX(i)) assert(weight>=.5)
+      if(y<dye.hem || y>dye.collar) continue
+      const key=x+','+y+','+z
+      if(seam.has(key)) assert.equal(weight,seam.get(key),id+' split dye seam')
+      else seam.set(key,weight)
+      if(Math.abs(x)<torso.rx && z>0 && z<torso.rz*1.5 &&
+         y>dye.hem+.05 && y<torso.top-.02) {
+        assert(weight>.516,id+' gap in chest mask')
+        chest++
+      }
+    }
+    assert(chest>50,id+' missing torso')
+  }
   if(expected) assert.equal(first.skeleton.bones.length,expected[1])
   assert.equal(first.geometry,second.geometry)
   assert.equal(first.material,second.material)
@@ -237,6 +262,20 @@ async function check(id,entry) {
     const drop=head.z-point('Head').z
     assert(drop>=.37*amount-.005 && drop<=.56*amount+.005,id+' head height')
   }
+  // Seated hands should move in from the elbows and forward over the lap.
+  root.sitting=true
+  game.viewer.u={night:{value:1}}
+  b.update(root,3,false,0,0,now+100,game)
+  if(expected)for(const side of ['L','R']){
+    const hand=point('Hand'+side),elbow=point('Forearm'+side)
+    assert(Math.abs(hand.x)<Math.abs(elbow.x) && hand.y>elbow.y,id+' seated '+side)
+  }
+  second.onBeforeRender()
+  assert.equal(second.material.uniforms.night.value,1)
+  first.onBeforeRender()
+  assert.equal(first.material.uniforms.night.value,0)
+  delete game.viewer.u
+  delete root.sitting
   root.position.set(0,7,0)
   a.update(root,3,false,0,0,9000,game)
   assert(!a.body.visible)

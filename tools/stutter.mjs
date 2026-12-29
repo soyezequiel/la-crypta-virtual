@@ -2,10 +2,23 @@
 import {launchTestBrowser} from './test-browser.mjs'
 import assert from 'node:assert/strict'
 
-const server=await preview({build:{outDir:process.argv[2]||'dist'},preview:{host:'127.0.0.1',port:0}})
+const desktop=process.argv.includes('--desktop')
+const outDir=process.argv.slice(2).find(arg=>!arg.startsWith('--'))||'dist'
+const server=await preview({build:{outDir},preview:{host:'127.0.0.1',port:0}})
 const browser=await launchTestBrowser()
 try{
- const p=await browser.newPage({viewport:{width:844,height:390},deviceScaleFactor:3,isMobile:true,hasTouch:true})
+ const p=await browser.newPage(desktop?{viewport:{width:1440,height:1012}}:
+   {viewport:{width:844,height:390},deviceScaleFactor:3,isMobile:true,hasTouch:true})
+ const client=await p.context().newCDPSession(p)
+ await client.send('Network.enable')
+ await client.send('Network.setBlockedURLs',{urls:['https://*','wss://*']})
+ await p.addInitScript(()=>{
+   new MutationObserver((_,observer)=>{
+     if(!document.body?.classList.contains('ready'))return
+     window.menuReady=Math.round(performance.now())
+     observer.disconnect()
+   }).observe(document,{subtree:true,attributes:true,attributeFilter:['class']})
+ })
  const errors=[]
  p.on('pageerror',e=>errors.push(e.message))
  p.on('console',m=>{if(/GL_INVALID|Shader Error|FRAMEBUFFER_INCOMPLETE|CONTEXT_LOST/.test(m.text()))errors.push(m.text())})
@@ -43,7 +56,7 @@ try{
      times.sort((a,b)=>a-b)
      return {median:times[n>>1],p95:times[Math.floor(n*.95)],max:times[n-1],peak,MB:+(bytes/1e6).toFixed(2),updatedBytesPerFrame:Math.round(updates/n),textures,shaders,tris:Math.round(tris/n),calls:Math.round(calls/n)}
    }
-   const out={ready:Math.round(performance.now()),gpu:r.info.memory}
+   const out={quality:v.quality,menu:window.menuReady,ready:Math.round(performance.now()),gpu:r.info.memory}
    sync()
    for(const id of [4,40,49,47,82]){
      go(id)

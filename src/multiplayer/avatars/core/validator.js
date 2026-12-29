@@ -1,6 +1,6 @@
 /**
  * @typedef {{top:number,bottom:number,rx:number,rz:number}} Panel
- * @typedef {{type:'shirt',torso:Panel,sleeve:Panel & {shoulder:number,reach:number}}} Shirt
+ * @typedef {{type:'shirt',dye?:{hem:number,collar:number,backRise?:number},torso:Panel,sleeve:Panel & {shoulder:number,reach:number}}} Shirt
  * @typedef {{type:'fixed'|'segmented'}|{type:'partial',pitch:number,yaw:number}} Neck
  * @typedef {object} AvatarDefinition
  * @property {string} id Stable signed value
@@ -56,7 +56,9 @@ export function validateDefinition(definition) {
   check(neck?.type==='partial' ? fraction(neck.pitch) && fraction(neck.yaw) :
     ['fixed','segmented'].includes(neck?.type) && neck.pitch===undefined && neck.yaw===undefined,'neck')
   check(Number.isSafeInteger(tailBones) && tailBones>=0,'tailBones')
-  const {torso,sleeve}=clothing??{}
+  const {torso,sleeve,dye}=clothing??{}
+  if(dye) check(positive(dye.hem) && positive(dye.collar) &&
+    (dye.backRise===undefined || positive(dye.backRise)) && dye.hem+(dye.backRise??0)<dye.collar,'clothing.dye')
   check(clothing?.type==='shirt' && panel(torso) && panel(sleeve) && positive(sleeve.shoulder) && Number.isFinite(sleeve.reach),'clothing')
 }
 

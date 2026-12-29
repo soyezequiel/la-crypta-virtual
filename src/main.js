@@ -39,7 +39,8 @@ import {entrance} from './entrance'
 import {garden,gallery} from './artwork'
 import {outside,service} from './exteriors'
 import * as T from 'three'
-import { loadHouse,get } from './house'
+import { loadHouse,get,houseProgram } from './house'
+import { warmMaterials } from './warm-materials.js'
 import { Doors } from './doors'
 import { Walker } from './walk'
 import {fleet,reflection} from './vehicles'
@@ -94,6 +95,7 @@ async function start(){
   const renderer=new T.WebGLRenderer({canvas:$('#world'),powerPreference:'high-performance'})
   const {initial,recommended,software,automatic}=graphicsSettings(renderer.getContext())
   const camera=new T.PerspectiveCamera(65,innerWidth/innerHeight,.03,120)
+  const warm=warmMaterials(renderer,camera,houseProgram)
   const [home,views,spans,sight,clearance,slope,models,woodpileMaps,kitchenArt,paintings,yardArt,bytes]=await Promise.all([
     loadHouse(scene,p=>$('#progress').value=p,initial),
     get('views.json').then(r=>r.json()),get('walk.bin').then(r=>r.arrayBuffer()),
@@ -150,7 +152,7 @@ async function start(){
   // phases, before attaching controls or starting the simulation.
   const advance=async value=>{
     $('#progress').value=value
-    await new Promise(resolve=>requestAnimationFrame(resolve))
+    await (globalThis.scheduler?.yield?.()??new Promise(resolve=>setTimeout(resolve,0)))
   }
   home.bottles=[];home.taps=[]
   powderRoom(scene,home,paintings.calcos)
@@ -248,7 +250,7 @@ async function start(){
   for(const item of extras)viewer.addStatic(item.m,item.bounds,item)
   for(const m of scene.children)if(m.userData.street)viewer.addStatic(m)
   let trafficChanged=false
-  const details=reception(scene)
+  for(const mesh of reception(scene).children)viewer.addStatic(mesh)
   let shadowTime=0,refreshPending=false
   let cut=true,last=performance.now()
   const layout=gardenLayout(scene,home,walker,sound,viewer,$('#party'),plan)
@@ -343,8 +345,6 @@ async function start(){
       // pass active until it stops, even when the shadow map is refreshed.
       if(doorChanged&&viewer.quality==='high')cut=true
     }
-    const pos=camera.position
-    details.visible=pos.z<3.16 && pos.y<13.38 && pos.x<4.75
     sound.update()
     home.breeze.value=sound.breeze
     probe?.mark('audio')
@@ -376,14 +376,15 @@ async function start(){
     if(++window.crypta.frames===2&&!test){$('#loading').hidden=true;$('#menu').hidden=false;document.body.classList.add('ready')}
     const moving=state.active&&(walker.walking||walker.velocity.lengthSq()||
       walker.lift||walker.vz||walker.settling||refreshPending||doors.list.some(d=>!d.blocked&&d.t!==Number(d.open)))
-    scheduled=Boolean(test||visitors||kicking||table.moving||streak||writing||brewing||bottlesMoving||moving||!viewer.settled||smoke.visible||pc.visible)
+    scheduled=Boolean(test||visitors||kicking||table.moving||streak||writing||brewing||bottlesMoving||moving||!viewer.settled||smoke.animating||pc.visible)
     measure?.(now,renderer.info.render.frame!==before,state.active&&scheduled,viewer)
     if(scheduled)requestAnimationFrame(draw)
     else if(pendingTextures.size)flushTextures()
   }
   $('#progress').value=92
   $('#status').textContent='Encendiendo las luces'
-  await viewer.prepare()
+  await warm.ready
+  try{await viewer.prepare()}finally{warm.dispose()}
   $('#status').textContent='Preparando Villanueva'
   $('#progress').value=96
   await new Promise(resolve=>requestAnimationFrame(resolve))

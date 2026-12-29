@@ -258,9 +258,69 @@ function wallMesh(kit,{wood},rand){
   }
 }
 
+// The shoots bend out over the mural. A separate seed keeps their fine detail
+// independent of the canopy layout and the tree that follows it.
+function bougainvillea(kit,crowns,shoots){
+ const rand=seed(3702),colors=[0x9c307e,0xbc408f,0xd263ad,0xd789c2]
+ const batches=new Map()
+ function patch(color,points,faces){
+   if(!batches.has(color))batches.set(color,{positions:[],indices:[]})
+   const {positions,indices}=batches.get(color),offset=positions.length/3
+   for(const p of points)positions.push(p.x,p.y,p.z)
+   for(const i of faces)indices.push(i+offset)
+ }
+ function stem(base,tip,r){
+   const d=tip.clone().sub(base).normalize()
+   const side=vec(0,0,1).cross(d).setLength(r),across=d.cross(side)
+   patch(0x586035,[base.clone().sub(side),base.clone().add(side),tip,
+     base.clone().sub(across),base.clone().add(across)],[0,1,2,3,4,2])
+ }
+ for(const [root,end] of shoots){
+   const fork=end.clone().add(vec(.12*rand()-.06,.082,.018+rand()*.057))
+   stem(root,fork,.006)
+   for(const sign of [-1,1]){
+     crowns[1].leaf(fork,vec(.022,.062,.022*sign),
+       vec(sign*(.06+.047*rand()),-.033,-.034-.068*rand()),2,.008)
+   }
+   const count=2+Math.floor(rand()*3),phase=rand()*tau
+   for(let j=0;j<count;j++){
+     const a=phase+j*tau/count,reach=.023+.038*rand()
+     const base=end.clone().add(vec(reach*Math.cos(a),.045*rand(),reach*Math.sin(a)))
+     stem(fork,base,.003)
+     const out=vec(1.3*rand()-.77,-1,1.26*rand()-.91).normalize()
+     const side=vec(-out.y,out.x,0).normalize(),up=out.clone().cross(side)
+     const radial=t=>side.clone().multiplyScalar(Math.cos(t)).addScaledVector(up,Math.sin(t))
+     // Three papery bracts cup a tiny ivory flower. The raised edges and
+     // off-centre tips break the silhouette even in a grazing view.
+     const size=.029+rand()*.017
+     for(let k=0;k<3;k++){
+       const angle=a+k*tau/3+.27*rand(),len=size*(.84+.32*rand())
+       const along=radial(angle),cross=radial(angle+tau/4)
+       const fold=(u,v,h)=>base.clone().addScaledVector(along,u*len)
+         .addScaledVector(cross,v*len).addScaledVector(out,h*len)
+       patch(colors[Math.floor(rand()*colors.length)],[
+         base,fold(.31,-.43,.48),fold(.32,0,.26),fold(.3,.39,.54),
+         fold(.68,-.33,.62),fold(.65,0,.45),fold(.72,.28,.68),fold(1,.15*rand()-.1,.4+.48*rand())
+       ],[0,1,2,0,2,3,1,4,2,4,5,2,2,5,3,5,6,3,4,7,5,5,7,6])
+     }
+     const bud=base.clone().addScaledVector(out,.017)
+     const rim=Array.from({length:5},(_,i)=>bud.clone().addScaledVector(radial(i*tau/5),.005))
+     patch(0xffebc1,[base,...rim],[0,2,1,0,3,2,0,4,3,0,5,4,0,1,5,1,2,3,1,3,4,1,4,5])
+   }
+ }
+ for(const [color,{positions,indices}] of batches){
+   const g=new T.BufferGeometry()
+   g.setAttribute('position',new T.Float32BufferAttribute(positions,3))
+   g.setAttribute('uv',new T.BufferAttribute(new Float32Array(positions.length/3*2),2))
+   g.setIndex(indices)
+   g.computeVertexNormals()
+   kit.add(g,origin,color)
+ }
+}
+
 // Ground cover of the left return and the bougainvillea above the painted back wall.
 function backGarden(kit,{wood,ivy},rand){
- const crowns=[surface(),surface(),surface()]
+ const crowns=[surface(),surface(),surface()],shoots=[]
  const tints=[0x708d5e,0x9aaf6c,0x588655]
  function clump(x,y,z,r,count){
    for(let j=0;j<count;j++){
@@ -281,10 +341,10 @@ function backGarden(kit,{wood,ivy},rand){
     clump(x,y+.219,z,.416,88)
     if(i%2===0)clump(x,y+.45,z+.193,.527,102)
     if(i<15){
-      for(let j=0;j<4;j++)kit.bead([x+rand()*.256,y-.21-rand()*.28,z-.278+rand()*.383],
-        [.048,.057,.042],j%3===0?0xb63f9a:0xca6aa6)
+      for(let j=0;j<4;j++)shoots.push([vec(x,y+.1,z),vec(x+rand()*.256,y-.21-rand()*.28,z-.19+rand()*.56)])
     }
  }
+ bougainvillea(kit,crowns,shoots)
  for(let i=0;i<23;i++){
    const a=rand()*tau,r=.565+rand()*.865
    clump(1.304+r*Math.cos(a),36.28+r*Math.sin(a),5.675+r*.46+.57*rand(),.911,158)

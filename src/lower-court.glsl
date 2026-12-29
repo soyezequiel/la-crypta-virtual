@@ -1,5 +1,6 @@
 uniform sampler2D grain,art;
 uniform float night;
+uniform bool hasDecal;
 varying vec4 tint;
 varying vec3 wp,N;
 varying vec2 st;
@@ -22,11 +23,11 @@ void main(){
  vec2 uv=abs(n.z)>.7?wp.xy:vec2(abs(n.x)>.7?wp.y:wp.x,wp.z);
  float a=texture(grain,uv*.54).g,b=texture(grain,uv*1.71).r;
  float grit=texture(grain,uv*6.1).r,rough=.48,ao=1.;
- #ifdef DECAL
+ if(hasDecal){
    vec4 ink=texture(art,st);
    if(ink.a<.42)discard;
    base*=ink.rgb;
- #endif
+ }
  if(k==14){
    // Terracotta rectangles alternating with the stamped cream tile insets.
    vec2 p=wp.xy-vec2(6.56,17.47);

@@ -1,6 +1,7 @@
 uniform sampler2D art,atlas,grain;
 uniform vec3 day,evening;
 uniform float night;
+uniform bool hasDecal;
 varying vec4 tint;
 varying vec3 wp,N,local;
 varying vec2 st;
@@ -23,11 +24,11 @@ void main(){
  vec3 e=normalize(cameraPosition-wp),r=reflect(-e,n);
  vec3 base=tint.rgb;
  int k=int(tint.a+.5);
- #ifdef DECAL
+ if(hasDecal){
    vec4 ink=texture(art,st);
    if(ink.a<.4)discard;
    base*=ink.rgb;
- #endif
+ }
  vec3 axis=abs(n);
  vec2 p=axis.z>.7?wp.xy:vec2(axis.x>axis.y?wp.y:wp.x,wp.z-3.397);
  float g=texture(grain,p*.53).r;
@@ -53,6 +54,16 @@ void main(){
    base*=(.68+.36*sin(3.14159*face)+.15*grain2)*(1.-.41*joint(reed,.052));
  }else if(k==9){
    base*=.62+.88*texture(grain,p*vec2(.55,9.)).g+.09*grain2;
+ }else if(k==26){
+   // Cotton dishcloths, woven borders and a double-stitched hem.
+   vec2 edge=min(st,1.-st);
+   float band=1.-smoothstep(.009,.017,abs(edge.x-.095));
+   band+=1.-smoothstep(.014,.023,abs(edge.x-.145));
+   float hem=min(edge.x,edge.y*2.);
+   float thread=joint(st*vec2(96.,182.),.17);
+   base=mix(base,mix(vec3(.14,.2,.22),vec3(.99,.9,.66),1.-base.b),.83*band);
+   base*=(.95+.32*grain2-.19*thread)*(.75+.25*smoothstep(.0,.012,abs(hem-.022)));
+   rough=.84;
  }else if(k==4){
    base*=.88+.22*grain2+.12*g;
    rough=.74;

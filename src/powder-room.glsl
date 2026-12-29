@@ -1,5 +1,6 @@
 uniform sampler2D art,atlas,grain;
 uniform float night;
+uniform bool hasDecal;
 varying vec4 tint;
 varying vec3 wp,N,local;
 varying vec2 st;
@@ -24,7 +25,7 @@ void main(){
  int k=int(tint.a+.5);
  vec3 n=normalize(N)*(gl_FrontFacing?1.:-1.),e=normalize(cameraPosition-wp);
  vec3 base=tint.rgb;
- #ifdef DECAL
+ if(hasDecal){
    vec4 ink=texture(art,st);
    if(ink.a<.32)discard;
    if(k==17){
@@ -35,7 +36,7 @@ void main(){
      if(coverage<.04)discard;
      base*=mix(vec3(1.),pow(min(dye,vec3(1.)),vec3(1.24)),coverage);
    }else base*=ink.rgb;
- #endif
+ }
  float z=wp.z-3.4;
  vec2 q=abs(n.z)>.7?wp.xy:vec2(abs(n.x)>.7?wp.y:wp.x,z);
  float a=texture(grain,.66*q).g,b=texture(grain,q*4.3).r,rough=.315;

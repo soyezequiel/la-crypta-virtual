@@ -2,36 +2,75 @@ import * as T from 'three'
 import {fixture,steel,led,smoked} from './pieces'
 import {jug} from './vessels'
 import {canvas} from './fittings'
+import {emblem} from './entrance'
 
 const white=0xf8f7f0,black=0x191b20,steelGrey=0xbec2c4,gap=0x535458
 const pi=Math.PI
+let coolerBadge
+function coolerDial({rod,tube},x,cold){
+ const y=-.173
+ rod([x,-.155,.723],[x,y+.003,.723],.015,steelGrey,steel,28)
+ rod([x,y+.003,.723],[x,y,.723],.013,cold?0x1966af:0xc0392a,0,28)
+ const p=(u,v)=>[x+u,y-.00025,.723+v]
+ for(let i=-1;i<=1;i++){
+   if(cold){
+     const a=i*pi/3
+     const point=(r,t=0)=>p(r*Math.sin(a)+t*Math.cos(a),r*Math.cos(a)-t*Math.sin(a))
+     rod(point(-.009),point(.009),.00068,white,0,6)
+     for(const s of [-1,1])for(const t of [-1,1])
+       rod(point(s*.0045),point(s*.0069,t*.0023),.00056,white,0,5)
+   }else{
+     const u=.0046*i
+     tube([p(u,-.005),p(u+.001,-.0015),p(u-.001,.002),p(u,.006)],.00075,white,0,8,5)
+   }
+ }
+}
+
 export function dispenser(scene,home,unit,position=[6.746,6.312,6.091],label){
  const center=new T.Vector3(...position)
  const point=(x,y,z)=>center.clone().add(new T.Vector3(x,y,z))
  const tank=jug(scene,home,point(0,0,1),true,label)
  home.taps.push({tank,tap:point(.132,.066,.61),front:point(.30,.066,.61),
    bounds:new T.Box3(point(-.17,-.175,.4),point(.18,.175,1.42))})
- const {box,rod,lathe,build}=unit??fixture(scene,home,'Dispenser',position,pi/2,8,[.66,.57,.48],[.40,.33,.26])
+ const model=unit??fixture(scene,home,'Dispenser',position,pi/2,8,[.66,.57,.48],[.40,.33,.26])
+ const {box,rod,lathe,add,build}=model
  box([0,0,.03],[.304,.296,.056],black,.009)
  box([0,0,.263],[.343,.333,.476],white,.018)
  box([0,-.162,.497],[.314,.006,.012],gap)
  box([0,.046,.728],[.341,.234,.479],white,.017)
  for(const sign of [-1,1])box([sign*.148,-.097,.716],[.047,.135,.255],white,.009)
- box([0,-.075,.685],[.25,.012,.286],0xb9baba,.006)
+ box([0,-.075,.685],[.25,.012,.286],0x8c969c,.006)
  box([0,-.105,.551],[.343,.121,.101],white,.012)
  box([0,-.114,.891],[.343,.109,.17],white,.012)
  box([0,.011,.968],[.342,.315,.029],white,.009)
- box([0,-.121,.603],[.234,.086,.009],0xa3a3a0,.004)
- for(let i=-10;i<=10;i++)box([i*.011,-.121,.608],[.007,.078,.003],white)
+ box([0,-.121,.603],[.234,.086,.009],0x45474b,.004)
+ for(let i=-10;i<=10;i++)box([i*.011,-.121,.608],[.006,.078,.003],steelGrey,0,steel)
+ for(const s of [-1,1])box([0,-.121+s*.039,.608],[.232,.006,.003],steelGrey,0,steel)
+ // The indicator strip stays flush with the moulded fascia on both units.
+ box([0,-.168,.898],[.264,.006,.051],0x4a5055,.003)
+ coolerBadge??=canvas(768,128,g=>{
+   g.fillStyle='#f7f7f2';g.fillRect(0,0,768,128)
+   emblem(g,31,30,60,'#304053')
+   g.fillStyle='#304053';g.font='bold 46px Arial';g.fillText('la crypta',113,80)
+   g.textAlign='right';g.font='bold 22px Arial'
+   g.fillText('FRÍA',644,44);g.fillText('CALIENTE',644,102)
+ })
+ add(new T.PlaneGeometry(.26,.045).rotateX(pi/2),[0,-.1715,.898],0xffffff,0,coolerBadge)
  for(const s of [-1,1]){
    const x=.066*s,col=s<0?0xd93523:0x155db1
+   rod([x,-.08,.76],[x,-.09,.76],.03,steelGrey,steel,24)
    rod([x,-.08,.76],[x,-.135,.76],.019,white,0,24)
-   rod([x,-.132,.71],[x,-.132,.788],.021,white,0,24)
-   rod([x,-.132,.696],[x,-.132,.711],.009,steelGrey,steel)
+   lathe([x,-.132,.696],[[.007,0],[.009,0],[.009,.007],[.012,.009],[.012,.014],
+     [.019,.016],[.021,.021],[.021,.082],[.019,.086],[0,.086]],white,0,24)
+   rod([x,-.132,.697],[x,-.132,.704],.0095,steelGrey,steel,20)
+   rod([x,-.132,.696],[x,-.132,.697],.0072,black,0,20)
    box([x,-.158,.751],[.029,.013,.074],white,.006,0,.16)
-   rod([x,-.156,.723],[x,-.172,.723],.014,col,0,24)
+   coolerDial(model,x,s>0)
+   for(let j=0;j<3;j++)box([x,-.165-j*.0008,.753+j*.005],[.017,.002,.0018],steelGrey)
    rod([x,-.132,.78],[x,-.132,.788],.024,steelGrey,steel,24)
-   rod([.106,-.168,.9+s*.012],[.106,-.171,.9+s*.012],.0038,col,led)
+   const z=.898+s*.01
+   rod([.106,-.171,z],[.106,-.173,z],.0053,gap,0,16)
+   rod([.106,-.173,z],[.106,-.174,z],.0038,col,led,16)
  }
  lathe([0,0,.981],[[0,0],[.112,0],[.108,.015],[.095,.022],[0,.023]],white)
  build()

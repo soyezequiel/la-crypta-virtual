@@ -29,6 +29,7 @@ export default {
   },
   clothing:{
     type:'shirt',
+    dye:{hem:.875,collar:1.57},
     torso:{
       top:1.49,
       bottom:0.94,

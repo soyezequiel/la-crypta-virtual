@@ -5,6 +5,7 @@ import {bottle,jug,thermos} from './vessels'
 import {glassJar} from './jar'
 import {movableChair} from './chair-models'
 import {canvas} from './fittings'
+import {seed} from './artwork'
 import kitchenSurface from './kitchen.glsl?raw'
 import chairShadow from './chair-shadow.glsl?raw'
 import {uvMap} from './prints'
@@ -12,7 +13,7 @@ import {counter,stove,windowDetails} from './cookware'
 export {kitchenTexture} from './cookware'
 
 const pi=Math.PI, white=0xf3f1e9,paint=0xe1e4e3,ivory=0xe5dbc7,wood=0xb47542,
- dark=0x212127,chrome=0xd4d6da,oak=0x573229,tile=12,gres=13,marble=14,inox=15
+ dark=0x212127,chrome=0xd4d6da,oak=0x573229,tile=12,gres=13,marble=14,inox=15,towel=26
 const range=n=>Array.from({length:n},(_,i)=>i)
 const shader=chairShadow+kitchenSurface
 
@@ -162,7 +163,8 @@ function shell(u){
  box([8.968,15.005,1.11],[.432,.025,.586],0xbdb7a8)
  for(const x of [8.75,9.186])box([x,14.967,1.11],[.02,.099,.61],ivory)
  box([8.968,14.969,1.42],[.46,.105,.028],ivory)
- for(const [i,c] of [oak,white,0x95302a].entries())u.bottle(8.805+i*.078,14.906,.824,i===1?.193:.151,.032,c,dark)
+ for(const [i,c] of [oak,white,0x95302a].entries())
+   u.bottle(8.805+i*.078,14.906,.824,i===1?.193:.151,.032,c,dark,['cacao','vanilla','cherry'][i])
  rod([9.054,14.919,.824],[9.054,14.919,1.066],.05,white)
  build()
 }
@@ -175,7 +177,7 @@ function cloth({add},x,y,z,w,l,drop,color){
      -Math.max(0,f-.012)+.003*Math.sin(91*a+4*b)+.002*Math.sin(143*a-17*b))
  }
  g.computeVertexNormals()
- add(g,[x,y,z],color,fabric)
+ add(g,[x,y,z],color,towel)
 }
 function sink(u,rear){
  const {box,lathe,add,rod,tube,build}=u
@@ -245,7 +247,7 @@ function sink(u,rear){
    u.oval([a-.095,-.411,1.197],[.015,.005,.028],chrome,steel)
    for(let i=0;i<3;i++)u.oval([a-.069+.068*i,-.27+i*.049,1.158],[.037,.058,.037],0xc7ad75)
    lathe([a+.107,-.12,1.122],[[0,0],[.044,0],[.032,.106],[0,.106]],0xce2230,0,24)
-   u.bottle(b,-.12,z,.236,.034,0x358352,white)
+   u.bottle(b,-.12,z,.236,.034,0x358352,white,'lemon')
    box([b+.08,-.14,.904],[.071,.111,.064],0xe8be38,.011)
    cloth(u,b,-.405,.879,.137,.262,0,white)
  }else{
@@ -259,8 +261,8 @@ function sink(u,rear){
      for(let j=-6;j<=6;j++)box([b+.018*j,-.131+s*.086,.93],[.006,.006,.1],red)
      for(let j=-4;j<=4;j++)box([b+s*.112,-.131+j*.021,.93],[.006,.006,.1],red)
    }
-   u.bottle(b-.048,-.134,.886,.24,.041,0x154993,red)
-   u.bottle(b+.042,-.134,.886,.217,.039,0xe0bb74,white)
+   u.bottle(b-.048,-.134,.886,.24,.041,0x154993,red,'marine')
+   u.bottle(b+.042,-.134,.886,.217,.039,0xe0bb74,white,'cream')
    cloth(u,b,-.473,.88,.187,.463,.145,0xffdf13)
    lathe([x-.087,y-.062,.692],[[0,0],[.033,0],[.037,.134],[.034,.134],[.03,.009],[0,.009]],0xcbdad2,crystal,24)
    u.jug(.29,-.389,.006)
@@ -268,13 +270,52 @@ function sink(u,rear){
  build()
 }
 
+function mate({lathe,rod,tube,add}){
+ const x=-.09,y=-.321,z=.773
+ lathe([x,y,z],[[0,0],[.031,0],[.034,.004],[.034,.01],[.043,.029],[.046,.049],
+   [.045,.062],[.04,.079],[.033,.08],[.031,.068],[0,.068]],0x9c5937,walnut,32)
+ lathe([x,y,z],[[.041,.073],[.0418,.076],[.041,.083],[.039,.085],[.033,.085],
+   [.031,.083],[.031,.076],[.033,.073]],0xc8b8a2,steel,36)
+ for(const [r,h] of [[.034,.009],[.044,.034],[.0448,.065]])
+   add(new T.TorusGeometry(r,.0012,6,32),[x,y,z+h],0x482516)
+ // A sloping bed of yerba leaves room for the bombilla on the wet side.
+ const slope=.19,level=z+.076,rand=seed(481)
+ const bed=new T.CircleGeometry(.032,32)
+ for(let i=0;i<bed.attributes.position.count;i++)
+   bed.attributes.position.setZ(i,slope*bed.attributes.position.getX(i))
+ bed.computeVertexNormals()
+ add(bed,[x,y,level],0x57572b)
+ for(const c of [0x979248,0x717230,0xc2ab63,0x40481f]){
+   const vertices=[]
+   for(let j=0;j<110;j++){
+     const a=2*pi*rand(),r=.029*Math.sqrt(rand())
+     const dx=r*Math.cos(a),dy=r*Math.sin(a),p=2*pi*rand()
+     const length=.0006+.0021*rand(),width=.19+.52*rand()
+     const u=length*Math.cos(p),v=length*Math.sin(p),h=dx*slope+.00035
+     vertices.push(dx-u,dy-v,h,dx+u,dy+v,h+.0006,dx-v*width,dy+u*width,h+.0014*rand())
+   }
+   const leaves=new T.BufferGeometry()
+   leaves.setAttribute('position',new T.Float32BufferAttribute(vertices,3))
+   leaves.setAttribute('uv',new T.Float32BufferAttribute(new Float32Array(vertices.length/3*2),2))
+   leaves.computeVertexNormals()
+   add(leaves,[x,y,level],c)
+ }
+ tube([[x-.005,y+.002,z+.069],[x-.025,y+.014,z+.115],[x-.039,y+.022,z+.14],
+   [x-.052,y+.021,z+.152]],.0036,chrome,steel,18,10)
+ for(const h of [.026,.031,.036]){
+   const p=[x-.005-.44*h,y+.002+.26*h,z+.069+h]
+   rod(p,[p[0]-.0009,p[1]+.0005,p[2]+.002],.0048,0xb78c4d,steel)
+ }
+ rod([x-.051,y+.021,z+.151],[x-.06,y+.02,z+.159],.0043,chrome,steel)
+ rod([x-.059,y+.02,z+.158],[x-.0602,y+.02,z+.1592],.0024,0x171310)
+}
+
 function tea(u){
- const {box,rod,tube,lathe,build}=u
+ const {box,rod,lathe,build}=u
  for(const z of [.144,.756])box([0,-.21,z],[.379,.393,.032],0x342a26,.007,walnut)
  for(const x of [-.157,.157])for(const y of [-.046,-.372])rod([x,y,.004],[x,y,.749],.019,oak,walnut)
  for(const x of [-.081,.046])u.thermos(x,-.169,.773,x>0?.391:.327)
- lathe([-.09,-.321,.774],[[0,0],[.037,0],[.046,.055],[.04,.084],[.032,.084],[.031,.073],[0,.073]],oak,walnut,22)
- rod([-.09,-.321,.83],[-.135,-.286,.928],.004,chrome,steel)
+ mate(u)
  cloth(u,.122,-.325,.785,.108,.238,.041,0xd46578)
  lathe([.23,-.456,.008],[[.01,0],[.108,0],[.131,.415],[.137,.431],[.13,.442],[.123,.438],[.11,.1],[0,.1]],0x54aa98,0,30)
  build()
@@ -326,8 +367,8 @@ function miniFridge(u,photos){
  box([.71,-.869,.435],[.522,.064,.84],white,.016)
  box([.71,-.869,.832],[.524,.066,.046],0xe6d7ad,.009)
  // Either side of the machine, within reach from the aisle.
- u.bottle(.496,-.759,.872,.193,.032,wood,dark)
- u.bottle(.922,-.759,.872,.151,.032,0x777750,dark)
+ u.bottle(.496,-.759,.872,.193,.032,wood,dark,'vanilla')
+ u.bottle(.922,-.759,.872,.151,.032,0x777750,dark,'mint')
  box([.71,-.604,.859],[.508,.494,.024],0x35312c,.009)
  paper(.693,-.903,.591,.205,.302,[[237,356],[290,375],[240,454],[292,477]])
  paper(.974,-.605,.61,.294,.167,[[377,386],[437,349],[378,410],[438,381]],true)
@@ -566,7 +607,7 @@ function back(u,art){
    const x=8.614+.044*(1-i)
    const wrap=new T.CylinderGeometry(.0376,.0376,i?.127:.111,20,1,true,-1.31,2.62)
    const label=uvMap(wrap,354,381,bottleLabels[i]).rotateX(pi/2).rotateZ(-1.98+i*.14)
-   u.bottle(x,y,1.006,.289,.037,0x442436,i?dark:0xab1c3c,v=>v.add(label,[0,0,.108],white,0,art.labels))
+   u.bottle(x,y,1.006,.289,.037,0x442436,i?dark:0xab1c3c,{wrap:label,map:art.labels})
  }
  build()
 }

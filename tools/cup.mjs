@@ -10,6 +10,9 @@ mkdirSync('work/cup-qa',{recursive:true})
 try{
  for(const mobile of [false,true]){
   const p=await browser.newPage({viewport:mobile?{width:390,height:844}:{width:1120,height:720},hasTouch:mobile,isMobile:mobile})
+  // Exercise the lightweight liquid on touch even when the test GPU
+  // would automatically select Balanced and enable physical waves.
+  if(mobile)await p.addInitScript(()=>localStorage.setItem('crypta.graphics.mobile','performance'))
   p.setDefaultTimeout(6500)
   const errors=[]
   await p.routeWebSocket('wss://**/*',()=>{})
@@ -160,10 +163,12 @@ try{
     assert.equal(motion[3],0)
     for(const [id,clip,kind] of [[62,'cupGlass','glass'],[84,'cupWood','wood']]){
       await go(id)
-      // The default garden view centres on the press and notebook. Aim at clear glass.
+      // Follow the table's saved pose and aim at clear glass beside the press.
       if(id===62)await p.evaluate(()=>{
-        const {walker:w,camera:c}=crypta
-        const d=c.position.clone().set(3.04,29.49,1.768).sub(c.position)
+        const {walker:w,camera:c,plan}=crypta
+        const [x,y,yaw,z]=plan.items.get('rattanTable').pose
+        const d=c.position.clone().set(x+.07*Math.cos(yaw)+.40*Math.sin(yaw),
+          y+.07*Math.sin(yaw)-.40*Math.cos(yaw),z+.405).sub(c.position)
         w.yaw=Math.atan2(d.x,d.y);w.pitch=Math.atan2(d.z,Math.hypot(d.x,d.y));w.aim()
       })
       await p.evaluate(()=>{samplesPlayed.length=0;positions.length=0})

@@ -140,3 +140,7 @@ python tools/sonora-library.py
 ```
 
 Para probar el paquete ya extraído, ejecutá `node tools/sonora-package.mjs "ruta de la carpeta extraída"`. La comparación `npm run bench:sonora` espera el sitio previo en work/sonora/baseline/dist. Para medir solo la versión actual usá `npm run bench:sonora -- --release`. Los resultados se guardan en work/sonora.
+
+## Avisos multijugador
+
+El barrito de `elefante` en `src/audio/avisos.mp3` proviene de [Elephant voice - trumpeting](https://commons.wikimedia.org/wiki/File:Elephant_voice_-_trumpeting.ogg), de தகவலுழவன், publicado bajo [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). Se usó el tramo de 0,10 a 1,19 segundos en mono a 32 kHz, con ajuste de volumen y fundidos breves.

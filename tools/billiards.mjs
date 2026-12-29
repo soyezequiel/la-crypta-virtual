@@ -1,5 +1,23 @@
 import assert from 'node:assert/strict'
-import {rack,poolTable,settled} from '../src/billiards.js'
+import {rack,poolTable,settled,billiards} from '../src/billiards.js'
+import {Matrix4,Scene,Vector3} from 'three'
+
+// A translated and rotated table must use the same authored coordinates for
+// the felt shader, the hit test and the rendered ball instances.
+{
+  const scene=new Scene(),poolInverse=new Matrix4()
+  const home={poolInverse,materials:Array(124).fill({base:[1,1,1]}),night:{value:0}}
+  const table=billiards(scene,home,{rod(){}},{roll(){}})
+  const move=new Matrix4().makeRotationZ(.34).setPosition(-1,4,.2875)
+  table.move(move,.34)
+  scene.updateMatrixWorld()
+  assert.equal(table.inverse,poolInverse)
+  const bed=new Vector3(3.418,5.638,3.856)
+  for(const mesh of scene.children){
+    const point=bed.clone().applyMatrix4(mesh.matrixWorld).applyMatrix4(poolInverse)
+    assert(point.distanceTo(bed)<1e-6)
+  }
+}
 
 const rebound={vx:-1.75,vy:-.4},scratch={vx:1.328,vy:-1.536}
 function shot(hz,impulse){

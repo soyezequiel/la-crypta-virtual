@@ -3,13 +3,27 @@ import cues from '../audio/avisos.json'
 import {characters} from './characters.js'
 
 const key='crypta.audio.visit'
-// The short cue identifies the action even when two animal calls sound alike.
+// The short cue identifies the action. Keep the animal near its recorded
+// pitch, and let the full call play on entry or exit.
 const events={
-  join:['Entrada',1.05,.72],
-  leave:['Salida',.86,.59],
-  mute:['Silenciar micrófono',.8,.22],
-  unmute:['Activar micrófono',1.16,.28],
-  chat:['Mensaje cercano',1.3,.18]
+  join:['Entrada',1,Infinity],
+  leave:['Salida',.975,Infinity],
+  mute:['Silenciar micrófono',.98,.44],
+  unmute:['Activar micrófono',1.02,.48],
+  chat:['Mensaje cercano',1,.49]
+}
+
+// The big cats and primates were much louder than the bird calls.
+const callLevel={tigre:.75,gorila:.8,pantera:.8,oso:.82,avestruz:.9,vaca:.88,
+  aguila:1.08,colibri:1.06,escorpion:1.19}
+
+function animalCue(event,duration) {
+  const [,rate,limit]=events[event]
+  // Longer notes need their attack and first crest, especially the lowing
+  // cow and the swan. Capping these too early leaves just a short breath.
+  const sustained=duration>=.75
+  const length=Math.min(duration/rate,sustained?limit+.16:limit)
+  return {rate,length,delay:.045,fadeIn:.006,fadeOut:Math.min(.11,length*.17)}
 }
 
 // A signed animal role can exist without a custom 3D avatar.
@@ -76,10 +90,10 @@ export function visitSounds(sound) {
       active.add(cancel)
     }
     const animal=characters.has(model) && Object.hasOwn(cues,model)
-    emit(event,animal ? .28 : .8)
+    emit(event,animal ? .23 : .8)
     if (animal) {
-      const [,rate,length]=events[event]
-      emit(model,1,{rate,length,fadeOut:.055})
+      const duration=cues[model][0][1]
+      emit(model,callLevel[model]??1,animalCue(event,duration))
     }
   }
   function apply() {

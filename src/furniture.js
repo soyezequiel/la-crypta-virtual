@@ -119,24 +119,100 @@ export function furnish(kit,party=false){
   }
   function office(){
     kit.moveWith('')
-    const paper=0xf7f3dc
+    const paper=0xf7f3dc,brass=0xc59b5c
     const colors=[0xd89431,0x883527,0x385768,0xdcc99f,0x487164,0x382e2d]
+    // One print sheet for the curved spines, file cards, sketchbooks and glass.
+    const titles=['Bitcoin','Redes','Diseño','Talleres','Economía','Código','Nostr',
+      'Privacidad','Protocolos','Historia','Lightning','Cultura','Archivo']
+    const print=canvas(640,512,g=>{
+      g.textAlign='center'
+      titles.forEach((title,i)=>{
+        const x=i*48
+        g.fillStyle='#'+colors[i%6].toString(16)
+        g.fillRect(x,0,48,256)
+        g.fillStyle=i%6===3?'#563d30':'#f5dda7'
+        for(const y of [17,21,209,238])g.fillRect(x+5,y,38,2)
+        g.font='bold 15px Georgia'
+        g.fillText(String(i+1).padStart(2,'0'),x+24,230)
+        g.save();g.translate(x+24,103);g.rotate(-pi/2)
+        g.font='bold 17px Georgia';g.fillText(title.toUpperCase(),0,6,132)
+        g.restore()
+        emblem(g,x+15,177,18,g.fillStyle)
+      })
+      for(const [i,name] of ['TALLERES','ARCHIVO'].entries()){
+        const y=256+i*128
+        g.fillStyle='#efdfbe';g.fillRect(0,y,256,128)
+        g.strokeStyle='#947650';g.lineWidth=3;g.strokeRect(12,y+12,232,104)
+        g.fillStyle='#43382b';g.font='bold 34px monospace';g.fillText(name,128,y+63)
+        g.font='20px monospace';g.fillText('LA CRYPTA  /  0'+(i+1),128,y+95)
+      }
+      g.fillStyle='#254644';g.fillRect(256,256,224,256)
+      g.strokeStyle='#f6d399';g.lineWidth=2;g.strokeRect(266,266,204,236)
+      emblem(g,327,296,82,'#f6d399')
+      g.fillStyle='#ffe9c8';g.font='bold 33px Georgia';g.fillText('APUNTES',368,434)
+      g.font='18px monospace';g.fillText('LA CRYPTA',368,473)
+      const glass=g.createLinearGradient(480,256,640,512)
+      for(const [t,c] of [[0,'#14212a'],[.33,'#50687a'],[.34,'#273845'],[1,'#0a1019']])glass.addColorStop(t,c)
+      g.fillStyle=glass;g.fillRect(480,256,160,256)
+      g.fillStyle='#101619';g.fillRect(537,265,46,6)
+    })
+    function printed(geo,at,x,y,w,h){
+      const uv=geo.attributes.uv
+      for(let i=0;i<uv.count;i++)uv.setXY(i,(x+uv.getX(i)*w)/640,1-(y+(1-uv.getY(i))*h)/512)
+      add(geo,at,0xffffff,0,print)
+    }
     // White shelving sits on the existing sideboard.
     for(const x of [8.305,9.046,9.78]){
       box([x,11.461,7.362],[.032,.338,1.24],cream)
     }
-    for(const z of [7.125,7.558,7.966])box([9.044,11.464,z],[1.5,.34,.032],cream)
-    for(let i=0;i<13;i++){
-      const x=8.373+.047*i,h=.22+.054*Math.sin(i*13)
-      box([x,11.488,7.141+h/2],[.044,.182,h],colors[i%6])
-      box([x,11.58,7.145+h*.72],[.034,.003,.025],paper)
-      box([x,11.58,7.163],[.04,.003,.004],0xc9974d)
+    for(const z of [7.125,7.558,7.966]){
+      box([9.044,11.464,z],[1.5,.34,.032],cream)
+      box([9.044,11.633,z-.011],[1.5,.005,.006],0xb59f85)
     }
-    for(const [x,y,z,w,color] of [[9.404,11.46,7.141,.485,0xc0905f],[8.566,11.45,7.574,.365,0x486061]]){
-      box([x,y,z+.106],[w,.281,.212],color)
+    let edge=8.35
+    for(let i=0;i<titles.length;i++){
+      const w=.034+.006*(i*3%5),h=.208+.015*(i*2%5)
+      const x=edge+w/2,y=11.567+.009*Math.sin(i*7),z=7.141+h/2,c=colors[i%6]
+      box([x,y-.086,z],[w-.006,.172,h-.008],0xe1cfb1)
+      for(const s of [-1,1])box([x+s*(w-.003)/2,y-.088,z],[.003,.181,h],c)
+      const spine=new T.CylinderGeometry(1,1,h,8,1,false,pi/2,pi).rotateX(pi/2).scale(w/2,.012,1)
+      // Continue the solid cloth over both ends without repeating the title.
+      const {normal,uv}=spine.attributes
+      for(let j=0;j<uv.count;j++)if(Math.abs(normal.getZ(j))>.99)uv.setXY(j,.5,.98)
+      printed(spine,[x,y+.002,z],i*48+3,3,42,250)
+      edge+=w+.002
+    }
+    // The original lower row is part of the baked bookcase. Fit page
+    // blocks and gilt bands to its measured front edges and heights.
+    const books=[[11.6925,6.9363],[11.6987,6.9485],[11.6971,6.9919],[11.6961,7.0013],
+      [11.6917,6.9327],[11.7022,7.0008],[11.7033,6.9341],[11.6931,6.9567],[11.6928,6.9837],
+      [11.7032,6.9116],[11.6979,6.9710],[11.7031,6.9372],[11.7003,6.9463]]
+    for(const [i,[y,z]] of books.entries()){
+      const x=8.471+.039*i
+      box([x,11.608,z+.0008],[.029,.141,.002],0xd4bfa2)
+      for(const h of [6.768,6.775,z-.023])box([x,y+.0005,h],[.032,.0016,.003],brass)
+      box([x,y+.001,z-.047],[.018,.002,.018],0xf0dfc0,0)
+      box([x,y+.002,z-.047],[.009,.001,.009],0x825432)
+    }
+    // Scanner lid, output slot and feed guides on the printer beside them.
+    box([9.434,11.548,7.002],[.403,.275,.012],0x414245,0,.005)
+    box([9.434,11.548,7.012],[.397,.27,.01],ink,0,.004)
+    box([9.434,11.694,6.861],[.292,.005,.078],0x0a0d0f)
+    box([9.434,11.699,6.904],[.303,.015,.012],0x454749)
+    for(const s of [-1,1])box([9.433+s*.114,11.751,6.846],[.009,.118,.014],ink)
+    box([9.321,11.696,6.952],[.102,.008,.039],0x45494b)
+    box([9.321,11.701,6.952],[.089,.003,.029],0x7fa39e)
+    for(let j=0;j<3;j++)rod([9.4+j*.022,11.694,6.952],[9.4+j*.022,11.702,6.952],
+      .007,j===2?0x64b7a0:steel,0,12)
+    for(const [i,[x,y,z,w,color]] of [[9.404,11.46,7.141,.485,0xc0905f],[8.566,11.45,7.574,.365,0x486061]].entries()){
+      box([x,y,z+.098],[w,.281,.196],color)
+      box([x,y,z+.196],[w+.003,.284,.008],0x49382d)
       box([x,y,z+.214],[w+.012,.292,.033],color)
-      box([x,y+.142,z+.12],[.116,.004,.053],paper)
-      box([x,y+.146,z+.116],[.055,.003,.012],ink)
+      box([x,y+.143,z+.113],[.135,.007,.066],brass)
+      printed(new T.PlaneGeometry(.109,.054).rotateX(pi/2).rotateZ(pi),[x,y+.147,z+.113],4,260+128*i,248,120)
+      for(const s of [-1,1])rod([x+s*.061,y+.146,z+.113],[x+s*.061,y+.149,z+.113],.003,ink,0,8)
+      line([[x-.043,y+.142,z+.067],[x-.032,y+.161,z+.053],[x+.032,y+.161,z+.053],
+        [x+.043,y+.142,z+.067]],.004,brass,0,10)
     }
     pot(9.425,11.471,7.574,.091,.137,0xc38763)
     // Recessed frame and a small architectural print over the stack of chairs.
@@ -181,27 +257,50 @@ export function furnish(kit,party=false){
       rod([9.921,y,6.952],[9.921,y+.132,6.952],.009,paper)
       rod([9.921,y,6.952],[9.921,y+.035,6.952],.01,colors[j+1])
     }
+    function pencil(from,to,color){
+      const tip=new T.Vector3(...to),axis=tip.clone().sub(new T.Vector3(...from)).normalize()
+      const at=length=>tip.clone().addScaledVector(axis,-length).toArray()
+      rod(from,at(.015),.0042,color,0,6)
+      const cone=new T.ConeGeometry(.0042,.015,6,1,true)
+      cone.applyQuaternion(new T.Quaternion().setFromUnitVectors(new T.Vector3(0,1,0),axis))
+      add(cone,at(.0075),0xe1ba88)
+      rod(at(.004),to,.001,ink,0,5)
+    }
     for(const [x,y] of [[7.814,13.849],[9.827,13.51]]){
       kit.moveWith(x<8?'office1':'office2')
-      turned(x,y,6.819,[[.04,0],[.041,.106],[.036,.106],[.035,0]],0x526373)
+      turned(x,y,6.819,[[.036,0],[.04,.005],[.041,.103],[.039,.106],[.036,.106],[.035,.004],[0,.004]],0x405768)
+      rim(x,y,6.923,.039,.0025,brass)
       for(let i=0;i<6;i++){
-        const dx=.019*Math.cos(i*2),dy=.019*Math.sin(i*2)
-        rod([x+dx,y+dy,6.819],[x+dx*2,y+dy*2,6.985+.025*Math.cos(i)],.005,colors[i])
+        const dx=.018*Math.cos(i*pi/3),dy=.018*Math.sin(i*pi/3)
+        pencil([x+dx,y+dy,6.823],[x+dx*2,y+dy*2,6.985+.025*Math.cos(i)],colors[i])
       }
     }
-    for(const [x,y,z,w,h,c,a] of [[7.508,13.557,6.835,.154,.204,0xe7b925,-.08],
-      [9.297,13.254,6.835,.255,.173,0x252c38,.05],[9.299,13.251,6.903,.207,.157,paper,-.058]]){
-      kit.moveWith(x<8?'office1':'office2')
-      box([x,y,z+.034],[w,h,.068],c,a,.004)
-      box([x,y,z+.062],[w+.004,h+.004,.016],c,a)
+    function volume(x,y,z,w,h,t,c,a,notebook=false){
+      const at=(u,v,r)=>[x+u*Math.cos(a)-v*Math.sin(a),y+u*Math.sin(a)+v*Math.cos(a),z+r]
+      const jacket=.003
+      for(const b of [jacket/2,t-jacket/2])box(at(0,0,b),[w,h,jacket],c,a)
+      box(at(0,0,t/2),[w-.005,h-.007,t-2*jacket],0xe4d6be,a)
+      const back=new T.CylinderGeometry(1,1,h,8,1,false,pi,pi).scale(.008,1,t/2).rotateZ(a)
+      add(back,at(-w/2+.003,0,t/2),c)
+      for(const r of [.32,.59,.73])box(at(0,0,t*r),[w-.004,h-.006,.0008],0xbfae95,a)
+      if(notebook){
+        printed(new T.PlaneGeometry(.077,.088).rotateZ(a),at(-.006,.014,t+.0005),260,260,216,248)
+        box(at(w/2-.016,0,t+.001),[.008,h,.002],0x393c3c,a)
+        for(const side of [-1,1])box(at(w/2-.016,side*h/2,t/2),[.008,.002,t],0x393c3c,a)
+      }
     }
     kit.moveWith('office1')
-    for(let i=0;i<3;i++)rod([7.203+i*.025,13.548,6.836],[7.25+i*.013,13.676,6.836],.005,colors[i])
+    volume(7.508,13.557,6.834,.154,.204,.037,0xe7b925,-.08,true)
+    for(let i=0;i<3;i++)pencil([7.203+i*.025,13.548,6.83],[7.25+i*.013,13.676,6.83],colors[i])
     pot(7.001,13.849,6.819,.065,.082,0xb0714a)
     kit.moveWith('office2')
+    volume(9.297,13.254,6.834,.173,.255,.054,0x252c38,.05-pi/2)
+    volume(9.303,13.263,6.888,.161,.233,.046,0x944933,.118-pi/2)
+    volume(9.299,13.251,6.934,.157,.207,.037,paper,-.058-pi/2,true)
     pot(9.14,13.05,6.819,.074,.094,0xe1bd99)
-    box([9.075,13.492,6.825],[.09,.155,.011],ink,-.13,.004)
-    box([9.075,13.492,6.831],[.081,.142,.002],0x43515e,-.13)
+    box([9.075,13.492,6.824],[.09,.155,.01],0x879196,-.13,.004)
+    box([9.075,13.492,6.829],[.088,.153,.003],0x161a1f,-.13)
+    printed(new T.PlaneGeometry(.08,.144).rotateZ(-.13),[9.075,13.492,6.831],484,260,152,248)
   }
   function storage(){
     kit.moveWith('')

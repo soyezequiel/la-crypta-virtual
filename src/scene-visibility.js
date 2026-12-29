@@ -54,21 +54,21 @@ export function sceneVisibility(camera,clusters,walls,doors){
      }
    }
  }
- function collect(items,inside,z){
+ function collect(items){
    for(const c of items){
-     const {m,lo,hi,center,bounds,doorBox}=c
-     m.visible=!m.userData.stored&&!(inside && ((z<2.82&&lo[2]>6.12)||(z>6.35&&hi[2]<3.06))) &&
-       center.distanceToSquared(camera.position)<(inside?38:68)**2 &&
-       frustum.intersectsBox(doorBox||bounds)
+     // Windows and stairwells can expose other floors and distant buildings.
+     // Clip the whole box against the camera planes, including the far plane.
+     const {m,bounds,doorBox}=c
+     m.visible=!m.userData.stored&&frustum.intersectsBox(doorBox||bounds)
      if(m.visible)candidates.push(c)
    }
  }
  function select(quality,travel,level){
-   const {x,y,z}=camera.position
+   const {x,y}=camera.position
    const inside=y>.35&&y<12.95&&x>.28&&x<10.09
    candidates.length=0
    // Project independent walls before testing the sectors behind them.
-   collect(independent,inside,z)
+   collect(independent)
    // Open views have little wall coverage. Keep the vegetation test but
    // avoid splitting the remaining surfaces into extra draw calls there.
    const cell=portals.region(camera)
@@ -77,7 +77,7 @@ export function sceneVisibility(camera,clusters,walls,doors){
      const sector=sectors[i]
      if(blockers?.[i]?.visible||!frustum.intersectsBox(sector.box)||visibility.blocked(sector)){
        for(const {m} of sector.items)m.visible=false
-     }else collect(sector.items,inside,z)
+     }else collect(sector.items)
    }
    for(const cluster of candidates){
      const {m,min,max,ranges}=cluster
