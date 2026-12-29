@@ -8,6 +8,7 @@ import {verifyEvent} from 'nostr-tools/pure'
 import {matchFilters} from 'nostr-tools/filter'
 import {pathToFileURL} from 'node:url'
 import {kinds} from '../src/multiplayer/identity.js'
+import {kinds as ideaKinds,topic as ideaTopic} from '../src/ideas/events.js'
 
 // Opt in only for isolated Chrome tests on hosts without mDNS resolution.
 export const loopback=process.argv.includes('--loopback')
@@ -22,7 +23,11 @@ function isAvatarAssignment(event) {
   catch { return false }
 }
 
-async function avatarArchive(file,store) {
+function isIdeaEvent(event) {
+  return Object.values(ideaKinds).includes(event?.kind) && event.tags?.[0]?.[1]===ideaTopic
+}
+
+async function archive(file,store,accept) {
   let saved
   try { saved=await readFile(file,'utf8') }
   catch (error) { if (error.code!=='ENOENT') throw error }
@@ -30,14 +35,14 @@ async function avatarArchive(file,store) {
     if (!line) continue
     try {
       const event=JSON.parse(line)
-      if (!isAvatarAssignment(event) || !verifyEvent(event)) throw Error('invalid event')
+      if (!accept(event) || !verifyEvent(event)) throw Error('invalid event')
       store.set(event.id,event)
     } catch {
-      console.warn('Asignación ilegible en '+file)
+      console.warn('Evento ilegible en '+file)
     }
   }
   return event=>{
-    if (!isAvatarAssignment(event) || store.has(event.id)) return
+    if (!accept(event) || store.has(event.id)) return
     // Flush before acknowledging. Prefix newlines so subsequent writes remain
     // readable even if the previous process left an incomplete last record.
     appendFileSync(file,'\n'+JSON.stringify(event),{encoding:'utf8',flush:true})
@@ -45,12 +50,15 @@ async function avatarArchive(file,store) {
 }
 
 // Each endpoint implements just the Nostr operations the isolated tests use.
-export async function startLab(port = 0,outDir=site,{avatarDir}={}) {
+export async function startLab(port = 0,outDir=site,{avatarDir,ideaDir}={}) {
   const relays = new Map(['first','second'].map(name => [name,{store:new Map(),online:true,writes:0}]))
-  if (avatarDir) {
-    await mkdir(avatarDir,{recursive:true})
-    for (const [name,relay] of relays)
-      relay.saveAvatar=await avatarArchive(join(avatarDir,name+'.ndjson'),relay.store)
+  for(const [dir,accept] of [[avatarDir,isAvatarAssignment],[ideaDir,isIdeaEvent]]){
+    if(!dir)continue
+    await mkdir(dir,{recursive:true})
+    for (const [name,relay] of relays){
+      relay.archives??=[]
+      relay.archives.push(await archive(join(dir,name+'.ndjson'),relay.store,accept))
+    }
   }
   const server = await preview({
     build:{outDir},
@@ -86,9 +94,9 @@ export async function startLab(port = 0,outDir=site,{avatarDir}={}) {
           if (!verifyEvent(data)) return client.sendJSON('OK',data.id,false,'invalid')
           if (relay.reject===data.kind) return client.sendJSON('OK',data.id,false,'rate-limited: ensayo')
           try {
-            relay.saveAvatar?.(data)
+            for(const save of relay.archives??[])save(data)
           } catch (error) {
-            console.error('No se pudo guardar la asignación de avatar.',error)
+            console.error('No se pudo guardar el evento.',error)
             return client.sendJSON('OK',data.id,false,'error: no se pudo guardar la asignación')
           }
           relay.writes++
@@ -134,7 +142,7 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   if (!open || !await labRunning(url)) {
     await build({mode:'multiplayer-local',base:'./',build:{outDir:localGame},logLevel:'error'})
     try {
-      await startLab(port,localGame,{avatarDir:'work/multiplayer/avatar-assignments'})
+      await startLab(port,localGame,{avatarDir:'work/multiplayer/avatar-assignments',ideaDir:'work/multiplayer/ideas'})
     } catch (error) {
       // A second double-click can start another launcher during the build.
       if (!open || !await labRunning(url)) throw error

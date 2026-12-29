@@ -21,6 +21,7 @@ import {flights} from './flights.js'
 import {pool} from './pool.js'
 import {gestures} from './gestures.js'
 import {environment} from './environment.js'
+import {ideaNotifications} from '../ideas/notifications.js'
 
 export function mount(lab) {
   lab.sounds=visitSounds(lab.game.sound)
@@ -65,7 +66,7 @@ export function mount(lab) {
     life.initialize(()=>{
       try {
         lab.generation='initial'
-        for (const start of [startVisit,share,manage,appearance,social,fixtures,inventory,falls,flights,pool,environment,gestures]) {
+        for (const start of [startVisit,share,manage,appearance,social,fixtures,inventory,falls,flights,pool,environment,gestures,ideaNotifications]) {
           if (life.closed) return
           start(lab)
         }
@@ -83,6 +84,7 @@ export function mount(lab) {
         })
         life.after(()=>{
           lab.identity=lab.signer=lab.adminSigner=lab.profile=null
+          delete lab.ideaMode
           activeVisit=null
           find('#members').replaceChildren()
           update()
@@ -184,6 +186,7 @@ export function mount(lab) {
     chooseAccount=false
     activeVisit = {record,release}
     lab.identity = identity
+    lab.ideaMode = saved.mode
     lab.signer = signer
     lab.adminSigner = () => {
       if (saved.mode === 'extension') return extension()

@@ -76,11 +76,34 @@ export function furnish(kit,party=false){
     mug(2.744,29.64,z,3.8)
     mug(2.835,29.571,z,-.51)
     mug(2.855,29.713,z,1.56)
-    // A phone, a notebook and an open tin of coloured sweets.
-    box([2.803,30.235,z+.014],[.19,.254,.027],0x9e5c37,-.16,.006)
-    box([2.803,30.235,z+.014],[.191,.248,.019],cream,-.16)
-    box([2.82,30.24,z+.034],[.08,.157,.013],ink,.23,.006)
-    box([2.82,30.24,z+.041],[.072,.143,.002],0x385367,.23)
+    // Clothbound notebook, ruled cover label and a brass-trimmed pen.
+    const cover=canvas(384,512,(g,w,h)=>{
+      g.fillStyle='#ca6729'
+      g.fillRect(0,0,w,h)
+      g.fillStyle='#873c1d'
+      g.fillRect(24,0,5,h)
+      g.fillStyle='#fff2ca'
+      g.fillRect(55,116,284,180)
+      g.strokeStyle='#613825'
+      g.lineWidth=3
+      g.strokeRect(65,126,264,160)
+      g.textAlign='center'
+      g.fillStyle='#38251c'
+      g.font='bold 64px Georgia'
+      g.fillText('IDEAS',197,207)
+      g.font='bold 26px Arial'
+      g.fillText('LA CRYPTA',197,256)
+      g.fillStyle='#46291d'
+      g.fillRect(350,0,14,h)
+    })
+    box([2.813,30.205,z+.014],[.266,.35,.028],0x873c1d,-.16,.006)
+    box([2.816,30.205,z+.014],[.263,.344,.019],cream,-.16)
+    add(new T.PlaneGeometry(.264,.348).rotateZ(-.16),[2.813,30.205,z+.0285],0xffffff,.08,cover)
+    rod([2.714,30.018,z+.009],[2.89,29.986,z+.009],.009,ink)
+    rod([2.7,30.021,z+.009],[2.724,30.016,z+.009],.006,0xc99645)
+    rod([2.829,29.997,z+.018],[2.89,29.986,z+.018],.0025,0xe7bc67)
+    box([2.736,29.894,z+.007],[.08,.157,.013],ink,.23,.006)
+    box([2.736,29.894,z+.014],[.072,.143,.002],0x385367,.23)
     box([3.23,29.699,z+.011],[.118,.203,.022],ink,0,.006)
     for(let i=0;i<15;i++){
       bead([3.194+i%3*.036,29.622+Math.floor(i/3)*.038,z+.025],[.014,.015,.008],

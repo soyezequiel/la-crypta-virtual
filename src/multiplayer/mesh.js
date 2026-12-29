@@ -276,6 +276,7 @@ export function mesh(lab, handlers) {
       send(ws,'REQ','admin',{'#t':[topic],kinds:[kinds.admin]})
       send(ws,'REQ','house',{'#t':[topic],kinds:[kinds.change,kinds.snapshot]})
       send(ws,'REQ','live',{'#t':[topic],kinds:[kinds.presence,kinds.direct],limit:0})
+      if(lab.ideaInbox)send(ws,'REQ','ideas',lab.ideaInbox.filter)
       queryProfile(ws,identity.account)
       for (const peer of peers.values()) queryProfile(ws,peer.account)
       announce()
@@ -284,7 +285,8 @@ export function mesh(lab, handlers) {
       if (stopped || typeof data !== 'string' || data.length > 524288) return
       try {
         const [type,id,event] = JSON.parse(data)
-        if (type === 'EVENT') receive(event,url).catch(()=>{})
+        if (type === 'EVENT' && id==='ideas') lab.ideaInbox?.receive(event)
+        else if (type === 'EVENT') receive(event,url).catch(()=>{})
         if (type === 'EOSE' && (id === 'house' || id === 'admin')) {
           if (id === 'house') ws.houseRead=true
           else ws.adminRead=true

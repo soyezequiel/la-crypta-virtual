@@ -51,6 +51,7 @@ import { graphicsSettings } from './quality'
 import './style.css'
 import { reception } from './reception'
 import {interactions} from './interactions/index.js'
+import {ideaTable} from './ideas/table.js'
 import { controls,prepareActivities } from './controls'
 const $=s=>document.querySelector(s)
 // Optional on-device measurement. Count only frames actually drawn and let
@@ -307,7 +308,8 @@ async function start(){
   const wallBounds=fittings.find(({m})=>m.material.uniforms.art.value===ink)?.bounds
   const mural=wall(ink,walker,sound,()=>surfaceChanged(wallBounds,ink),pay,()=>state.wallView(),()=>state.wallVisible())
   const play=playthings(camera,table,smoke,home,layout,sound,viewer,wake,cafe,futbol)
-  const connect=interactions({walker,viewer,pc,sound,monument,travel,pay,cafe,wall:mural,bottles,play})
+  const ideas=ideaTable(walker,plan.items.get('rattanTable'))
+  const connect=interactions({walker,viewer,pc,sound,monument,travel,pay,cafe,wall:mural,bottles,play,ideas})
   const state=controls(walker,viewer,go,views,sound,connect,recommended,plan.destinations,activities)
   const observer={camera,viewer,walker,state,wake}
   skyShow.alert.onclick=()=>state.skyView()

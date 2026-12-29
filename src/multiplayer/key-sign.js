@@ -4,12 +4,12 @@ import {kinds} from './identity.js'
 
 // Request the key for one explicit signature. Neither the visit nor its
 // saved record retains the account key, including after a page reload.
-export function keySigner(signal,account) {
+export function keySigner(signal,account,permission=account?kinds.admin:kinds.grant) {
   return {signEvent(request) {
     if (!window.isSecureContext) throw Error('Para usar nsec, abrí La Crypta por HTTPS o en localhost.')
     signal.throwIfAborted()
     const admin=!!account
-    if (request.kind!==(admin?kinds.admin:kinds.grant)) throw Error('Sin permiso')
+    if (request.kind!==permission) throw Error('Sin permiso')
     const prompt=document.createElement('dialog')
     prompt.id='key-sign'
     prompt.innerHTML=`<form autocomplete="off">

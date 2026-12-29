@@ -17,7 +17,7 @@ const stops=[
   [54,'Escalinata de calle','Exterior'],[55,'Portón de calle','Exterior'],[56,'Isotipo del frente','Exterior'],
   [57,'Laptop del estudio','Piso 1'],[58,'Brasero','Jardín'],[59,'Neón del jardín','Jardín'],
   [60,'Bandera de Gadsden','Jardín'],[61,'Herrajes del comedor','Piso 1'],
-  [62,'Café en el jardín','Exterior'],[63,'Rincón del balcón','Piso 2'],
+  [62,'Mesa de ideas · Café en el jardín','Exterior'],[63,'Rincón del balcón','Piso 2'],
   [64,'Mesa de trabajo','Piso 2'],[65,'Depósito','Planta baja'],[39,'Dormitorio','Planta baja'],
   [66,'Cafetería','Piso 1'],[67,'Afiches del comedor','Piso 1'],
   [68,'Villanueva desde la entrada','Exterior'],[69,'Barrio desde el jardín','Exterior'],

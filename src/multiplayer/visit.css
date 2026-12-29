@@ -1,3 +1,9 @@
+#idea-notice {
+  position:fixed; top:15%; left:50%; transform:translateX(-50%); z-index:4;
+  width:max-content; max-width:90vw; padding:12px 20px; background:#211b16ed;
+  color:#ffce8b; border:1px solid #ffce8b70; border-radius:16px;
+  pointer-events:none; text-align:center; overflow-wrap:anywhere
+}
 #visitSounds {margin-bottom:15px;padding-bottom:14px;border-bottom:1px solid #fff3}
 #visitSounds summary {cursor:pointer;color:#ffce8b;font-weight:600}
 #visitSounds fieldset {border:0;margin:0;padding:0;min-width:0}

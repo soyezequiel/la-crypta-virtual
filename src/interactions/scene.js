@@ -1,4 +1,4 @@
-export function sceneActions({pc,sound,tip,viewer,monument,travel,bottles,walker,play,pay,pause,close,wall,wallInput}){
+export function sceneActions({pc,sound,tip,viewer,monument,travel,bottles,walker,play,pay,pause,close,wall,wallInput,ideas,pauseForWall}){
   const {doors,camera}=walker
   return [
     {id:'wall',priority:30,
@@ -19,6 +19,10 @@ export function sceneActions({pc,sound,tip,viewer,monument,travel,bottles,walker
       detect:({pointer})=>pay.target(pointer),
       describe:(_,target)=>target==='tv'?'Ver top de zaps':'Usar postnet',
       execute(_,target){pause();close();sound.enable();pay.open(target)}},
+    {id:'ideas',priority:55,
+      detect:({pointer})=>ideas?.target(pointer),
+      describe:()=>'Abrir la mesa de ideas',
+      execute({active}){ideas.open(active?pauseForWall():null,tip)}},
     {id:'play',priority:60,
       detect:({pointer})=>play.target(pointer),
       describe:(_,item)=>item,

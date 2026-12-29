@@ -33,5 +33,5 @@ export default defineConfig(({mode})=>({
      }]
    }
  }],
- build:{rolldownOptions:{input:{index:'index.html',firma:'firma.html'}}}
+ build:{rolldownOptions:{input:{index:'index.html',firma:'firma.html',ideas:'ideas.html'}}}
 }))
