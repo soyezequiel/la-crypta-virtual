@@ -1,5 +1,15 @@
 import * as T from 'three'
+import {sunDirection as sun} from './daylight.js'
 import {seed} from './artwork'
+
+// Project both casters and receivers onto Z=0. The low sun sends upper
+// branches beyond the curb, so the same 2048 x 384 map extends north.
+const dx=-sun.x/sun.z,dy=-sun.y/sun.z
+const width=256,height=46,left=-80,bottom=-30
+export const treeProjection={
+  TREE_SLOPE:`vec2(${dx},${dy})`,
+  'TREE_UV(p)':`((p)*vec2(${1/width},${1/height})+vec2(${-left/width},${-bottom/height}))`
+}
 
 // Project the trees onto Villanueva once, in metres. Both the pavement
 // and the car paint read the same filtered mask as the camera moves.
@@ -7,29 +17,30 @@ export function streetShade(){
   const c=document.createElement('canvas')
   c.width=2048;c.height=384
   const g=c.getContext('2d')
-  g.setTransform(c.width/160,0,0,c.height/30,c.width/2,c.height)
+  g.setTransform(c.width/width,0,0,c.height/height,-left*c.width/width,-bottom*c.height/height)
   const mask=new T.CanvasTexture(c)
   mask.flipY=false
-  function shade(x,y,z,r,base,stem,radius){
-    if(y>0||y< -35||Math.abs(x)>86)return
+  function shade(x,y,z,r,base,stem,radius,opacity=1){
+    if(y>0||y< -35||x< -80||x>176)return
     const random=seed(Math.round(x*14253+y*811))
     g.save()
+    g.globalAlpha=opacity
     if(base){
-      const sx=stem.x-stem.z*.43,sy=stem.y+stem.z*.39
+      const sx=stem.x+stem.z*dx,sy=stem.y+stem.z*dy
       g.strokeStyle='rgba(0,0,0,.55)'
       g.lineCap='round';g.lineWidth=radius*1.77
-      g.beginPath();g.moveTo(base.x,base.y);g.lineTo(sx,sy);g.stroke()
+      g.beginPath();g.moveTo(base.x+base.z*dx,base.y+base.z*dy);g.lineTo(sx,sy);g.stroke()
       g.lineWidth=radius*.76
       for(let i=0;i<6;i++){
         const a=2.4*i
         g.beginPath();g.moveTo(sx,sy)
         g.quadraticCurveTo(sx-.61+radius*Math.cos(a),sy+.65+radius*Math.sin(a),
-          x-.43*z+r*.75*Math.cos(a),y+.39*z+r*.67*Math.sin(a))
+          x+dx*z+r*.75*Math.cos(a),y+dy*z+r*.67*Math.sin(a))
         g.stroke()
       }
     }
-    g.translate(x-z*.43,y+z*.39)
-    g.rotate(-.72)
+    g.translate(x+z*dx,y+z*dy)
+    g.rotate(Math.atan2(-dy,-dx))
     g.scale(r*1.19,r)
     // Overlapping crowns and gaps between small clusters of leaves.
     const penumbra=g.createRadialGradient(0,0,.1,0,0,1.25)

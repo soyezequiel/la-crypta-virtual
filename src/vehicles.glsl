@@ -1,6 +1,6 @@
 uniform samplerCube env;
 uniform sampler2D treeShadows;
-uniform vec3 paint;
+uniform vec3 paint, sun;
 uniform float night;
 varying vec3 wp,n,tint;
 flat varying float surface;
@@ -10,9 +10,8 @@ void main(){
   vec3 N=normalize(n),eye=normalize(cameraPosition-wp);
   float grazing=pow(1.-clamp(dot(N,eye),0.,1.),4.);
   vec3 ray=reflect(-eye,N);
-  vec3 sun=normalize(vec3(.43,-.39,1.));
   float light=max(dot(ray,sun),0.);
-  float shadow=texture(treeShadows,(wp.xy+vec2(-.43,.39)*wp.z)/vec2(160.,30.)+vec2(.5,1.)).a;
+  float shadow=texture(treeShadows,TREE_UV(wp.xy+TREE_SLOPE*wp.z)).a;
   vec2 delta=vec2(mod(wp.x+16.45,21.)-10.5,wp.y+16.);
   float pool=exp(-dot(delta,delta)*.028);
   vec3 lamp=normalize(vec3(-delta.x,-delta.y-1.4,7.32-wp.z));
@@ -28,7 +27,7 @@ void main(){
     bool lacquer=surface==1.,metal=surface==3.,lens=surface==4.||surface==5.;
     vec3 base=lacquer?paint:(metal?tint*.55:tint);
     float key=max(0.,dot(N,sun));
-    vec3 day=base*(vec3(.34,.38,.42)*(.93+.45*N.z)+vec3(.69,.575,.46)*key);
+    vec3 day=base*(vec3(.4,.41,.415)*(.93+.45*N.z)+vec3(.57,.535,.5)*key);
     float gloss=lacquer?.085:(metal?.38:(lens?.11:.009));
     float mip=lacquer?1.6:(metal?1.14:3.7);
     day+=min(textureLod(env,ray,mip).rgb,vec3(1.5))*(gloss+grazing*min(.27,2.3*gloss));

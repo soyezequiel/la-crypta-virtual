@@ -325,47 +325,6 @@ export function furnish(kit,party=false){
     box([9.075,13.492,6.829],[.088,.153,.003],0x161a1f,-.13)
     printed(new T.PlaneGeometry(.08,.144).rotateZ(-.13),[9.075,13.492,6.831],484,260,152,248)
   }
-  function storage(){
-    kit.moveWith('')
-    // Folded trestles and two hand trucks, clear of the door swing.
-    for(let i=0;i<2;i++){
-      const x=4.412+i*.072
-      for(const y of [6.64,7.064]){
-        box([x,y,.843],[.038,.048,1.56],pine)
-        for(const z of [.296,1.29])rod([x,y,z],[x+.024,y,z],.012,steel)
-      }
-      for(const z of [.214,.937,1.52])box([x,6.852,z],[.042,.412,.05],pine)
-      for(const y of [6.76,6.941])box([x, y,.834],[.034,.057,1.48],0xc18946)
-    }
-    barrier([4.413,6.72,.85],[4.413,6.961,.85],.117)
-    for(const [x,y,h] of [[4.555,5.912,1.19],[6.116,6.099,1.03]]){
-      const red=0xb52820
-      const point=(dx,dy,z)=>[x+dx,y+dy,z]
-      for(const sign of [-1,1]){
-        const dx=sign*.142
-        rod(point(dx,0,.057),point(dx,0,h),.017,red)
-        line([point(dx,0,h-.09),point(dx,0,h),point(dx,.042,h+.027),point(dx,.163,h+.027)],.017,red,0,10)
-        rod(point(dx,.077,h+.027),point(dx,.182,h+.027),.021,ink)
-        add(new T.TorusGeometry(.075,.028,8,20).rotateY(pi/2),point(sign*.182,.042,.106),ink)
-        rod(point(sign*.145,.042,.106),point(sign*.204,.042,.106),.056,steel)
-      }
-      for(const z of [.142,.36,.61,h-.036])rod(point(-.142,0,z),point(.142,0,z),.015,red)
-      const toe=x<5 ? .082 : -.107
-      box(point(0,toe,.021),[.353,2*Math.abs(toe),.027],0x9d3327)
-      barrier(point(0,toe,.49),point(0,.045,.49),.19)
-    }
-    for(let i=0;i<5;i++){
-      add(new T.TorusGeometry(.123,.013,6,26).rotateX(pi/2),[6.123,6.13,.423+i*.027],ink)
-    }
-    line([[6.175,6.136,.527],[6.255,6.05,.327],[6.273,6.33,.064],[6.023,6.372,.02],[6.048,6.21,.02]],.009,ink)
-    for(const [i,z] of [0,.247].entries()){
-      box([6.084,6.999,z+.122],[.394,.524,.244],i?0xbe905a:0x9f714b)
-      box([6.084,6.999,z+.245],[.061,.525,.003],0xe2b979)
-      box([5.885,6.94,z+.126],[.004,.158,.091],cream)
-      for(let j=0;j<7;j++)box([5.882,6.899+j*.014,z+.13],[.002,.004+j%3*.002,.045],ink)
-    }
-    barrier([6.084,6.91,.29],[6.084,7.11,.29],.208)
-  }
   function dining(){
     // A single perforated atlas for the club flyers behind the high table.
     const posters=canvas(960,1080,g=>{
@@ -440,7 +399,6 @@ export function furnish(kit,party=false){
   dining()
   balcony()
   office()
-  storage()
   laundry()
   return kit.finish()
 }

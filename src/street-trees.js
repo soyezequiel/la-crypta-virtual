@@ -1,3 +1,6 @@
+import {entranceTree} from './villa-1365-tree.js'
+import {deciduous} from './villa-winter'
+import {streetTrees} from './street-layout.js'
 import * as T from 'three'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {seed} from './artwork'
@@ -150,7 +153,7 @@ export function createTrees({add,box,flush,shade}){
     for(let i=0;i<19;i++){
       const gutter=i<9
       const u=x+(scatter()-.5)*(gutter?4.57:3.6)
-      const v=gutter?(y< -15?-18.81:-9.83)+.14*(scatter()-.5):y+(scatter()-.5)*1.74
+      const v=gutter?(y< -15?-19.65:-9.83)+.14*(scatter()-.5):y+(scatter()-.5)*1.74
       if(!gutter&&Math.abs(u-x)<.97&&Math.abs(v-y)<.68)continue
       add(fallen,[u,v,gutter?-.068:z+.002],[.061+.051*scatter(),.031+.026*scatter(),.108],
         i%2?0x9d693a:0x807237,blade,new T.Quaternion().setFromEuler(new T.Euler(0,.03,scatter()*tau)))
@@ -162,11 +165,11 @@ export function createTrees({add,box,flush,shade}){
     const base=new T.Vector3(x,y,z),radius=h*(near ? .021 : .015)
     // Lean the tree by the gate away from the entrance camera. The eastern
     // tree across the street has a narrower crown beside the light fitting.
-    const front=near&&x===5.41,wires=near&&y> -15
-    const stem=new T.Vector3(x+(front ? .25 : .59*rand()-.295),
-      y+(front ? -.12 : .3*rand()-.15),z+h*(.373+.092*rand()))
-    const crown=new T.Vector3(stem.x+rand()*.64-.31,stem.y+(front ? -.49 : rand()*.57-.28),z+h*.789)
-    const wide=x===17.91?1.03:1.21+.13*rand(),depth=wires ? .84 : 1.04
+    const wires=near&&y> -15
+    const stem=new T.Vector3(x+.59*rand()-.295,
+      y+.3*rand()-.15,z+h*(.373+.092*rand()))
+    const crown=new T.Vector3(stem.x+rand()*.64-.31,stem.y+rand()*.57-.28,z+h*.789)
+    const wide=1.21+.13*rand(),depth=wires ? .84 : 1.04
     shade(crown.x,crown.y,crown.z,r*(wide+depth)*.5,base,stem,radius)
     if(near)bed(base,radius,rand)
     wood(base,stem,radius,near?trunk:limbs)
@@ -222,11 +225,14 @@ export function createTrees({add,box,flush,shade}){
     grow(x,y,h,r,z,false)
   }
   function sidewalkTrees(){
-    for(const [x,y,h,r] of [[5.41,-8.51,7.56,2.42],[-10.84,-8.54,10.7,3.13],
-      [14.22,-8.48,8.46,2.74],[-18.9,-8.47,8.43,2.86],[1.59,-20.19,10.37,3.38],
-      [8.95,-20.17,11.28,3.61],[17.91,-20.26,8.76,2.43],[-12.51,-20.36,7.76,2.45]]){
-      grow(x,y,h,r,y< -15 ? .046 : .025,true)
-      flush('Árbol de vereda')
+    for(const [x,y,h,r] of streetTrees){
+      const z=y< -15 ? .046 : .025
+      if(x===21.98){
+        entranceTree({add,bed,shade,flush},x,y,z)
+      }else if([-52.7,-39,-33.96,-52,102,45].includes(x)){
+        grow(x,y,h,r,z,true)
+        flush('Árbol de vereda')
+      }else deciduous({add,wood,bed,shade,flush,trunk},x,y,h,r,z)
     }
   }
   function palm(x,y,h){

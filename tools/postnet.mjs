@@ -175,9 +175,11 @@ try{
  await p.waitForFunction(()=>crypta.cafe.state==='held')
  await p.screenshot({path:'review/taza.jpg'})
  await p.evaluate(()=>{
-  const {camera}=crypta
-  camera.position.set(3.32,4.6,4.96)
-  camera.lookAt(3.4,5.5,3.85)
+  // Aim at the pool table in its current room, including builder layouts.
+  const {camera,plan}=crypta
+  const [x,y,yaw,z]=plan.items.get('pool').pose
+  camera.position.set(x+1.35*Math.sin(yaw),y-1.35*Math.cos(yaw),z+1.56)
+  camera.lookAt(x,y,z+.48)
   window.dispatchEvent(new Event('resize'))
  })
  await p.waitForTimeout(220)

@@ -1,7 +1,12 @@
-﻿from pathlib import Path
-import math
-source=Path(__file__).with_name('bake.py').read_text(encoding='utf-8-sig')
-exec(source.split('# White receivers')[0])
+from pathlib import Path
+import math,sys,json
+import bpy as b
+
+W=Path(__file__).resolve().parents[1]/'work'
+sys.path.insert(0,str(W.parent/'tools'))
+from light_scene import prepare_scene
+D=b.data
+S=prepare_scene(W)
 # point, min & max for parallax correction
 boxes=[
 ((3.45,5.91,4.74),(.27,3.45,3.1),(6.4,8.13,5.96)),
@@ -26,7 +31,7 @@ boxes=[
 ((8.38,18,7.52),(6.34,16.14,6),(10.4,19.5,10))]
 S.render.resolution_x=1024;S.render.resolution_y=512
 S.render.resolution_percentage=100;S.render.use_persistent_data=True
-S.cycles.samples=18;S.cycles.use_denoising=True
+S.cycles.samples=96;S.cycles.use_denoising=True
 S.cycles.denoiser='OPTIX'
 S.render.image_settings.file_format='OPEN_EXR'
 S.render.image_settings.color_mode='RGB'

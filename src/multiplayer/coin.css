@@ -1,0 +1,107 @@
+body:has(#zap-coin[open]) :is(#menu,#presence,#sky-alert,#tip){visibility:hidden}
+#talk #coin-action {color:#ffce8b;border-color:#dfad62a6}
+#zap-coin {
+  --diameter:min(70vw,47dvh,372px);
+  --metal:#938b7d; --light:#fffae9; --dark:#39332e; --middle:#c4bfb3;
+  padding:0; border:0; background:transparent; color:#fff5da; width:100vw; height:100dvh;
+  max-width:none; max-height:none; margin:0; overflow:auto; overscroll-behavior:contain;
+  font:15px/1.35 Arial,sans-serif;
+}
+#zap-coin::backdrop{background:radial-gradient(ellipse at center,#1510090d,#1009038f)}
+#zap-coin .mint {
+  min-height:100%; padding:14px; display:flex; flex-direction:column; align-items:center;
+  justify-content:center; gap:clamp(15px,3dvh,42px);
+}
+@media(min-width:900px) and (min-height:546px){
+  #zap-coin .mint{padding-left:45vw}
+}
+@media(max-width:545px) and (min-height:620px){
+  #zap-coin .mint{justify-content:flex-end;gap:12px;padding-bottom:max(22px,env(safe-area-inset-bottom))}
+  #zap-coin .payee{margin-bottom:auto;margin-top:4dvh}
+}
+#zap-coin .payee,#zap-coin .instructions,#zap-coin .methods,#zap-coin .balance {
+  display:flex;align-items:center;justify-content:center;gap:10px
+}
+#zap-coin .payee,#zap-coin .instructions {
+  background:#170f09eb; border:1px solid #ffdf995e; border-radius:25px; padding:10px 15px;
+  box-shadow:0 6px 24px #13070055;max-width:min(100%,440px)
+}
+#zap-coin .payee img{width:38px;height:38px;border-radius:50%;object-fit:cover}
+#zap-coin .payee div{min-width:0;text-align:center}
+#zap-coin .payee :is(strong,small){display:block;overflow-wrap:anywhere}
+#zap-coin .payee strong{font:normal 21px Georgia,serif}
+#zap-coin .payee small{color:#ffd895;font-size:13px}
+#zap-coin .instructions{flex-direction:column;text-align:center;font-size:14px}
+#zap-coin .methods:has(>button:not([hidden])){flex-wrap:wrap}
+#zap-coin .methods:not(:has(>button:not([hidden]))){display:none}
+#zap-coin button {
+  border-radius:30px; min-height:43px; padding:0 16px; font:bold 14px Arial,sans-serif;
+  border:1px solid #ffda9680; touch-action:manipulation
+}
+#zap-coin .stow{font:24px Arial;width:38px;min-height:38px;padding:0;border:0}
+#zap-coin .balance button{width:44px;padding:0;background:#171008de;font:24px Arial}
+#zap-coin .balance{gap:clamp(4px,1vw,14px)}
+#zap-coin :is(.webln,.throw,.webln[hidden]+.scan){color:#241504;background:#ffcf83}
+#zap-coin .discard{font-weight:normal;min-height:30px;border:0;text-decoration:underline;color:#ffda98}
+#zap-coin button:hover{box-shadow:0 0 0 2px #ffe2a8}
+#zap-coin .token {
+  position:relative; width:var(--diameter); height:var(--diameter); flex:none; border-radius:50%;
+  background:repeating-conic-gradient(var(--middle) 0deg 1deg,var(--dark) 1deg 2deg,var(--light) 2deg 3deg);
+  box-shadow:inset 1px 3px 3px #fff9,inset -1px -3px 4px #10090099,0 4px var(--dark),0 7px var(--metal),0 9px var(--dark),0 18px 30px #130c0480;
+  touch-action:none; color:var(--dark); text-shadow:0 1px 1px var(--light);
+}
+#zap-coin .token::before,#zap-coin .token::after {
+  content:'';position:absolute;inset:2.5%;border-radius:50%;pointer-events:none;
+  border:2px solid var(--light); box-shadow:inset 0 0 0 2px var(--dark),inset 0 0 0 4px var(--middle);
+  background:conic-gradient(from 24deg,var(--metal),var(--light) 13%,var(--metal) 24%,var(--middle) 45%,var(--light) 58%,var(--metal) 76%,var(--middle) 90%,var(--metal))
+}
+#zap-coin .token::after {
+  inset:7.3%;background:repeating-radial-gradient(transparent 0 1px,#0001 1px 2px);
+  border:2px dotted var(--dark);box-shadow:0 0 0 2px var(--middle),0 0 0 3px var(--dark),inset 0 0 15px #4a240066
+}
+#zap-coin .die,#zap-coin .invoice{
+  position:absolute;inset:0;z-index:1;display:flex;flex-direction:column;align-items:center;justify-content:center;
+}
+#zap-coin .stamp,#zap-coin .unit{font:bold calc(var(--diameter)*.046) Arial;letter-spacing:.18em}
+#zap-coin .stamp{font-family:Georgia,serif}
+#zap-coin .bitcoin {
+  font:bold calc(var(--diameter)*.32)/1.13 Arial,sans-serif; transform:rotate(12deg);
+  color:var(--middle); text-shadow:-1px -2px var(--light),1px 2px var(--dark),2px 3px var(--metal),3px 4px 6px #3120099c;
+}
+#zap-coin input {
+  width:65%;background:none;border:0;border-radius:9px;color:var(--dark);text-align:center;
+  font:bold min(calc(var(--diameter)*.174),calc(var(--diameter)*1.01 / var(--digits)))/1 Georgia,serif; padding:0;
+  height:calc(var(--diameter)*.21); margin:1% 0 2%; text-shadow:0 1px var(--light);user-select:text;
+}
+#zap-coin input:focus-visible{outline:2px dashed var(--dark);outline-offset:0}
+#zap-coin .invoice img{width:65%;image-rendering:pixelated;border-radius:5px}
+#zap-coin .token {animation:draw-coin .32s ease-out}
+@keyframes draw-coin{from{transform:translate(12%,45%) rotateY(-45deg) rotateZ(13deg);opacity:.3}}
+#zap-coin[data-phase=waiting]{--diameter:min(88vw,57dvh,470px)}
+#zap-coin:is([data-phase=waiting],[data-phase=paying],[data-phase=signing]) .token::before{
+  animation:charge-coin 2s linear infinite
+}
+#zap-coin[data-phase=paid]{
+  --metal:#c27913; --light:#fff6ac; --dark:#693004; --middle:#ffc047
+}
+#zap-coin[data-phase=paid] .token{filter:drop-shadow(0 0 24px #ffb621ba);cursor:pointer;animation:mint-coin .5s ease-out}
+#zap-coin[data-phase=paid] .die input{pointer-events:none}
+@keyframes charge-coin{to{transform:rotate(360deg)}}
+@keyframes mint-coin{from{transform:rotateY(180deg) scale(.83)}to{transform:none}}
+@media(max-height:545px) and (orientation:landscape){
+  #zap-coin,#zap-coin[data-phase=waiting]{--diameter:min(70dvh,39vw)}
+  #zap-coin .mint{display:grid;grid-template-columns:auto minmax(0,320px);grid-template-rows:auto auto;gap:14px}
+  #zap-coin .balance{grid-column:1;grid-row:1/3}
+  #zap-coin .balance button{width:36px;min-height:38px}
+  #zap-coin .payee{align-self:end}
+  #zap-coin .instructions{align-self:start}
+  #zap-coin .methods{gap:6px}
+  #zap-coin .methods button{padding:0 10px}
+}
+@media(max-width:400px){
+  #zap-coin{--diameter:min(64vw,45dvh)}
+  #zap-coin .methods button{padding:0 11px}
+}
+@media(prefers-reduced-motion:reduce){
+  #zap-coin .token,#zap-coin .token::before{animation:none!important}
+}

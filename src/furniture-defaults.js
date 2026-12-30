@@ -1,6 +1,8 @@
 // Last saved builder positions, 26 Dec 2026. [x, y, yaw, floor, hidden].
 // Metres and radians. Keep the mesh pivots and multiplayer slots unchanged.
 export const furnitureDefaults = new Map([
+  ['fold1', [4.276,6.759,0,.007,true]],
+  ['fold2', [3.712,10.8,0,6.0865,true]],
   ['pool', [3.33, 10.43, 0, 3.4, false]],
   ['dining', [3.281026065842419, 10.155977428966267, 0, 3.39200704469373, true]],
   ['bench', [3.281026065842419, 9.354973247390122, 0, 3.39200704469373, true]],
@@ -17,4 +19,6 @@ export const furnitureDefaults = new Map([
 ])
 
 export const defaultParty = true
+// Keep the former depot and archive stacks available in the builder.
+export const hiddenChairStacks = new Set([6,7,8])
 export const hiddenChairTypes = new Set(['dining'])

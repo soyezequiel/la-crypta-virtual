@@ -41,7 +41,20 @@ export function bindHands(model,skeleton){
     const {arm,lower,hand,axis,upper,fore,height,width}=sign>0?left:right
     const reach=upper+fore
     let weight
-    if(wave){
+    if(gesture.kind==='coin'){
+      weight=ease(t/.26)
+      const release=gesture.throwing?ease((t-.05)/.24):0
+      const catchPull=gesture.catching?ease((t-.74)/.25):0
+      if(gesture.throwing||gesture.catching)weight*=ease((1.25-t)/.38)
+      chest.rotateY(-sign*.13*weight)
+      wrist.set(sign*.15,1.30+.14*release-.055*catchPull,.32+.12*release-.06*catchPull)
+      tip.set(-sign*.06,.09+.06*release,.07)
+      if(firstPerson&&gesture.grip){
+        const dx=gesture.grip.x-position.x,dy=gesture.grip.y-position.y
+        wrist.set(dy*Math.sin(yaw)-dx*Math.cos(yaw),gesture.grip.z-position.z,dx*Math.sin(yaw)+dy*Math.cos(yaw))
+        tip.set(.075,.095,.045)
+      }
+    }else if(wave){
       weight=ease(t/.41)*ease((1.84-t)/.46)
       const envelope=ease(t/.48)*ease((1.58-t)/.37)
       const beat=(t-.32)*10.8

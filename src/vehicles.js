@@ -1,3 +1,5 @@
+import {treeProjection} from './street-shade.js'
+import {parking} from './street-layout.js'
 import * as T from 'three'
 import {MeshoptDecoder} from 'meshoptimizer'
 import {get} from './house'
@@ -44,10 +46,11 @@ export async function fleet(){
 }
 
 // A one-time street reflection capture. The sky occupies the uncovered texels.
-export function reflection(renderer,scene,target,clusters){
+export function reflection(renderer,scene,target,clusters,daylight){
   const probe=new T.CubeCamera(.18,107,target)
   probe.position.set(5.65,-14.5,1.19)
   probe.layers.enable(1)
+  daylight.update(probe.position,0)
   const previous=scene.background
   scene.background=new T.Color(1.48,1.67,1.92)
   // The camera is on Villanueva. The front rooms hide the rear court and
@@ -62,16 +65,16 @@ export function reflection(renderer,scene,target,clusters){
   }
 }
 
-export function vehicles(models,scene,env,night,passing,shadow,treeShadows){
-  const paints=[0x32597b,0x862532,0x848987,0x28333e,0x75828d,0xd6d7d4]
-  const secondary=[0xe6e1d8,0x3f565a,0x293740,0x80776e,0x435658,0xbdbebc]
+export function vehicles(models,scene,env,night,passing,shadow,treeShadows,sun){
+  const paints=[0x212529,0x92343c,0x989a9d,0x3f5062,0x697076,0xd6d7d4]
+  const secondary=[0xe6e6dd,0x323436,0xb4b8b8,0x888787,0x40484d,0xbdbebc]
   const spin={value:0}
   function material(id,glazing=false,driving=false,palette=paints){
     const [front,rear]=models[id].axles
     return new T.ShaderMaterial({
-      uniforms:{env:{value:env},treeShadows:{value:treeShadows},night,paint:{value:new T.Color(palette[id])},spin,
+      uniforms:{sun,env:{value:env},treeShadows:{value:treeShadows},night,paint:{value:new T.Color(palette[id])},spin,
         hubs:{value:new T.Vector4(...front,...rear)}},
-      defines:{...(glazing?{GLAZING:1}:{}),...(driving?{DRIVING:1}:{})},
+      defines:{...treeProjection,...(glazing?{GLAZING:1}:{}),...(driving?{DRIVING:1}:{})},
       transparent:glazing,depthWrite:!glazing,
       vertexShader:`
         attribute vec4 finish;
@@ -101,15 +104,23 @@ export function vehicles(models,scene,env,night,passing,shadow,treeShadows){
   const finishes=models.map((_,i)=>material(i))
   const variants=models.map((_,i)=>material(i,false,false,secondary))
   const windows=material(0,true)
+  const entranceWindows=material(0,true)
+  const olive=material(0,false,false,[0x485146])
+  const charcoal=material(3,false,false,[0,0,0,0x272931])
   function park(x,y,id,angle=0,moving=false){
     const {name,near,far,glass,boundingBox}=models[id]
-    const colors=(x>8&&id===0||Math.abs(x)>12&&Math.cos(x*4)<0)?variants:finishes
-    const mesh=new T.Mesh(near,moving?material(id,false,true):colors[id])
+    // Reference hues at the four camera stations, then vary the background.
+    const alternate=([140.5,18.4,-46.41,115,120.96,-34.8,22.6,77.01].includes(x)||
+      id===0&&x>8&&x!==87.01||id!==3&&Math.cos(x*4)<0)&&
+      ![-41.4,126.97,6.6,87.01,11.74].includes(x)
+    const colors=alternate?variants:finishes
+    const finish=x===17.33?olive:x===21.99?charcoal:colors[id]
+    const mesh=new T.Mesh(near,moving?material(id,false,true):finish)
     if(!moving)mesh.userData.car={near,far}
     mesh.userData.street=!moving
     mesh.name=name
     mesh.layers.set(1)
-    const pane=new T.Mesh(glass,windows)
+    const pane=new T.Mesh(glass,finish===olive||finish===charcoal?entranceWindows:windows)
     pane.layers.set(1)
     mesh.add(pane)
     // The delivery van occupies the shorter parking bay in the original layout.
@@ -119,16 +130,38 @@ export function vehicles(models,scene,env,night,passing,shadow,treeShadows){
     mesh.position.set(x,y,-.088)
     const parent=moving?passing:scene
     parent.add(mesh)
-    if(!moving)shadow(x,y,(boundingBox.x[1]-boundingBox.x[0])*scale,
+    if(!moving&&x<148)shadow(x,y,(boundingBox.x[1]-boundingBox.x[0])*scale,
       (boundingBox.y[1]-boundingBox.y[0])*scale,angle)
   }
-  // Keep the driveway clear. The red and dark hatchbacks sit by the opposite garden.
-  const near=[[-64,4],[-57,1],[-51,0],[-43,3],[-37,5],[-32,2],[-26,4],[-20,0],[-13,3],
-    [-5.6,2],[10.55,0],[16.3,3],[21.46,4],[26.9,2],[33.1,1],[38,0],[44,5],[51,4],[59,2],[65,0]]
-  const far=[[-62,0],[-56,5],[-50,3],[-43,4],[-36,2],[-30,0],[-21,3],[-15,4],[-9,4],
-    [.83,1],[5.19,0],[10.12,3],[15.6,5],[21,4],[26.25,2],[33,3],[38.4,0],[44.3,1],[51,3],[58,4]]
-  for(const [i,row] of [near,far].entries())for(const [x,id] of row)
-    park(x,(i?-17.77:-10.79)+Math.sin(x)*.056,id,.022*Math.cos(x*5))
+  for(const vehicle of parking)park(...vehicle)
+  // Silhouettes beyond the walkable curbs. No entries in the collision grid.
+  for(let i=0;i<8;i++){
+    const x=162+i*6.28,y=-14.65+(x-148.06)*.222
+    park(x,y+3.89,i%5,.22)
+    park(x+3,y-3.21,(i+3)%5,.22)
+  }
+  park(149.79,-1.33,1,1.91)
+  park(143.02,7.23,4,1.91)
+  park(164.17,-44.85,2,1.91)
   park(0,-14.2,4,0,true)
-  return distance=>{spin.value=distance}
+  function roll(distance){spin.value=distance}
+  // The shared probe faces the red house. These two parked cars instead
+  // reflect the winter tree directly overhead and the recessed 1365 lobby.
+  roll.capture=renderer=>{
+    const rt=new T.WebGLCubeRenderTarget(128,{type:T.HalfFloatType,generateMipmaps:true,minFilter:T.LinearMipmapLinearFilter})
+    const probe=new T.CubeCamera(.18,40,rt)
+    probe.position.set(21.46,-11.14,1.49)
+    probe.layers.set(1)
+    const hidden=scene.children.filter(m=>m.visible&&m.userData.car)
+    const bg=scene.background
+    scene.background=new T.Color(1.31,1.42,1.48)
+    for(const m of hidden)m.visible=false
+    try{probe.update(renderer,scene)}
+    finally{
+      for(const m of hidden)m.visible=true
+      scene.background=bg
+    }
+    for(const m of [olive,charcoal,entranceWindows])m.uniforms.env.value=rt.texture
+  }
+  return roll
 }

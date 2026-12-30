@@ -9,7 +9,7 @@ const finishes=['plain','rusted-bowl','washed-board','soil','shoot','pot-shadow'
 const finishCodes=finishes.map((name,i)=>'const int '+name.replace('-','_').toUpperCase()+'='+i+';').join('\n')
 
 // Group fittings by their moving parent. All coordinates are in the exported rest pose.
-export function workshop(scene,doors,night,weathering,panoramas=null){
+export function workshop(scene,doors,{night,weathering,daylight},panoramas=null){
  const batches=new Map()
  let parent='',furniture=''
  const V=(...a)=>new T.Vector3(...a)
@@ -57,7 +57,7 @@ export function workshop(scene,doors,night,weathering,panoramas=null){
    for(const {parent,furniture,map,finish,geos} of batches.values()){
     const coating=finishes.indexOf(finish)
     const mat=new T.ShaderMaterial({
-      uniforms:{coating:{value:coating},hasArt:{value:!!map},art:{value:map},night,weathering,panoramas,party:doors.party||{value:1},neon:doors.neon,fireHeat:doors.fireHeat||{value:0},firePoint:doors.firePoint||{value:new T.Vector4(2.56,26.57,2.06,1)}},side:T.DoubleSide,
+      uniforms:{...daylight.fittings,coating:{value:coating},hasArt:{value:!!map},art:{value:map},night,weathering,panoramas,party:doors.party||{value:1},neon:doors.neon,fireHeat:doors.fireHeat||{value:0},firePoint:doors.firePoint||{value:new T.Vector4(2.56,26.57,2.06,1)}},side:T.DoubleSide,
      defines:{COATED:coating>0,PRINTED:coating<=0&&!!map,PORTAL_FITTINGS:parent==='main',FURNITURE:!!panoramas,GLASS_TOP:finish==='glass'},
      vertexShader:`attribute vec4 pigment;
      varying vec4 paint; varying vec3 wp,N; varying vec2 st;
@@ -72,6 +72,7 @@ export function workshop(scene,doors,night,weathering,panoramas=null){
       wp=(modelMatrix*vec4(position,1.)).xyz;
       gl_Position=projectionMatrix*viewMatrix*vec4(wp,1.);}`,
       fragmentShader:`uniform sampler2D art,weathering,panoramas; uniform float night,party,neon,fireHeat; uniform vec4 firePoint;
+     uniform vec3 fillDir,glossDir,barkDir,leafDir;
      #ifdef COATED
        ${finishCodes}
        uniform int coating;
@@ -128,7 +129,7 @@ export function workshop(scene,doors,night,weathering,panoramas=null){
        base*=tex.rgb;
        #endif
        float exterior=(wp.y<.32||wp.y>17.32||wp.y>12.99&&wp.x<6.39||wp.z<3.&&wp.y<3.25&&wp.x<2.9)?1.:0.;
-       float shade=.36+.36*n.z+.44*max(0.,dot(n,normalize(vec3(.2,-.7,.45))));
+       float shade=.36+.36*n.z+.44*max(0.,dot(n,fillDir));
        vec3 light=mix(vec3(.48,.396,.32),vec3(1.15,1.13,1.12)*(.51+shade),exterior);
        if(night>0.){
          vec3 delta=wp-vec3(6.,-3.75,1.32);
@@ -155,7 +156,7 @@ export function workshop(scene,doors,night,weathering,panoramas=null){
          }
          light=mix(light,mix(vec3(.41,.303,.205),moon,exterior),night);
        }
-       vec3 h=normalize(normalize(cameraPosition-wp)+normalize(vec3(.22,-.42,.87)));
+       vec3 h=normalize(normalize(cameraPosition-wp)+glossDir);
        if(wp.y>3.36&&wp.y<3.55&&wp.x<2.75&&wp.z<2.25)light*=1.53;
        float spec=.067*pow(max(0.,dot(h,n)),26.);
        float grit=fract(sin(dot(floor(wp*630.),vec3(57.26,7.81,51.15)))*4312.4);
@@ -195,7 +196,7 @@ export function workshop(scene,doors,night,weathering,panoramas=null){
        }
        if(coating==TREE_BARK){
          float fork=smoothstep(4.05,5.17,wp.z);
-         float direct=max(0.,dot(n,vec3(-.43,-.84,.33)));
+         float direct=max(0.,dot(n,barkDir));
          float gaps=smoothstep(.18,.38,texture(weathering,wp.xy+wp.z*vec2(.23,.66)).g);
          base*=(.36+.64*smoothstep(1.34,1.86,wp.z))*(1.-.33*fork);
          light*=mix(vec3(.63,.69,.78)+direct*vec3(.97,.804,.577)*(.48+.82*gaps),vec3(1.),night);
@@ -209,7 +210,7 @@ export function workshop(scene,doors,night,weathering,panoramas=null){
          float t=(.421-st.y)/.29;
          if(edge>.438*t*(1.-t)*(1.103-.24*t))discard;
          float vein=1.-smoothstep(.001,.005,edge);
-         float facing=clamp(.51+.49*dot(n,normalize(vec3(.43,-.39,1.))),.0,1.);
+         float facing=clamp(.51+.49*dot(n,leafDir),.0,1.);
          float high=smoothstep(5.42,8.25,wp.z);
          base=paint.rgb*(.25+2.64*tex.g+.17*vein)*(.61+.61*high+.24*facing);
          light+=vec3(.336,.42,.16)*(1.-night)*high*(1.-facing);

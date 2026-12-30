@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import {createHash} from 'node:crypto'
 import {readFileSync} from 'node:fs'
 import {gunzipSync} from 'node:zlib'
 import {MeshoptDecoder as decoder} from 'meshoptimizer'
@@ -8,6 +9,19 @@ import {panels} from '../src/visibility.js'
 const dir=process.argv[2]||'dist'
 const meta=JSON.parse(readFileSync(dir+'/house.json'))
 const original=JSON.parse(readFileSync('public/house.json'))
+// A stale version leaves browsers sampling an old bake at the new UVs.
+for(const name of ['radiance.png','probes.jpg']){
+  const bytes=readFileSync(dir+'/'+name)
+  assert(bytes.equals(readFileSync('public/'+name)),name)
+  assert.equal(meta.mapVersions[name],createHash('sha256').update(bytes).digest('hex').slice(0,16),name)
+  if(name==='radiance.png'){
+    assert.equal(bytes.toString('ascii',12,16),'IHDR')
+    assert.equal(bytes.readUInt32BE(16),meta.width)
+    assert.equal(bytes.readUInt32BE(20),meta.width)
+    assert.equal(bytes[24],8)
+    assert.equal(bytes[25],2) // RGB, no alpha premultiplication
+  }
+}
 const raw=gunzipSync(readFileSync('public/house.bin'))
 const packed=Buffer.concat(meta.streams.map(file=>gunzipSync(readFileSync(dir+'/'+file))))
 const motion=gunzipSync(readFileSync('src/compact/motion.bin'))

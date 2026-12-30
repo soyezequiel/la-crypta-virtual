@@ -1,12 +1,14 @@
 import * as T from 'three'
+import {depotMirror} from './depot-layout.js'
 
 // The front faces of the bevelled mirrors are parallel to the YZ plane.
-// The two upstairs panes are part of the packed house mesh (material 41).
+// The rear bathroom faces the opposite wall, reversing the horizontal axis.
 const panes=[
   ['Cortesía',9.9635,7.35,4.832,.686,.398,3.4],
   ['Frente',6.2365,1.42,7.662,.756,.874,6.08],
-  ['Fondo',6.2364,10.903,7.662,.756,.874,6.08],
-  ['Servicio',9.9835,16.374,1.452,.724,.747,0]
+  ['Fondo',4.164,11.279,7.576,.526,.752,6.08,-1],
+  ['Servicio',9.9835,16.374,1.452,.724,.747,0],
+  ['Depósito',depotMirror.x,depotMirror.y,depotMirror.z,depotMirror.w,depotMirror.h,0,0]
 ]
 const limits={performance:384,balanced:576,high:896}
 
@@ -24,14 +26,17 @@ export function createMirrors(scene,camera,doors,night) {
     uniforms:{image:{value:target.texture},night},
     vertexShader:`
       varying vec2 st;
+      varying vec3 facing;
       void main(){
         st=uv;
+        facing=-normalMatrix*normal;
         gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
       }`,
     fragmentShader:`
       uniform sampler2D image;
       uniform float night;
       varying vec2 st;
+      varying vec3 facing;
       layout(location=1) out vec4 properties;
       void main(){
         vec2 border=min(st,1.-st);
@@ -39,13 +44,14 @@ export function createMirrors(scene,camera,doors,night) {
         vec3 light=texture2D(image,st).rgb;
         vec3 color=light*vec3(.88,.936,.92)+vec3(.006,.008,.009)*(1.-.75*night);
         gl_FragColor=vec4(color*mix(.68,1.,rim),1.);
-        properties=vec4(mat3(viewMatrix)*vec3(-1.,0.,0.),.65);
+        properties=vec4(normalize(facing),.65);
       }`
   })
-  const panels=panes.map(([name,x,y,z,w,h,floor])=>{
-    const geometry=new T.PlaneGeometry(w,h)
-    geometry.rotateY(Math.PI/2)
-    geometry.rotateX(Math.PI/2)
+  const panels=panes.map(([name,x,y,z,w,h,floor,side=1])=>{
+    const geometry=side?new T.PlaneGeometry(w,h):new T.CircleGeometry(.5,72).scale(w,h,1)
+    if(side)geometry.rotateY(Math.PI/2).rotateX(Math.PI/2)
+    else geometry.rotateY(Math.PI)
+    if(side<0)geometry.rotateZ(Math.PI)
     const mesh=new T.Mesh(geometry,glass)
     mesh.position.set(x,y,z)
     mesh.name='Espejo · '+name
@@ -53,18 +59,22 @@ export function createMirrors(scene,camera,doors,night) {
     mesh.visible=false
     scene.add(mesh)
     const bounds=new T.Box3().setFromObject(mesh)
-    return {mesh,bounds,x,y,z,w,h,floor}
+    return {mesh,bounds,x,y,z,w,h,floor,side}
   })
   let active,player,loading=false
   function visible(panel) {
     const {x,y,z,w,bounds}=panel,eye=camera.position
-    const distance=x-eye.x
+    if(!panel.side){
+      if(eye.z<z+.035||eye.z>2.91||eye.x<4.17||eye.x>6.34||eye.y<5.66||eye.y>8.59)return false
+      return main.intersectsBox(bounds)&&doors.visible(panel,eye.x,eye.y,x-eye.x,y-eye.y)
+    }
+    const distance=(x-eye.x)*panel.side
     if (distance<.035 || distance>6 || Math.abs(z-eye.z)>1.48 ||
         Math.abs(y-eye.y)>4.5 || !main.intersectsBox(bounds)) return false
     // Stop short of the backing wall. Check both edges through open doorways.
     const dx=Math.max(0,distance-.16)
     for (const f of [0,-.45,.45])
-      if (doors.visible(panel,eye.x,eye.y,dx,(y+f*w-eye.y)*dx/distance)) return true
+      if (doors.visible(panel,eye.x,eye.y,dx*panel.side,(y+f*w-eye.y)*dx/distance)) return true
     return false
   }
   function update(game,lab,now) {
@@ -81,15 +91,26 @@ export function createMirrors(scene,camera,doors,night) {
       player?.hide()
       return changed
     }
-    const {x,y,z,w,h}=active,eye=camera.position
-    const d=x-eye.x,dy=y-eye.y,dz=z-eye.z
-    view.position.set(x+d,eye.y,eye.z)
+    const {x,y,z,w,h,side}=active,eye=camera.position
+    let d,u,v
+    if(side){
+      d=(x-eye.x)*side;u=(y-eye.y)*side;v=z-eye.z
+      view.up.set(0,0,1)
+      view.position.set(x+d*side,eye.y,eye.z)
+      view.lookAt(x,eye.y,eye.z)
+    }else{
+      // The virtual eye below the oval looks up. Its screen axes are -X, +Y.
+      d=eye.z-z;u=eye.x-x;v=y-eye.y
+      view.up.set(0,1,0)
+      view.position.set(eye.x,eye.y,z-d)
+      view.lookAt(eye.x,eye.y,z)
+    }
     // Off-axis frustum through the actual glass edges. Its near plane clips
     // the wall behind the silvering, even when looking sideways at the pane.
     view.near=d+.002
     view.far=d+32
     const k=view.near/d
-    view.projectionMatrix.makePerspective((dy-w/2)*k,(dy+w/2)*k,(dz+h/2)*k,(dz-h/2)*k,view.near,view.far)
+    view.projectionMatrix.makePerspective((u-w/2)*k,(u+w/2)*k,(v+h/2)*k,(v-h/2)*k,view.near,view.far)
     view.projectionMatrixInverse.copy(view.projectionMatrix).invert()
     view.updateMatrixWorld()
     reflected.setFromProjectionMatrix(matrix.multiplyMatrices(view.projectionMatrix,view.matrixWorldInverse))

@@ -24,6 +24,11 @@ export class Walker {
     camera.up.set(0,0,1)
   }
   height(x,y,z,from){
+    if(this.street&&y<=-6.16){
+      const k=this.street.floor(x,y)
+      if(k===null||Math.abs(k-z)>7)return null
+      return this.doors?.blocks(x,y,k,from)?null:k
+    }
     const ix=Math.round((x+1)*25),iy=Math.round((y+11)*25)
     if(ix<0||ix>=300||iy<0||iy>=1250)return null
     const offset=(iy*300+ix)*5
@@ -38,6 +43,7 @@ export class Walker {
     return null
   }
   headroom(x,y,level){
+    if(this.street&&y<=-6.16)return 2
     if(!this.clearance)return .6
     const i=(Math.round((y+11)*25)*300+Math.round((x+1)*25))*5
     for(let j=i;j<i+5;j++)if(this.spans[j]===level)return this.clearance[j]*.04

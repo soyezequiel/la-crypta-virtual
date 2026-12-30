@@ -87,6 +87,10 @@ export function sceneVisibility(camera,clusters,walls,doors){
    for(const item of fixed){
      const {m,lo,hi,bounds,ranges}=item
      m.visible=!m.userData.stored&&frustum.intersectsBox(bounds)&&!visibility.hidden(item,lo,hi,m.userData.furniture)
+     if(m.visible&&quality!=='high'&&m.userData.streetRange){
+       const reach=m.userData.streetRange*(quality==='performance'?.68:1)
+       if(bounds.distanceToPoint(camera.position)>reach)m.visible=false
+     }
      if(m.visible&&(ranges||travel&&item.fast))visibility.trim(item,frustum,travel)
      const car=m.userData.car
      if(m.visible&&car){

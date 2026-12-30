@@ -1,6 +1,7 @@
 import {Vector3} from 'three'
 import {worldEntity,tourView} from './world-entity.js'
 import {furnitureSeats} from './seats.js'
+import {depotSeats} from './depot-layout.js'
 import {patioGravel} from './furniture.js'
 import {furnitureDefaults} from './furniture-defaults.js'
 import data from './furniture-data.json'
@@ -82,6 +83,10 @@ export function roomPlan({home,scene,walker,doors,sound,smoke,table,pc,futbol,pa
     rattanTable:{view:62},balcony:{view:63},office2:{view:64}
   }
   const labels=new Map(data.list.map(o=>[o.id,o.name]))
+  for(const {id,name,pose} of depotSeats){
+    labels.set(id,name)
+    definitions[id]={footprint:pose}
+  }
   for(const [key,label] of Object.entries({brazier:'Brasero',coin:'Moneda de Bitcoin',balcony:'Mesa del balcón',bed:'Cama',nightstand:'Mesa de luz',stack1:'Mesas apiladas 1',
     stack2:'Mesas apiladas 2',fridge:'Heladera del patio',stool:'Mesa auxiliar del patio',rattanGravel:'Grava de los sillones'}))labels.set(key,label)
   let couch=0,bench=0

@@ -1,23 +1,26 @@
 #include <tonemapping_pars_fragment>
 varying vec2 st;
-uniform float night;
+uniform float night,farPlane;
 uniform sampler2D imageTex, attrs, depth, lightDepth, sky, meter;
 uniform mat4 lightMatrix, world, windowMatrix;
 uniform sampler2D windowDepth;
 uniform vec2 lens, size;
 uniform vec3 sunDir, eye;
+uniform vec4 finishSettings, shadowTint, lightTint, skyTint;
 uniform float bias,frame;
 uniform sampler2D historyTex;
 float noise(vec2 v){return fract(52.982*fract(dot(v,vec2(.06711056,.00583715))));}
 float distanceZ(vec2 uv){
-  return 3.6/(120.-texture(depth,uv).r*119.97);
+  return (.03*farPlane)/(farPlane-texture(depth,uv).r*(farPlane-.03));
 }
 vec3 positionAt(vec2 uv){return vec3((uv*2.-1.)*lens,-1.)*distanceZ(uv);}
 vec3 sampleSky(vec3 d){
   vec2 uv=vec2(fract(.5-atan(d.y,d.x)/6.283185-.374),.5+asin(d.z)/3.14159265);
   vec3 daylight=texture(sky,uv).rgb*1.35+vec3(.32,.42,.62);
-  vec3 haze=mix(vec3(1.33,1.38,1.47),vec3(.44,.81,1.46),smoothstep(.05,.72,d.z));
-  return mix(daylight,haze,.39*(1.-smoothstep(-5.,1.,eye.y)));
+  vec3 haze=mix(vec3(1.33,1.38,1.47),skyTint.rgb,smoothstep(.05,.72,d.z));
+  vec3 skyColor=mix(daylight,haze,.39*(1.-smoothstep(-5.,1.,eye.y)));
+  vec3 clouds=vec3(1.37,1.44,1.57)*(.82+.16*dot(daylight,vec3(.28,.54,.18)));
+  return mix(skyColor,clouds,skyTint.a*(1.-smoothstep(-11.,-5.8,eye.y)));
 }
 float contact(vec3 p,vec3 normal,float seed){
   float sum=0.;
@@ -31,7 +34,7 @@ float contact(vec3 p,vec3 normal,float seed){
     sum+=max(0.,(dot(normal,delta)-.002)/(d+.0001)-.09)*max(1.-d*2.18,0.);
     dir=mat2(-.737,.676,-.676,-.737)*dir;
   }
-  return clamp(1.-sum*.175*(16./float(CONTACT_SAMPLES)),.31,1.);
+  return clamp(1.-sum*finishSettings.x*(16./float(CONTACT_SAMPLES)),.31,1.);
 }
 #if SCATTER_SAMPLES > 0
 // Single-scattering integral along the camera ray, clipped by opaque geometry.
@@ -67,7 +70,7 @@ void main(){
   float exposure=texelFetch(meter,ivec2(0),0).r*exp2(bias);
   // Composite the grille after tone mapping, including pixels backed by sky.
   float grille=props.z< -1.5?props.x:0.;
-  if(p.z< -118.) rgb=mix(sampleSky(ray),vec3(.009,.017,.042),night);
+  if(p.z<2.-farPlane) rgb=mix(sampleSky(ray),vec3(.009,.017,.042),night);
   else{
     if(grille==0.)rgb*=contact(p,props.xyz,seed);
     #if REFLECTION_STEPS > 0
@@ -95,18 +98,18 @@ void main(){
   #if SCATTER_SAMPLES > 0
   if(night<1.)rgb+=scattering(ray,length(p),seed)*(1.-night)*mix(.45,1.,smoothstep(-5.,1.,eye.y));
   #endif
-  if(night>.5)rgb=meteorLighting(rgb,ray,eye+mat3(world)*p,mat3(world)*props.xyz,p.z< -118.);
+  if(night>.5)rgb=meteorLighting(rgb,ray,eye+mat3(world)*p,mat3(world)*props.xyz,p.z<2.-farPlane);
   vec3 bloom=vec3(0.);
   for(int i=2;i<=7;i++){
-    bloom+=max(textureLod(imageTex,st,float(i)).rgb-.46,vec3(0.))*.017;
+    bloom+=max(textureLod(imageTex,st,float(i)).rgb-.46,vec3(0.));
   }
-  rgb=(rgb+bloom)*exposure;
+  rgb=(rgb+bloom*finishSettings.y)*exposure;
   vec2 r=(st-.5)*vec2(1.,.83);
   rgb*=1.-smoothstep(.04,.52,dot(r,r))*.48;
   vec3 film=AgXToneMapping(rgb);
-  film=mix(vec3(dot(film,vec3(.22,.7,.08))),film,1.15);
-  film=pow(max(film,vec3(0.)),vec3(1.17));
-  film*=mix(vec3(.93,.98,1.095),vec3(1.035,1.,.983),smoothstep(.01,.37,film.g));
+  film=mix(vec3(dot(film,vec3(.22,.7,.08))),film,finishSettings.z);
+  film=pow(max(film,vec3(0.)),vec3(finishSettings.w));
+  film*=mix(shadowTint.rgb,lightTint.rgb,smoothstep(shadowTint.a,lightTint.a,film.g));
   film=mix(film,vec3(.003),grille);
   if(frame>0.){
     vec3 cached=texelFetch(historyTex,ivec2(gl_FragCoord.xy),0).rgb;

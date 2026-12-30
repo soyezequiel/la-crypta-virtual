@@ -119,7 +119,7 @@ export function soundscape(walker,night,onTraffic,refresh){
       lastPos.copy(p);lastRot.copy(camera.quaternion)
     }
     const elapsed=t-carStart
-    onTraffic?.(elapsed<16?-67+elapsed*9:null)
+    onTraffic?.(elapsed<27?-72+elapsed*9:null)
     if(t<nextAmbient)return
     nextAmbient=t+.04
     rooms.update(t)
@@ -170,9 +170,9 @@ export function soundscape(walker,night,onTraffic,refresh){
       if(Math.random()<.26)outdoorsAt('motor',streetPoint,'street',.16)
       else{
         carStart=t
-        const car=spatial({x:-67,y:-14.2,z:.69},5)
+        const car=spatial({x:-72,y:-14.2,z:.69},5)
         car.connect(rooms.street)
-        car.positionX.linearRampToValueAtTime(77,t+16)
+        car.positionX.linearRampToValueAtTime(171,t+27)
         block.play('car',car,.36,{delay:3.1,sync:true,priority:2,end:()=>car.disconnect()})
       }
       nextCar=t+24+Math.random()*(night.value?57:32)

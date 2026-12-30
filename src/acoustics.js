@@ -53,6 +53,8 @@ export function floorAt(x,y,h,party=true){
     return 'wood'
   }
   if(x>3.99&&x<5.91&&y>9.06&&y<10.64)return 'rug'
+  if(room==='storage'&&x>4.17&&x<6.34&&y>5.66&&y<7.41)return 'tile'
+  if(room==='passage'||x>3.05&&x<4.09&&y>.33&&y<3.45||x>=4.09&&x<6.43&&y>2.41&&y<3.45)return 'tile'
   if(y>7.55&&y<8.59&&x>3.01&&x<6.45||x>6.45&&y>6.56&&(x<8.01||y>9.55)||room==='courtYard')return 'tile'
   return 'concrete'
 }

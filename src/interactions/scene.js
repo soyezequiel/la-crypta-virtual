@@ -1,4 +1,4 @@
-export function sceneActions({pc,sound,tip,viewer,monument,travel,bottles,walker,play,pay,pause,close,wall,wallInput,ideas,pauseForWall}){
+export function sceneActions({pc,sound,tip,viewer,monument,travel,bottles,walker,play,pay,pause,close,wall,wallInput,ideas,asados,pauseForWall}){
   const {doors,camera}=walker
   return [
     {id:'wall',priority:30,
@@ -23,6 +23,13 @@ export function sceneActions({pc,sound,tip,viewer,monument,travel,bottles,walker
       detect:({pointer})=>ideas?.target(pointer),
       describe:()=>'Abrir la mesa de ideas',
       execute({active}){ideas.open(active?pauseForWall():null,tip)}},
+    {id:'asados',priority:56,
+      detect:({pointer})=>asados?.target(pointer),
+      describe:(_,part)=>part==='lid'?asados.lidLabel:'Ver asados',
+      execute({active},part){
+        if(part==='lid')return asados.toggle()
+        asados.open(active?pauseForWall():null)
+      }},
     {id:'play',priority:60,
       detect:({pointer})=>play.target(pointer),
       describe:(_,item)=>item,

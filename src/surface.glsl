@@ -369,15 +369,13 @@ void main(){
   }
 #endif
   if(!outsideOnly){
-    if(p.x>3.07&&p.x<4.13&&p.y>.319&&p.y<3.39&&p.z<2.78){
-      gi+=vec3(.42,.359,.302);
-      if(p.z<1.151&&abs(n.z)<.42&&(mat==9||mat==14||mat==73||mat==8||mat==135)){
-        vec2 q=vec2((p.x+p.y)*4.77,p.z*5.21);
-        q.x+=mod(floor(q.y),2.)*.5;
-        vec2 edge=abs(fract(q)-.5);
-        base=vec3(.93,.895,.806)*(1.-.49*smoothstep(.486,.5,max(edge.x,edge.y)));
-        rough=.21;
-      }
+    // The original light map includes the shadow of the former open door.
+    // Relight just the painted casings around the new glazed leaves.
+    if(!movingSurface&&p.z>0.&&p.z<2.91&&(mat==9||mat==14)&&
+       ((p.x>3.932&&p.x<4.215&&p.y>2.28&&p.y<5.17)||
+        (p.x>4.96&&p.x<6.53&&p.y>2.19&&p.y<3.54))){
+      gi=vec3(.635,.661,.749)*(.86+.14*n.z);
+      base=vec3(.886,.862,.821);
     }
   }
 #if !defined(FOLIAGE)
@@ -387,7 +385,9 @@ void main(){
     float seat=length(max(abs(p.xy-vec2(5.405,7.43))-vec2(.69,.246),0.));
     if(p.z<3.2)gi*=.32+.68*smoothstep(0.,.32,seat);
     bool entry=p.z<3.46&&p.z>3.31&&p.x>6.207&&p.y>6.721&&p.y<12.94;
-    bool chevrons=entry&&p.y>7.978;
+    bool passage=p.z>6.07&&p.z<6.10&&p.x>2.925&&p.x<6.399&&p.y>3.486&&p.y<4.737;
+    entry=entry||passage;
+    bool chevrons=passage||(entry&&p.y>7.978);
     vec2 grainAxis=entry?vec2(p.x+p.y,p.y-p.x)*.70710678:p.xy;
     // Take derivatives before the per-board rotations and UV offsets.
     // Crossing a board boundary must not select a different texture mip.
@@ -427,8 +427,10 @@ void main(){
     if(entry)shade*=.77+.335*offset.y+.144*panel;
     base=vec3(.292,.155,.071)*(.297+tone*1.11)*shade*(1.-.41*joint);
     if(p.z>6.)base*=vec3(1.115,1.024,1.055);
-    gi=vec3(dot(gi,vec3(.26,.55,.19)))*.75+
-       (vec3(.53,.52,.47)+bounce*vec3(.16,.207,.249))*(1.-.86*night);
+    // Keep the colour and falloff of window light in the oak. The small
+    // ambient term also covers threshold boards below the original floor.
+    gi=gi*vec3(.88,1.03,1.14)+
+       (vec3(.25,.26,.27)+bounce*vec3(.16,.207,.249))*(1.-.86*night);
     // Contact on the parquet follows the feet even during a builder preview.
     if(poolVisible){
       vec3 localFloor=(poolInverse*vec4(p,1.)).xyz;
@@ -440,6 +442,21 @@ void main(){
       }
     }
     rough=.405+.083*offset.x+.08*joint;
+    if(passage){
+      float edge=min(4.664-p.y,p.y-3.582);
+      float daylight=exp(-dot(p.xy-vec2(5.67,3.56),p.xy-vec2(5.67,3.56))*2.3);
+      base*=vec3(.96,.821,.765);
+      gi=mix(vec3(.37,.335,.321)+vec3(.51,.55,.63)*daylight,vec3(.21,.142,.084),night);
+      gi*=.54+.46*smoothstep(.0,.18,edge);
+      rough=.304+.083*offset.y;
+    }
+  }
+  // White enamel on the original jambs. Keep the wood finish outside this corridor.
+  if((mat==94||mat==95||mat==14)&&p.z>6.112&&p.z<9.212&&p.x>2.78&&p.x<6.54&&p.y>3.35&&p.y<4.735){
+    float spill=exp(-1.8*dot(p.xy-vec2(5.645,3.5),p.xy-vec2(5.645,3.5)));
+    base=vec3(.844,.819,.787);
+    gi=vec3(.404,.39,.403)*(.85+.18*n.z)+vec3(.44,.54,.62)*spill*(1.-night);
+    rough=.48;
   }
 #endif
   bool lateral=false;
@@ -455,7 +472,11 @@ void main(){
         base*=vec3(.64,.54,.64)*(.66+.65*fibre);
         base=mix(base,vec3(.18,.108,.061),.5*(1.-smoothstep(3.4,3.68,restP.z+.14*fibre)));
       }
-      if(restP.y< -5.69)base*=vec3(.625,.557,.762);
+        if(lateral&&restP.x>3.05){
+          base=vec3(.84,.828,.797)*(.89+.19*grain.r);
+          gi=vec3(.64,.711,.813);
+        }
+        if(restP.y< -5.69)base*=vec3(.625,.557,.762);
       else gi=max(gi,vec3(.51,.395,.28));
       rough=.378;
     }
@@ -597,11 +618,18 @@ void main(){
     }
   }
   #ifndef PANE
-  // The mantel lightmap includes the five original candle shadows. Restore
-  // the wood grain and shade only the candles still touching the shelf.
+  // Replace the baked planter footprints on the tiles under the grill.
+  if(mat>=153&&mat<=157&&abs(p.z-1.37)<.012&&p.x>5.12&&p.x<6.26&&p.y>15.7&&p.y<18.3){
+    float old=min(distance(p.xy,vec2(5.62,17.57)),distance(p.xy,vec2(5.77,16.974)));
+    gi=mix(vec3(.51,.56,.68),gi,smoothstep(.226,.356,old));
+    float pots=min(distance(p.xy,vec2(5.495,17.968)),distance(p.xy,vec2(5.77,16.02)));
+    vec2 q=abs(p.xy-vec2(5.78,16.92));
+    float foot=length(q-vec2(.254,.589));
+    float edge=length(max(q-vec2(.24,.56),0.));
+    gi*=(.42+.58*smoothstep(0.,.33,edge))*(.14+.86*smoothstep(.025,.14,foot))*(.19+.81*smoothstep(.15,.33,pots));
+  }
+  // The clean mantel receives contact only from candles still on the shelf.
   if(!movingSurface&&!outsideOnly&&abs(p.z-4.432)<.002 && p.x<1. && p.x>.48 && abs(p.y-5.628)<.89){
-    float light=smoothstep(.68,.93,p.x);
-    gi=vec3(.83,.68,.55)*(.41+.59*light);
     vec2 cameraFoot=max(abs(p.xy-vec2(.829,5.763))-vec2(.019,.054),0.);
     gi*=.36+.64*smoothstep(.0,.034,length(cameraFoot));
     for(int i=0;i<5;i++){
@@ -685,7 +713,7 @@ void main(){
       }
     }
     if(p.z>6.035&&p.z<9.26&&p.y>3.25&&p.y<11.28&&p.x>.21&&p.x<8.98){
-      // The landing is lit through the open casement. Remove the old bench silhouette from the baked light.
+      // The landing is lit through the open casement.
       if(mat>=126&&mat<=132){
         float chair=length(max(abs(p.xy-vec2(6.82,5.712))-vec2(.28,.317),0.));
         float brass=length(p.xy-vec2(6.673,10.917));
@@ -693,7 +721,6 @@ void main(){
         color+=base*vec3(.062,.115,.139);
         color+=base*.72*(1.-smoothstep(.26,1.41,length(p.xy-vec2(7.92,5.124))));
         color*=mix(.28,1.,smoothstep(.094,.273,brass))*mix(.35,1.,smoothstep(.01,.174,chair));
-        if(p.x>6.53&&p.x<7.16&&p.y>4.98&&p.y<6.42)color+=base*vec3(.17,.19,.25)*smoothstep(.155,.253,chair);
       }
       if(p.x>3.61&&p.x<6.318&&p.y>8.38&&p.y<10.49&&p.z>6.16&&(mat==14||mat==158))
         color=mat==158?vec3(.81,.786,.782):color*vec3(.36,.521,.74)+base*vec3(.32,.312,.32);
@@ -727,7 +754,6 @@ void main(){
     if(gardenSurface){
       if(p.y>18.25&&p.x>.136&&p.x<10.29&&p.z>1.285&&p.z<1.57&&
          (mat==102||(mat>=29&&mat<=36))){
-        // The old light map includes the trestles, podium and rattan furniture.
         // Shade portable items in metres, independent of the baked garden light.
         float corner=smoothstep(18.26,20.58,p.y);
         float wash=texture(map1,p.xy*vec2(.144,.176)).r;
@@ -808,6 +834,19 @@ void main(){
     color=mix(color,moon,night);
   }
   if(!outsideOnly){
+    // Daylight through the raised blind and contact shadows under the studio desks.
+    if(p.z>6.065&&p.z<8.26&&p.x>.31&&p.x<3.95&&p.y>8.696&&p.y<12.94){
+      float windowLight=smoothstep(9.48,12.89,p.y)*(1.-night);
+      vec3 bounce=mix(vec3(.38,.39,.43),vec3(.23,.158,.104),night);
+      color=max(color,base*bounce)+base*vec3(.18,.27,.42)*windowLight;
+      if(p.z<6.1){
+        vec2 interview=abs(p.xy-vec2(1.32,11.29))-vec2(.32,1.06);
+        vec2 desk=abs(p.xy-vec2(3.07,11.81))-vec2(.385,.62);
+        float dist=min(length(max(interview,0.)),length(max(desk,0.)));
+        dist=min(dist,max(0.,distance(p.xy,vec2(3.52,11.9))-.157));
+        color*=.38+.62*smoothstep(.0,.36,dist);
+      }
+    }
     // Lightwell bedroom. Soften the old shelving shadow and add the bedside lamp.
     if(p.z>=-.005&&p.z<2.9&&p.x>=6.489&&p.x<8.64&&p.y>3.555&&p.y<6.49){
       if(mat==14&&p.y<3.568){
@@ -825,8 +864,7 @@ void main(){
     }
   }
 #if !defined(FOLIAGE)
-  // The static lighting atlas includes the old cue and ball shadows.
-  // Only relight the flat bed. Keep the baked cushions and pocket rims.
+  // Keep the cloth tone consistent when the table moves between rooms.
   if(mat==103){
     vec3 bed=(poolInverse*vec4(p,1.)).xyz;
     if(abs(bed.z-3.856)<.001){
@@ -878,6 +916,10 @@ void main(){
         // Reserve an impossible normal Z for the mask. Weight in linear light.
         if(gap<1.)properties=vec4(1.-gap*gap,0.,-2.,1.);
       }
+    }
+    if(p.x>.69&&p.x<2.59&&p.y>12.86&&p.y<13.04&&p.z>6.58&&p.z<7.72&&cameraPosition.y<12.85){
+      float sky=smoothstep(6.64,7.67,p.z);
+      gl_FragColor=vec4(vec3(.72,.91,1.24)*(.8+.63*sky),.34*(1.-night));
     }
     if(night>.0&&p.y<3.488&&p.x<2.9&&p.z>3.32&&p.z<5.94){
       float lit=exp(-3.*abs(p.z-4.48))+.37*exp(-8.*abs(p.z-5.34));

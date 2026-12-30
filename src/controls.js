@@ -6,22 +6,24 @@ const stops=[
   [8,'Hall de entrada','Piso 1'],[9,'Escalera principal','Piso 1'],[10,'Descanso','Piso 2'],[32,'Cocina','Piso 1'],
   [86,'Pileta de entrada','Cocina'],[87,'Cocina del fondo','Piso 1'],[88,'Barra y hornos','Cocina'],
   [17,'Palier','Piso 2'],[12,'Oficina','Piso 2'],[13,'Balcón','Piso 2'],
-  [35,'Estudio superior','Piso 2'],[16,'Cuarto del fondo','Piso 2'],
-  [20,'Escalera de servicio','Piso 1'],[23,'Pasillo del damero','Planta baja'],
+  [35,'Estudio superior','Piso 2'],[16,'Sala de streaming','Piso 2'],[37,'Baño del fondo','Piso 2'],
+  [20,'Escalera de servicio','Piso 1'],[23,'Pasillo del damero','Planta baja'],[94,'Pasillo de planta baja','Planta baja'],
   [22,'Sala de pufs','Planta baja'],[40,'Cochera','Planta baja'],
   [41,'Cuarto delantero','Planta baja'],[42,'Anexo del frente','Planta baja'],
   [27,'Lavadero','Planta baja'],[29,'Patio bajo','Planta baja'],
   [46,'Contrafrente','Jardín'],[47,'Jardín','Exterior'],[49,'Fachada','Exterior'],[7,'Zaguán','Piso 1'],
-  [33,'Escritorio del frente','Piso 2'],[34,'Baño del frente','Piso 2'],[50,'Balcón del frente','Piso 2'],[51,'Recepción','Planta baja'],
+  [33,'Escritorio del frente','Piso 2'],[95,'Pasillo del frente','Piso 2'],[34,'Baño del frente','Piso 2'],[50,'Balcón del frente','Piso 2'],[51,'Recepción','Planta baja'],
   [52,'Muro de firmas','Piso 1'],[53,'Escenario del jardín','Exterior'],
   [54,'Escalinata de calle','Exterior'],[55,'Portón de calle','Exterior'],[56,'Isotipo del frente','Exterior'],
   [57,'Laptop del estudio','Piso 1'],[58,'Brasero','Jardín'],[59,'Neón del jardín','Jardín'],
+  [93,'Parrilla','Jardín'],
   [60,'Bandera de Gadsden','Jardín'],[61,'Herrajes del comedor','Piso 1'],
   [62,'Mesa de ideas · Café en el jardín','Exterior'],[63,'Rincón del balcón','Piso 2'],
-  [64,'Mesa de trabajo','Piso 2'],[65,'Depósito','Planta baja'],[39,'Dormitorio','Planta baja'],
+  [64,'Mesa de trabajo','Piso 2'],[65,'Depósito','Planta baja','155401'],[39,'Dormitorio','Planta baja'],
   [66,'Cafetería','Piso 1'],[67,'Afiches del comedor','Piso 1'],
   [68,'Villanueva desde la entrada','Exterior'],[69,'Barrio desde el jardín','Exterior'],
-  [70,'Vereda de Villanueva','Exterior'],
+  [70,'Vereda de Villanueva','Exterior'],[90,'Zabala','Exterior'],
+  [91,'Universidad · Villanueva','Exterior'],[92,'Teodoro García','Exterior'],
   [71,'Copa LABITCONF','Salón'],[72,'Metegol','Patio bajo'],
   [73,'Dispenser','Palier'],[74,'Cafetera','Cafetería'],[75,'Lavarropas','Lavadero'],
   [76,'Vitral del hall','Hall'],[77,'Chimenea','Salón','1000156552'],
@@ -479,7 +481,9 @@ export function controls(walker,viewer,go,views,sound,connect,recommended,destin
   }
   if(input.initialView)select(stopFor(input.initialView))
   else if(!photoStart(walker,viewer,select,stops)){
-    const start={'#sillas':3,'#cocina':32,'#frasco':88,'#chimenea':77,'#velas':77,'#bano':31,'#balcon':13,'#cafe':84,'#dispenser':73,'#dormitorio':39}[location.hash]
+    const start={'#parrilla':93,'#villanueva':70,'#zabala':90,'#universidad':91,'#garcia':92,
+      '#sillas':3,'#cocina':32,'#frasco':88,'#chimenea':77,'#velas':77,'#bano':31,'#balcon':13,'#cafe':84,'#dispenser':73,'#dormitorio':39,'#streaming':16,'#bano-fondo':37,'#pasillo':94,
+      '#pasillo-alto':95,'#bano-frente':34,'#deposito':65}[location.hash]
     if(!select(stopFor(start||activities.first)))select(stopFor(4))
     state.choseActivity=!!activities.chosen
     if(location.hash==='#sillas'){

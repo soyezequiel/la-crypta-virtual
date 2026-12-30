@@ -5,6 +5,7 @@ import {firstHit} from './interaction-geometry.js'
 // Height, facing, lateral offsets and forward shift from the furniture pivot.
 const half=Math.PI/2
 const profiles={
+  depotDoor:[.42,0],depotWall:[.43,0],
   bench:[.44,Math.PI,[-1.06,-.35,.35,1.06],0],
   divan:[.50,0,[-.32,.37],.03],
   wing:[.43,half],arm1:[.49,-half],arm2:[.49,-half],arm3:[.49,0],arm4:[.49,0],

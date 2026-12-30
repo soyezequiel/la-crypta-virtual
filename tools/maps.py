@@ -10,30 +10,44 @@ if 'panos' in sys.argv:
  Image.fromarray(np.load(W/'panos.npy')).save(dst/'probes.jpg',quality=95,subsampling=0)
 elif 'light' in sys.argv:
  n,rows=json.loads((W/'size.json').read_text())
- a=np.load(W/'baked.npy',mmap_mode='r')
+ a=np.load(W/'baked.npy',mmap_mode='c')
  assert a.shape==(n,n,4)
+ if 'furniture' in sys.argv:
+  with np.load(W/'furniture-light.npz') as patch:
+   y,x=patch['y'],patch['x']
+   assert len(x) and np.all(a[y,x,3]>0)
+   # Retain a little room fill inside the deeper folds of upholstery.
+   a[y,x,:3]=.92*patch['color'][:,:3]+.08*a[y,x,:3]
  if 'garden' in sys.argv:
-  a=np.load(W/'baked.npy',mmap_mode='c')
   patch=np.load(W/'garden.npz')
   a[patch['y'],patch['x']]=patch['color']
- # Pad chart boundaries and filter noise in a perceptual encoding, preserving hard shadows.
- out=np.empty((n,n,3),np.uint8)
- for y in range(0,n,512):
-  b=a[y:y+512,:,:3]
-  out[y:y+512]=(np.clip(b/12,0,1)**(1/3)*255+.5).astype(np.uint8)
- charts=out[rows+1:]
- mask=(a[rows+1:,:,3]>0).astype('uint8')
- for j in range(3):
-  border=cv2.dilate(mask,None)-mask
-  charts[border>0]=cv2.dilate(charts,None)[border>0]
-  mask+=border
  from denoise import denoise
- raw=(charts.astype('f')/255)**3*12
- for y in range(0,len(raw),768):
-  start=max(0,y-64)
-  clean=denoise(raw[start:y+832])
-  charts[y:y+768]=(np.clip(clean[y-start:y-start+768]/12,0,1)**(1/3)*255+.5).astype(np.uint8)
- Image.fromarray(out).save(dst/'radiance.png',compress_level=3)
+ def encode(rgb):
+  if not np.isfinite(rgb).all():raise ValueError('Invalid irradiance')
+  return (np.cbrt(np.clip(rgb/12,0,1))*255+.5).astype(np.uint8)
+ def filter_charts(strip):
+  # Copy the nearest covered RGB triplet into the gutter. A per-channel
+  # maximum spreads highlights and creates false colours at grazing angles.
+  rgb=strip[:,:,:3].copy()
+  empty=(strip[:,:,3]==0).astype('uint8')
+  distance,labels=cv2.distanceTransformWithLabels(empty,cv2.DIST_L2,5,labelType=cv2.DIST_LABEL_PIXEL)
+  border=(empty!=0)&(distance<=2.8)
+  nearest=np.flatnonzero(empty==0)[labels[border]-1]
+  rgb[border]=rgb.reshape(-1,3)[nearest]
+  clean=denoise(rgb)
+  # Keep bilinear taps on the same chart, even after the HDR filter.
+  clean[border]=clean.reshape(-1,3)[nearest]
+  clean[distance>2.8]=0
+  return clean
+ # Adjacent vertex samples are unrelated. Only filter the planar charts.
+ # Overlap strips for the filter, then quantize once for the WebGL decoder.
+ out=np.empty((n,n,3),np.uint8)
+ out[:rows+1]=encode(a[:rows+1,:,:3])
+ for y in range(rows+1,n,768):
+  start=max(rows+1,y-64)
+  clean=filter_charts(a[start:y+832])
+  out[y:y+768]=encode(clean[y-start:y-start+768])
+ Image.fromarray(out).save(dst/'radiance.png',compress_level=7)
 else:
  src=P.parent/'Taller/pbr'
  shutil.copyfile(next(src.glob('*.hdr')),dst/'sky.hdr')

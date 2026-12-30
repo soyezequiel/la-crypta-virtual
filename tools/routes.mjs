@@ -7,6 +7,8 @@ import { Walker } from '../src/walk.js'
 const views = JSON.parse(fs.readFileSync('public/views.json'))
 const doors=new Doors([],JSON.parse(fs.readFileSync('public/house.json')).openings)
 doors.list[0].open=false
+// Check every room beyond the initially closed front study door.
+doors.list.find(d=>d.parts[0].id==='library').open=true
 doors.step(1,{x:7,y:10,z:4.95})
 const walker = new Walker(new PerspectiveCamera(), fs.readFileSync('public/walk.bin'),doors)
 function checkPlacement(view){
@@ -53,6 +55,12 @@ for(let i=1;i<=views.length;i++){
 console.log(links.size,'celdas conectadas. Con la puerta del anexo cerrada queda aparte',separate)
 assert.deepEqual(separate,[43])
 // Verify the actual aisles, without letting Walker.place snap to a nearby room.
+for(const [x,y] of [[3.53,9.49],[2.10,9.72],[2.10,10.25],[2.10,11.45],[2.10,12.27]]){
+  assert(links.has(id(Math.round((x+1)*25),Math.round((y+11)*25),162)),`Sala de streaming inaccesible en ${x}, ${y}`)
+}
+for(const [x,y] of [[2.73,11.54],[1.38,11.12],[3.55,11.87],[2.37,8.98]]){
+  assert.equal(walker.height(x,y,162),null)
+}
 for(const [x,y] of [[8.36,13.77],[8.12,14.82],[7.63,16.18],[9.16,15.72]]){
   assert(links.has(id(Math.round((x+1)*25),Math.round((y+11)*25),95)),`Cocina inaccesible en ${x}, ${y}`)
 }

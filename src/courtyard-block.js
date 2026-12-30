@@ -5,35 +5,7 @@ import {seed} from './artwork'
 export function courtyardBlock({box,face,flush,wall,glass,rail,masonry,leaf}){
  const rand=seed(9140)
  const white=0xf0efea,grey=0x978f82,iron=0x363b38,cream=0xe1d6c0,pi=Math.PI
- // The two buildings behind the villa use the original 2.92 m floor
- // spacing. Fit new glazing between the existing jambs and roller blinds.
- for(const [x,y,levels] of [[-10.9,-33.432,8],[9.3,-33.278,6]]){
-   const roof=levels*2.92
-   box(x,y+.025,roof+.065,10.31,.546,.19,cream,wall)
-   box(x-1.91,y-2.35,roof+.896,3.66,3.3,1.8,0xc7beaa,wall)
-   box(x-1.91,y-2.35,roof+1.809,3.94,3.53,.15,white,wall)
-   for(const s of [-1,1])box(x+s*4.832,y+.084,roof*.5,.098,.131,roof,grey,25)
-   for(let j=1;j<levels;j++){
-     const z=j*2.92
-     for(const i of [-1,0,1]){
-       const u=x+i*10/3
-       for(const s of [-1,1])
-         face([u+.572*s,y+.106,z+1.491],1.076,1.284,pi,iron,glass)
-       box(u,y+.176,z+2.231,2.58,.408,.089,cream,wall)
-       if((i+j)%3===1){
-         box(u,y+.304,z+.849,1.704,.257,.204,0x8c5a42,wall)
-         for(let b=-2;b<=2;b++)
-           face([u+.281*b,y+.404,z+1.047],.642,.5+.21*Math.sin(4*b+j),pi,0x667e42,leaf)
-       }
-     }
-     if(j%3===1){
-       face([x,y+.583,z+.511],9.988,.703,pi,iron,rail)
-       box(x,y+.585,z+.887,10,.094,.064,iron)
-       for(const s of [-1,1])box(x+s*4.946,y+.31,z+.51,.094,.601,.785,cream,wall)
-     }
-   }
- }
- flush('Villanueva · segunda línea de balcones')
+ // Street-facing fenestration belongs to villa-estate.js.
  const condenser=(x,y,z,side)=>{
    box(x,y,z,.284,.819,.536,white,wall)
    box(x+side*.145,y-.101,z,.014,.462,.427,0x69645e,12)

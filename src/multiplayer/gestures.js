@@ -82,6 +82,8 @@ export function gestures(lab){
     },140)
   }
   function sample(id,now){
+    const coin=lab.coin?.sample(id)
+    if(coin)return coin
     const gesture=active.get(id)
     if(!gesture)return
     if(gesture.kind==='five'){
@@ -156,6 +158,7 @@ export function gestures(lab){
   }
   function receive(p,m){
     if(!connected(p)||mesh.peers.get(p.id)!==p)return
+    if(m.action==='coin')return lab.coin?.receive(p,m)
     const {action,nonce}=m
     const now=performance.now()
     if(action!=='cancel'&&!Number.isSafeInteger(m.at))return
@@ -201,6 +204,7 @@ export function gestures(lab){
     }
   }
   function leave(p){
+    lab.coin?.leave(p)
     if(pending?.peer===p)reset()
     active.delete(p.id)
     for(const [id,g] of active)if(g.partner===p.id)active.delete(id)
@@ -209,9 +213,10 @@ export function gestures(lab){
   }
   let hands
   function frame(now){
+    const flying=lab.coin?.frame(now)
     const action=sample(self,now)
-    if(!action||!state.active||lab.fall){
-      if(!hands?.group.visible)return false
+    if(!action||(!state.active&&action.kind!=='coin')||lab.fall){
+      if(!hands?.group.visible)return !!flying
       hands.group.visible=false
       hands.hide()
       return true
@@ -221,7 +226,7 @@ export function gestures(lab){
     hands.update(lab,now)
     return true
   }
-  lab.gestures={sample,receive,leave,frame}
+  lab.gestures={sample,receive,leave,frame,show,canStart:()=>!busy()&&!pending&&!sample(self,performance.now())}
   life.add(()=>hands?.dispose())
   life.add(()=>{
     clearTimeout(feedback)

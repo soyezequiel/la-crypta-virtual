@@ -16,6 +16,11 @@ import {laundryBottles} from './vessels'
 import {appliances} from './appliances'
 import {kitchen,kitchenTexture} from './kitchen'
 import {powderRoom} from './powder-room'
+import {streamingRoom} from './streaming-room'
+import {rearBathroom} from './rear-bathroom'
+import {frontPassage} from './front-passage'
+import {lowerPassage} from './lower-passage'
+import {depot,depotArt} from './depot'
 import {bedroom} from './bedroom'
 import {passage} from './passage'
 import {decorationMaps,interiors} from './interiors'
@@ -45,6 +50,7 @@ import { warmMaterials } from './warm-materials.js'
 import { Doors } from './doors'
 import { Walker } from './walk'
 import {fleet,reflection} from './vehicles'
+import { streetWalk, removeOldStreet } from './street-layout.js'
 import { neighborhood } from './neighborhood'
 import { optics } from './renderer'
 import { graphicsSettings } from './quality'
@@ -52,6 +58,7 @@ import './style.css'
 import { reception } from './reception'
 import {interactions} from './interactions/index.js'
 import {ideaTable} from './ideas/table.js'
+import {grill,asadoBoard} from './asados/patio.js'
 import { controls,prepareActivities } from './controls'
 const $=s=>document.querySelector(s)
 // Optional on-device measurement. Count only frames actually drawn and let
@@ -100,17 +107,18 @@ async function start(){
   const {initial,recommended,software,automatic}=graphicsSettings(renderer.getContext())
   const camera=new T.PerspectiveCamera(65,innerWidth/innerHeight,.03,120)
   const warm=warmMaterials(renderer,camera,houseProgram)
-  const [home,views,spans,sight,clearance,slope,models,woodpileMaps,kitchenArt,paintings,yardArt,bytes]=await Promise.all([
+  const [home,views,spans,sight,clearance,slope,models,woodpileMaps,kitchenArt,paintings,yardArt,bytes,murals]=await Promise.all([
     loadHouse(scene,p=>$('#progress').value=p,initial),
     get('views.json').then(r=>r.json()),get('walk.bin').then(r=>r.arrayBuffer()),
-    ...['sight.bin','clearance.bin','slope.bin'].map(name=>get(name).then(r=>r.arrayBuffer())),fleet(),gardenTextures(),kitchenTexture(),decorationMaps(),gardenArt(),floorChanges()
+    ...['sight.bin','clearance.bin','slope.bin'].map(name=>get(name).then(r=>r.arrayBuffer())),fleet(),gardenTextures(),kitchenTexture(),decorationMaps(),gardenArt(),floorChanges(),depotArt()
   ])
   // Stand clear of the jamb so both the sunlit hall and the study are visible.
   views[3]=['Salón',null,[3.31,8.42,4.96],[3.41,5.41,4.35],18]
   views.push(['Fachada',null,[4.72,-8.94,1.56],[5.19,.3,5.4],19])
+  views[15]=['Sala de streaming',136,[3.53,9.49,7.64],[1.69,11.74,7.03],17]
   views[26][2]=[7.64,12.92,1.56]
   views[32]=['Estudio superior',null,[7.46,3.13,7.64],[8.66,1.28,6.97],18]
-  views[33]=['Baño superior',null,[5.49,1.66,7.64],[3.55,1.92,6.94],18]
+  views[36]=['Baño del fondo',null,[5.378,10.334,7.64],[4.572,11.934,6.987],15]
   views[38]=['Dormitorio',null,[7.19,5.91,1.56],[7.53,4.17,.59],18]
   views.push(['Balcón del frente',null,[1.81,4.99,7.64],[1.81,3.12,7.31],18],
     ['Recepción',null,[2.22,9.91,1.56],[1.12,12.4,1.69],18])
@@ -127,7 +135,7 @@ async function start(){
     ['Café en el jardín',null,[3.44,28.29,2.92],[3.01,30.02,1.93],18],
     ['Rincón del balcón',null,[9.04,15.58,7.65],[7.38,16.62,6.81],18],
     ['Mesa de trabajo',null,[8.165,13.298,7.65],[9.54,13.28,7.07],18],
-    ['Depósito',null,[5.64,6.21,1.56],[4.61,6.333,.87],18],
+    ['Depósito',null,[5.418,7.413,1.56],[5.215,5.755,1.141],18],
     ['Cafetería',null,[3.498,12.18,4.96],[3.31,13.743,4.59],18],
     ['Afiches del comedor',null,[1.35,9.643,4.96],[1.049,7.98,4.752],18],
     ['Villanueva desde la entrada',null,[7.9,-1.26,4.76],[1.8,-19,5.42],18],
@@ -155,6 +163,13 @@ async function start(){
   views[30]=['Baño de cortesía',null,[7.633,7.432,4.94],[9.88,7.359,4.581],15]
   // In the table's original coordinates, sight along the first shot at the red ball.
   views.push(['Mesa de billar',null,[4.388,7.638,4.6725],[3.565,5.336,3.885],18])
+  views.push(['Zabala',null,[-51,-7.57,1.56],[-71,-16,4.2],18],
+    ['Universidad · Villanueva',null,[104,-7.48,1.56],[102,-31,5.12],18],
+    ['Teodoro García',null,[127,-7.46,1.56],[148,-17,3.55],18])
+  views.push(['Parrilla',null,[3.2,17.37,2.92],[5.78,17.18,2.08],18])
+  views.push(['Pasillo de planta baja',null,[3.547,6.255,1.56],[3.6,3.475,.808],17])
+  views.push(['Pasillo del frente',null,[6.285,4.153,7.64],[3.52,3.555,7.106],17])
+  removeOldStreet(scene,home)
   // Give the browser a chance to paint between CPU-heavy construction
   // phases, before attaching controls or starting the simulation.
   const advance=async value=>{
@@ -166,6 +181,11 @@ async function start(){
   home.bottles=[];home.taps=[]
   powderRoom(scene,home,paintings.calcos)
   bedroom(scene,home)
+  streamingRoom(scene,home)
+  rearBathroom(scene,home)
+  frontPassage(scene,home)
+  lowerPassage(scene,home)
+  depot(scene,home,murals)
   passage(scene,home,paintings)
   interiors(scene,home,paintings)
   upstairs(scene,home,paintings)
@@ -176,7 +196,7 @@ async function start(){
   doors.neon=home.neon
   doors.fireHeat=home.fireHeat
   doors.firePoint=home.firePoint
-  const kit=workshop(scene,doors,home.night,home.weathering)
+  const kit=workshop(scene,doors,home)
   entrance(kit);const ink=gallery(kit);outside(kit,new Float32Array(slope));service(kit)
   hardware(kit)
   await advance(90)
@@ -185,6 +205,7 @@ async function start(){
   heritage(scene,home,kit,paintings)
   await advance(91)
   const walker=new Walker(camera,new Uint8Array(spans),doors,new Uint8Array(clearance))
+  walker.street=streetWalk(models)
   const sound=soundscape(walker,home.night,x=>{
     if(traffic(state.active?x:null)){
       trafficChanged=true
@@ -195,14 +216,15 @@ async function start(){
   const pc=laptop(scene,kit,camera,sound)
   kit.moveWith('')
   const eventDoors=Object.assign(Object.create(doors),{barriers:[]})
-  const partyKit=workshop(scene,eventDoors,home.night,home.weathering)
+  const partyKit=workshop(scene,eventDoors,home)
   const smoke=patio(kit,scene,camera,home.night,woodpileMaps,home.shrubTips,partyKit)
+  const chulengo=grill(scene,home,doors)
   await advance(92)
   kit.moveWith('pool')
   const table=billiards(scene,home,kit,sound)
   kit.moveWith('')
   const fittings=kit.finish()
-  const furniture=furnish(workshop(scene,doors,home.night,home.weathering,home.panoramas))
+  const furniture=furnish(workshop(scene,doors,home,home.panoramas))
   trophy(scene,home)
   laundryBottles(scene,home)
   appliances(scene,home)
@@ -213,7 +235,7 @@ async function start(){
     bitcoin(scene,home)
     doors.barriers.push(...eventDoors.barriers)
     lounge(scene,home)
-    furniture.push(...furnish(workshop(scene,doors,home.night,home.weathering,home.panoramas),true))
+    furniture.push(...furnish(workshop(scene,doors,home,home.panoramas),true))
     return partyKit.finish()
   })
   fittings.push(...stage)
@@ -262,7 +284,7 @@ async function start(){
   const viewer=optics(renderer,scene,camera,home,doors,initial,automatic)
   Object.assign(viewer.u,skyShow.uniforms)
   const environment=new T.WebGLCubeRenderTarget(256,{type:T.HalfFloatType,generateMipmaps:true,minFilter:T.LinearMipmapLinearFilter})
-  const traffic=neighborhood(scene,camera,home,environment.texture,models)
+  const traffic=neighborhood(scene,camera,home,environment.texture,models,walker.street,renderer,initial)
   for(const item of extras)viewer.addStatic(item.m,item.bounds,item)
   for(const m of scene.children)if(m.userData.street)viewer.addStatic(m)
   let trafficChanged=false
@@ -310,7 +332,8 @@ async function start(){
   const mural=wall(ink,walker,sound,()=>surfaceChanged(wallBounds,ink),pay,()=>state.wallView(),()=>state.wallVisible())
   const play=playthings(camera,table,smoke,home,layout,sound,viewer,wake,cafe,futbol)
   const ideas=ideaTable(walker,plan.items.get('rattanTable'))
-  const connect=interactions({walker,viewer,pc,sound,monument,travel,pay,cafe,wall:mural,bottles,play,ideas})
+  const asados=asadoBoard(walker,chulengo,surfaceChanged)
+  const connect=interactions({walker,viewer,pc,sound,monument,travel,pay,cafe,wall:mural,bottles,play,ideas,asados})
   const state=controls(walker,viewer,go,views,sound,connect,recommended,plan.destinations,activities)
   const observer={camera,viewer,walker,state,wake}
   skyShow.alert.onclick=()=>state.skyView()
@@ -386,9 +409,10 @@ async function start(){
     const dynamic=pc.update(delta)||rolling||brewing||bottlesMoving||writing||streak||visitors||reflectionChanged
     const before=renderer.info.render.frame
     const changed=smoke.update(now,layout.active)
+    const lidMoving=asados.update(delta)
     home.fireHeat.value=smoke.heat
     probe?.mark('world')
-    window.crypta.tris=viewer.render(delta,cut,dynamic||trafficChanged||doorChanged,changed,pc.visible||cafe.steaming,probe)
+    window.crypta.tris=viewer.render(delta,cut,dynamic||trafficChanged||doorChanged||lidMoving,changed,pc.visible||cafe.steaming,probe)
     probe?.finish(renderer.info.render.frame!==before)
     if(!test)state.trackQuality(state.active&&!document.hidden&&viewer.cameraMoving?elapsed:0)
     trafficChanged=false
@@ -399,7 +423,7 @@ async function start(){
     }
     const moving=state.active&&(walker.walking||walker.velocity.lengthSq()||
       walker.lift||walker.vz||walker.settling||refreshPending||doors.list.some(d=>!d.blocked&&d.t!==Number(d.open)))
-    scheduled=Boolean(test||visitors||kicking||table.moving||streak||writing||brewing||bottlesMoving||moving||!viewer.settled||smoke.animating||pc.visible)
+    scheduled=Boolean(test||visitors||kicking||table.moving||streak||writing||brewing||bottlesMoving||moving||!viewer.settled||smoke.animating||pc.visible||lidMoving)
     measure?.(now,renderer.info.render.frame!==before,state.active&&scheduled,viewer)
     if(scheduled)requestAnimationFrame(draw)
     else if(pendingTextures.size)flushTextures()
@@ -410,7 +434,8 @@ async function start(){
   $('#status').textContent='Preparando Villanueva'
   $('#progress').value=96
   await new Promise(resolve=>requestAnimationFrame(resolve))
-  reflection(renderer,scene,environment,home.clusters)
+  reflection(renderer,scene,environment,home.clusters,home.daylight)
+  traffic.setReflection(environment.texture)
   $('#progress').value=98
   if(testing){
     const {frameTest}=await import('./frame-test.js')

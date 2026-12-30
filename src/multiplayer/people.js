@@ -1,3 +1,4 @@
+import {inStreet} from '../street-layout.js'
 import * as T from 'three'
 import {mesh} from './mesh.js'
 import {fallAt} from './falls.js'
@@ -247,7 +248,7 @@ export function startVisit(lab) {
     }
     if (m.type !== 'pose') return lab.message?.(peer,m)
     if (![m.x,m.y,m.z,m.floor,m.yaw,m.seq].every(Number.isFinite) ||
-        Math.abs(m.x)>30 || Math.abs(m.y)>60 || Math.abs(m.z)>15 || m.seq <= (peer.pose?.seq ?? 0)) return
+        (Math.abs(m.x)>30&&!inStreet(m.x,m.y)) || Math.abs(m.y)>60 || Math.abs(m.z)>15 || m.seq <= (peer.pose?.seq ?? 0)) return
     if(typeof m.seat!=='string'||!lab.objects.get(m.seat)?.chair&&!game.bottles.seats?.all.has(m.seat))m.seat=undefined
     m.crouch=Number.isFinite(m.crouch)?Math.max(0,Math.min(1,m.crouch)):0
     const model = avatars.get(peer.id)

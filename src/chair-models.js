@@ -2,7 +2,7 @@ import * as T from 'three'
 import data from './chair-data.json'
 import {fixture,steel,walnut} from './pieces'
 import {chairBody,stackFrame} from './chairs.js'
-import {hiddenChairTypes} from './furniture-defaults.js'
+import {hiddenChairTypes,hiddenChairStacks} from './furniture-defaults.js'
 
 // Detach the original meshes while the house is decoded. Keep both index
 // buffers free of stationary copies, including during reduced-detail travel.
@@ -43,7 +43,8 @@ export function chairModels(meta){
        if(type==='plastic')g.setAttribute('uv',new T.BufferAttribute(new Float32Array(pos.length/3*2),2))
        g.translate(-x,-y,-z).rotateZ(-angle)
        const material=meta.materials[id]
-       u.add(g,[0,0,0],new T.Color(...material.base),id===16?walnut:material.met>.3?steel:0)
+       const tint=stack===4&&id===39?0x284188:new T.Color(...material.base)
+       u.add(g,[0,0,0],tint,id===16?walnut:material.met>.3?steel:0)
      }
      if(type==='plastic'){
        // The stacked meshes omit the brackets between the tubes and the shell.
@@ -52,7 +53,9 @@ export function chairModels(meta){
        for(const x of [-side,side])u.rod([x,.161,.417],[x,.161,.465],.014,metal,steel)
        u.rod([-side,back,.823],[side,back,.823],.014,metal,steel)
      }
-     movableChair(scene,home,u,type,[x,y,z],angle,stack,tier)
+     // The blue chairs stand beyond the short return, outside the pantry.
+     if(stack===4)movableChair(scene,home,u,type,[7.978,2.631,z],-Math.PI/2,stack,tier)
+     else movableChair(scene,home,u,type,[x,y,z],angle,stack,tier)
    }
  }
  return {detach,build}
@@ -64,7 +67,7 @@ export function movableChair(scene,home,unit,type,base,angle,stack=0,tier=0){
  group.rotation.z=angle
  unit.build(group)
  const body=chairBody(group,type,stack,tier)
- body.hiddenAtHome=hiddenChairTypes.has(type)
+ body.hiddenAtHome=hiddenChairTypes.has(type)||hiddenChairStacks.has(stack)
  if(body.hiddenAtHome){
    body.concealed=true
    body.mode='stored'

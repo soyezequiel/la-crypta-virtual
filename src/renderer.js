@@ -31,7 +31,7 @@ const target=(w,h,opts={})=>new T.WebGLRenderTarget(w,h,{type:T.HalfFloatType,..
 const quad=(frag,uniforms)=>new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({
  vertexShader:vs,fragmentShader:frag,uniforms,depthWrite:false,depthTest:false
 }))
-export function optics(renderer,scene,camera,{clusters,walls,sun,sky,night,setTextureQuality,loadOriginals,loadMotion,bottles,chairs},doors,quality,automatic=false){
+export function optics(renderer,scene,camera,{clusters,walls,sun,sky,night,daylight,setTextureQuality,loadOriginals,loadMotion,bottles,chairs},doors,quality,automatic=false){
  renderer.setOpaqueSort(surfaceOrder)
  const props=[...bottles,...chairs]
  let profile=profiles[quality]
@@ -163,7 +163,7 @@ export function optics(renderer,scene,camera,{clusters,walls,sun,sky,night,setTe
  const travelColor=target(1,1,{depthBuffer:false})
  const meterTargets=[target(1,1),target(1,1)]
  const screen=new T.OrthographicCamera(-1,1,1,-1,0,1)
- const u={night,...aperture,imageTex:{value:hdr.texture},attrs:{value:hdr.textures[1]},depth:{value:hdr.depthTexture},
+ const u={...daylight.post,night,farPlane:{value:camera.far},...aperture,imageTex:{value:hdr.texture},attrs:{value:hdr.textures[1]},depth:{value:hdr.depthTexture},
    sky:{value:sky},sunDir:{value:sun},eye:{value:camera.position},lightDepth:{value:mask.depthTexture},
    lightMatrix:{value:new T.Matrix4().multiplyMatrices(shadow.projectionMatrix,shadow.matrixWorldInverse)},
    world:{value:camera.matrixWorld},size:{value:new T.Vector2()},lens:{value:new T.Vector2()},
@@ -307,6 +307,12 @@ export function optics(renderer,scene,camera,{clusters,walls,sun,sky,night,setTe
  let index=0,submitMs=0
  let cameraMoving=false
  function render(dt,cut=false,dynamic=false,plume=false,holdVideo=false,probe){
+   const far=camera.position.y< -5.7?265:120
+   if(camera.far!==far){
+     camera.far=u.farPlane.value=far
+     camera.updateProjectionMatrix()
+     cut=true
+   }
    if(plume)frame=Math.min(frame,4)
    if(dynamic)u.lens.value.set(1/camera.projectionMatrix.elements[0],1/camera.projectionMatrix.elements[5])
    const moved=lastPos.distanceToSquared(camera.position)>1e-9||lastRot.angleTo(camera.quaternion)>.00001
@@ -325,6 +331,7 @@ export function optics(renderer,scene,camera,{clusters,walls,sun,sky,night,setTe
    const level=budget(dt,moved,cut,submitMs)
    u.frame.value=frame
    if(!frame){
+     daylight.update(camera.position,night.value)
      chairShadows()
      for(let i=0;i<candles.length;i++){
        const {group}=candles[i]

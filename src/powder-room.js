@@ -5,7 +5,7 @@ import shader from './powder-room.glsl?raw'
 
 const pi=Math.PI,china=0xf7f4eb,nickel=0xb7b5ae,brass=0xab8351,black=0x1e1c21,oak=0x492f26
 // Profile rings support off-centre drains, a straight back and a rounded apron.
-function porcelain(profile){
+export function porcelain(profile){
  const g=new T.PlaneGeometry(1,1,48,profile.length-1),p=g.attributes.position
  profile.forEach(([x,y,w,d,z,k=1],i)=>{
    const pow=v=>Math.sign(v)*Math.pow(Math.abs(v),k)

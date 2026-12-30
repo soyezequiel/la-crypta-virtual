@@ -10,8 +10,9 @@ import {sceneActions} from './scene.js'
 // The scene outlives visits. Look up replaceable owner methods at dispatch time.
 export function interactions(world){
   const {walker,bottles,cafe,wall,pay,monument,travel}=world
-  const modal=()=>pay.active||wall.active||!!world.ideas?.active
+  const modal=()=>pay.active||wall.active||!!world.ideas?.active||!!world.asados?.active
   return function connect({state,canvas,button,touch,tip,pause,close,pauseForWall}){
+    state.pauseForDialog=pauseForWall
     const list=registry(()=>{if(state.active)walker.onInput?.()})
     const actions=resolver(list)
     const holdMs=600
@@ -88,6 +89,7 @@ export function interactions(world){
       visit(id){
         if(id===52){if(navigator.userActivation?.hasBeenActive)world.sound.enable();tip('Elegí «Dejar mi firma» o tocá una firma para verla')}
         if(id===53)tip('Tocá el escenario o presioná E para escuchar')
+        if(id===93)tip('Tocá la manija para levantar la tapa o el frente para ver los asados')
         if(id===62)tip('Tocá la mesa o presioná E para abrir el cuaderno de ideas')
         if(id===82)tip('Tocá el postnet o presioná E para enviar un zap')
         if(id===79)tip('Tocá la miniatura o presioná E')

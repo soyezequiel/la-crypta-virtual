@@ -341,6 +341,47 @@ void main(){
    n=normalize(n+vec3(chalk-.35,noise-.42,texture(grain,q*2.27).g-.45)*.177);
    rough=.806;
  }
+ // Studio props are grouped by the upper courtyard reflection probe.
+ if(probe==vec2(2.,2.)&&wp.x<3.95&&wp.y>8.7&&wp.z>6.08){
+   if(k==9&&local.z>.729&&local.z<.774){
+     float d=length(max(vec2(0.),abs(local.xy-vec2(3.31,11.348))-vec2(.142,.11)));
+     d=min(d,length(max(vec2(0.),abs(local.xy-vec2(3.079,11.846))-vec2(.074,.20))));
+     d=min(d,length(max(vec2(0.),abs(local.xy-vec2(2.765,12.034))-vec2(.093,.117))));
+     col*=.41+.59*smoothstep(.0,.059,d);
+   }
+   if(k==4&&local.x<.52&&local.z>.46){
+     float cord=sin(1260.*local.z+sin(local.y*170.));
+     col*=.85+.15*cord*(1.-smoothstep(.001,.004,fwidth(local.z)));
+   }
+   if(k!=6)col*=.52+.48*smoothstep(.03,.614,local.z);
+ }
+ if(k==27){
+   // Wedge foam has a matte surface and dark grooves.
+   float ridge=.5+.5*dot(n,normalize(vec3(.15,-.52,.92)));
+   col=light*albedo*(.32+1.35*ridge*ridge+.25*noise);
+   rough=.94;
+ }
+ if(k==28){
+   vec2 q=local.xy;
+   float scuff=texture(grain,q*vec2(4.6,.62)).g;
+   float wear=smoothstep(.41,.77,scuff+.27*noise);
+   float edge=min(.38-abs(q.x-1.32),1.15-abs(q.y-11.29));
+   col=light*(albedo*(.72+.55*scuff)+vec3(.057*wear)+vec3(.087,.059,.036)*(1.-smoothstep(.0,.012,edge)))
+     +.036*env*(.32+sheen);
+   rough=.4+.24*wear;
+ }
+ if(k==29){
+   float daylight=smoothstep(10.2,12.88,wp.y)*(1.-night);
+   float edge=min(local.z,2.17-local.z);
+   float shade=.61+.39*smoothstep(.0,.34,edge);
+   col=light*albedo*shade*(.62+.23*noise+.32*texture(grain,local.yz*.65).g+
+     vec3(.42,.53,.69)*daylight);
+   rough=.89;
+ }
+ if(k==30){
+   col=light*(albedo+.062*env+.075*hot+.086*sheen);
+   rough=.18;
+ }
  props=vec4(mat3(viewMatrix)*n,rough);
  col+=rim(nv);
  gl_FragColor=vec4(col,1.);

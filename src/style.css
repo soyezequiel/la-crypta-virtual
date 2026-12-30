@@ -13,6 +13,10 @@ svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.6;stroke
  background:linear-gradient(0deg,#100b07fa,transparent 78%),linear-gradient(90deg,#100b078c,transparent 70%),
  #1a120b url('./entrada-villanueva.jpg') 57% 50%/cover no-repeat}
 #loading .brand{font-size:34px}
+.asados-link{color:#ffce8b;font-weight:bold;padding:8px 0;text-underline-offset:4px}
+.asado-board{padding:0;border:9px solid #825331;border-radius:6px;background:#18231e;box-shadow:0 14px 48px #0009}
+.asado-board::backdrop{background:#130c0690;backdrop-filter:blur(3px)}
+.asado-board iframe{display:block;border:0;width:min(620px,90vw);height:min(560px,85dvh)}
 #loading p{margin:10px 0 0;max-width:26em;line-height:1.45;font-size:16px}
 #loading h1{margin:0 0 14px;font:normal 34px/1.15 Georgia,serif}
 #start-here{margin-top:clamp(24px,7vh,80px)}

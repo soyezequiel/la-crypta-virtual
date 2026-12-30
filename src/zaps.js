@@ -7,6 +7,8 @@ import {zapProfileRelay} from './local-relays.js'
 export {contacts}
 const relays=['wss://relay.primal.net','wss://nos.lol']
 const client='la-crypta-recorrido/postnet-v1'
+const coinClient='la-crypta-recorrido/moneda-v1'
+const asadoClient='la-crypta-recorrido/asado-v1'
 const now=()=>Math.floor(Date.now()/1000)
 const bytes=s=>new TextEncoder().encode(s)
 const hex=v=>Array.from(v,b=>b.toString(16).padStart(2,'0')).join('')
@@ -68,18 +70,25 @@ async function committed(bill,request,person){
  // for signed callbacks. Accept only that exact commitment for this profile.
  return person.key===contacts[1].key&&bill.description===await hash('[["text/plain","sats for jollygecko9"]]')
 }
-export async function invoice(person,sats,signer,wall=false){
+export async function invoice(person,sats,signer,wall=false,coin=null,booking=null){
  const amount=sats*1000
  requireValid(Number.isSafeInteger(sats)&&sats>0&&Number.isSafeInteger(amount),'Ingresá un monto entero en sats.')
- const info=await provider(person)
+ const info=booking?.info??coin?.info??await provider(person)
  requireValid(amount>=info.minSendable&&amount<=info.maxSendable,'El rango es de '+Math.ceil(info.minSendable/1000)+' a '+Math.floor(info.maxSendable/1000)+' sats.')
  const callback=new URL(info.callback)
  callback.searchParams.set('amount',String(amount))
  let request
- if(signer||zappable(info)){
+ if(booking||signer||zappable(info)){
   requireValid(zappable(info),'Esta billetera no admite zaps públicos.')
-  const template={kind:9734,created_at:now(),content:'Desde el postnet de La Crypta',
-   tags:[['p',person.key],['amount',String(amount)],['relays',...relays],['lnurl',lnurl(person)],['client',client]]}
+  const template={kind:9734,created_at:now(),content:coin?'Moneda de La Crypta':'Desde el postnet de La Crypta',
+   tags:[['p',person.key],['amount',String(amount)],['relays',...(coin?.relays??relays)],['lnurl',lnurl(person)],['client',coin?coinClient:client]]}
+  if(coin)template.tags.push(['nonce',crypto.randomUUID()])
+  if(booking){
+   template.content='Asado de La Crypta'
+   template.tags=template.tags.filter(([name])=>name!=='client'&&name!=='relays')
+   template.tags.push(['client',asadoClient],['relays',...booking.relays],
+    ['e',booking.event],['reservation',booking.reference])
+  }
   if(wall)template.tags.push(['source','muro'])
   // Guest invoices also receive a receipt without exposing a persistent identity.
   if(!signer){
@@ -93,6 +102,7 @@ export async function invoice(person,sats,signer,wall=false){
   callback.searchParams.set('nostr',request)
   callback.searchParams.set('lnurl',lnurl(person))
  }
+ coin?.signal.throwIfAborted()
  const {pr}=await json(callback)
  const bill=invoiceFields(pr)
  requireValid(bill.amount===amount&&bill.expires>now(),'La factura venció o tiene otro monto.')
@@ -117,13 +127,19 @@ export async function receipt(event,person,wallet,external=false){
   if(event.kind!==9735||event.pubkey!==wallet||tag(event,'p')!==person.key||!verifyEvent(event))return
   const description=tag(event,'description'),req=JSON.parse(description)
   if(req.kind!==9734||tag(req,'p')!==person.key||!verifyEvent(req))return
-  const postnet=tag(req,'client')===client
+  const postnet=tag(req,'client')===client,coin=tag(req,'client')===coinClient
+  const booking=tag(req,'client')===asadoClient
   if(!postnet&&!external)return
   const bill=invoiceFields(tag(event,'bolt11'))
-  if((postnet||req.tags.some(t=>t[0]==='amount'))&&tag(req,'amount')!==String(bill.amount))return
-  if(postnet&&(tag(req,'lnurl')!==lnurl(person)||!await committed(bill,description,person)))return
+  if((postnet||coin||req.tags.some(t=>t[0]==='amount'))&&tag(req,'amount')!==String(bill.amount))return
+  if((postnet||coin||booking)&&(tag(req,'lnurl')!==lnurl(person)||!await committed(bill,description,person)))return
   if(!Number.isSafeInteger(event.created_at)||bill.amount<=0)return
-  return {postnet,wallCoffee:postnet&&tag(req,'source')==='muro'&&person.key===contacts[0].key,key:req.tags.some(t=>t[0]==='anon')?null:req.pubkey,recipient:person.key,requestId:req.id,sats:bill.amount/1000,payment:bill.payment,at:event.created_at}
+  const result={postnet,coin,wallCoffee:postnet&&tag(req,'source')==='muro'&&person.key===contacts[0].key,key:req.tags.some(t=>t[0]==='anon')?null:req.pubkey,recipient:person.key,requestId:req.id,sats:bill.amount/1000,payment:bill.payment,at:event.created_at}
+  if(booking){
+   result.event=tag(req,'e')
+   result.reference=tag(req,'reservation')
+  }
+  return result
  }catch{ /* Discard malformed relay data. */ }
 }
 export function standings(payments,since,recipient){

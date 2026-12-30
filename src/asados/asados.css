@@ -1,0 +1,82 @@
+* { box-sizing:border-box }
+[hidden] { display:none!important }
+body {
+  margin:0;
+  background:#181511;
+  color:#fff5de;
+  font:16px/1.5 Arial,sans-serif;
+  color-scheme:dark;
+}
+#asados { width:min(780px, 100% - 36px); margin:auto; padding:20px 0 64px }
+header,nav,.brand,.actions,.summary,.person { display:flex; align-items:center; gap:16px }
+header,.person { justify-content:space-between }
+header { margin-bottom:24px }
+.brand { font:bold 25px Georgia,serif; gap:10px; color:#fff4dc }
+a { color:#ffcb87; text-decoration:none }
+a:hover { text-decoration:underline }
+nav a { color:#e3d5c2; font-size:14px; padding:8px 0; border-bottom:2px solid transparent }
+.current { color:#ffc37b; border-color:currentColor }
+.hero {
+  background:linear-gradient(90deg,#170f09ed,#170f0970 65%,#170f0910),url('../entrada-villanueva.jpg') center 56%/cover;
+  border-bottom:3px solid #ffb966;
+  padding:56px 32px 30px;
+}
+.status { font:bold 12px Arial; color:#ffd296; text-transform:uppercase; letter-spacing:1.5px }
+h1,h2,h3 { font:normal 46px/1.14 Georgia,serif; margin:8px 0 12px }
+h2 { font-size:28px }
+h3 { font-size:22px; margin-top:22px }
+p { margin:6px 0 16px; overflow-wrap:anywhere }
+section { padding:20px 32px 32px; background:#242019 }
+section>h2 { margin-bottom:20px }
+article,form { padding:16px 0 24px; border-bottom:1px solid #645442 }
+article:last-child { border:0; padding-bottom:0 }
+article>p { color:#e9d7bf }
+.summary { margin:18px 0; gap:12px; flex-wrap:wrap; color:#ffcd89 }
+.summary strong { font-variant-numeric:tabular-nums }
+progress { height:8px; width:130px; accent-color:#ffbf68 }
+.actions { gap:10px; flex-wrap:wrap }
+button,.button,input {
+  display:inline-block; padding:12px 16px; border:1px solid #8d7251;
+  border-radius:9px; background:transparent; color:inherit; font:600 15px/1.25 Arial,sans-serif;
+}
+button,.button { cursor:pointer }
+button:hover,.button:hover { background:#ffffff12; text-decoration:none }
+.primary { color:#2c190b; background:#ffca85; border-color:transparent }
+.primary:hover { background:#ffdbab }
+.logout { margin:14px 0; font-size:13px }
+form { display:grid; gap:16px; grid-template-columns:repeat(2,minmax(0,1fr)) }
+form h2,.place { grid-column:1/-1 }
+label { font-size:14px; color:#e2d6c3 }
+input { background:#19150f; width:100%; min-width:0; margin-top:5px; font:16px Arial; color:#fff7e7 }
+output:not(:empty) { display:block; padding:14px 20px; background:#45341e; color:#ffdb9e; overflow-wrap:anywhere }
+.qr { display:block; width:min(100%,310px); margin:16px 0; border-radius:6px }
+summary { padding:12px 0; color:#ffcb87; cursor:pointer }
+.person { padding:10px 0; border-top:1px solid #675644; font-size:14px; overflow-wrap:anywhere }
+.person strong { color:#ffca85 }
+dialog { border:1px solid #655039; border-radius:14px; background:#241c16; width:min(94vw,430px) }
+video { width:100%; max-height:44vh }
+dialog::backdrop { background:#080502bd }
+.empty { margin:18px 0 }
+.patio { background:#18231e; color:#fff9e9 }
+.patio #asados { padding:12px 0 }
+.patio .hero,.patio section { background:transparent; padding:12px }
+.patio header { margin-bottom:4px }
+.patio h1 { font-size:30px; margin:0 }
+.patio .status { font-size:10px }
+.patio .hero { border-bottom:2px dashed #eecc91 }
+.patio:has(form) header { position:sticky; top:0; background:#18231e }
+.patio button { padding:10px }
+@media(max-width:590px){
+  header { flex-wrap:wrap; gap:8px; margin-bottom:14px }
+  .brand { font-size:20px }
+  nav { gap:16px }
+  .hero { padding:34px 18px 16px }
+  h1 { font-size:33px }
+  h2 { font-size:23px }
+  section { padding:14px 16px 22px }
+  .summary { gap:7px }
+  .summary span { width:100% }
+  form { grid-template-columns:1fr }
+  .actions>* { width:100%; text-align:center }
+  .patio header { flex-wrap:nowrap }
+}

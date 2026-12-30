@@ -15,7 +15,7 @@ void treeSurface(inout vec3 base,inout vec3 n){
     float grain=texture(weathering,axis*vec2(4.5,.68)+.14*plate).r;
     // A mottled outer layer with pale patches and darker axial fissures.
     float flake=smoothstep(.27,.39,plate+.29*grain);
-    base*=mix(vec3(.52,.46,.42),vec3(1.42,1.46,1.39),flake)*(.61+1.36*grain);
+    base*=mix(vec3(.55,.53,.51),vec3(1.04,1.09,1.05),flake)*(.65+1.12*grain);
     base*=.61+.39*smoothstep(.014,.48,wp.z);
     n=normalize(n+vec3(-n.y,n.x,.18)*(.68*grain-.195));
   }else if(kind==18.){

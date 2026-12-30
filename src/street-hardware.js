@@ -1,3 +1,4 @@
+import {roadCones,poles,lights,binX,binY} from './street-layout.js'
 import * as T from 'three'
 
 const iron=0x363d42,band=0x73797c,black=0x171b1f
@@ -18,7 +19,7 @@ export function streetHardware({box,add,pole,flush}){
   function streetlight(center){
     // Offset the foot from the crown of the nearest tree. The lens remains
     // centred on the pool of light on the cobbles.
-    const x=center-.6,y=-19.55
+    const x=center-.6,y=-20.36
     box(x,y,.089,.422,.422,.11,0x8b8986,1)
     box(x,y,.16,.332,.332,.034,iron,metal)
     post(x,y,.17,.26,.146,iron)
@@ -28,10 +29,10 @@ export function streetHardware({box,add,pole,flush}){
     box(x,y+.104,1.06,.112,.02,.363,iron,metal)
     box(x,y+.116,1.06,.082,.009,.322,band,metal)
     add(bend,[x,y,6.32],[1,1,1],iron,metal)
-    add(hood,[center,-17.4,7.346],[.245,.49,1],0x4c5355,metal)
-    add(barrel,[center,-17.4,7.334],[.202,.034,.407],black,0,upright)
+    add(hood,[center,-18.21,7.346],[.245,.49,1],0x4c5355,metal)
+    add(barrel,[center,-18.21,7.334],[.202,.034,.407],black,0,upright)
     // The moving LOD removes cylinder caps. A separate lens stays lit from below.
-    add(hood,[center,-17.4,7.32],[.176,.367,.35],0xffe5bc,lamp,inverted)
+    add(hood,[center,-18.21,7.32],[.176,.367,.35],0xffe5bc,lamp,inverted)
   }
 
   // One bowed tube per span. Scaling the length keeps both tips fixed
@@ -50,8 +51,8 @@ export function streetHardware({box,add,pole,flush}){
       post(x,-7,z-.061,.124,.042,0xb8b2a0,0)
       if(next!=null)add(cable,[x,-7,z],[(next-x)/22,1,1-.104*j],0x222127)
     }
-    if(x===-10||x===21){
-      // Connect both extensions to the existing cables in the house export.
+    if(x===-10){
+      // Connect the western extension to the existing aerial cables.
       box(x,y-.117,3.671,.221,.122,.37,0x484c4c,metal)
       box(x,y-.183,3.671,.19,.02,.302,0x393b3b,metal)
       for(const z of [3.536,3.821])post(x,y,z,.03,.122,band)
@@ -60,21 +61,39 @@ export function streetHardware({box,add,pole,flush}){
     }
   }
 
-  // Keep each stretch independently cullable. The central 31 m are baked in.
-  streetlight(-47.95);streetlight(-26.95)
-  utility(-56,-35);utility(-35,-10)
-  flush('Villanueva · tendido oeste')
-  streetlight(-5.95);streetlight(15.05)
-  utility(-10);utility(21,43)
-  flush('Villanueva · alumbrado del frente')
-  streetlight(36.05);streetlight(57.05)
-  utility(43,65);utility(65)
-  flush('Villanueva · tendido este')
+  // End the retained span on a short service mast behind the party pier.
+  post(10.69,-5.33,2.45,.43,.029,iron)
+  for(const z of [3.48,3.86,4.337]){
+    pole([8.33,-6.99,z],[10.69,-5.33,2.63+(z-3.48)*.24],.011,black)
+    post(10.69,-5.33,2.61+(z-3.48)*.24,.044,.043,band)
+  }
+  // Keep each stretch independently cullable.
+  for(const x of lights)streetlight(x)
+  for(const [i,x] of poles.entries()){
+    utility(x,x===-10?null:poles[i+1])
+    if(i%3===2)flush('Villanueva · alumbrado y cables')
+  }
+  // Short portable cones and the temporary parking sign in 03 and 04.
+  const marker=new T.CylinderGeometry(.029,.178,.67,14).rotateX(pi/2)
+  const bandGeom=new T.CylinderGeometry(.083,.105,.095,14).rotateX(pi/2)
+  for(const [x,y] of roadCones){
+    box(x,y,-.046,.41,.41,.06,0x343337,metal)
+    add(marker,[x,y,.311],[1,1,1],0xf4651c,1)
+    add(bandGeom,[x,y,.37],[1,1,1],0xfffce1,1)
+    add(bandGeom,[x,y,.524],[.663,.663,.72],0xfffce1,1)
+  }
+  for(const y of [-19.63,-18.75]){
+    post(-18.36,y,-.076,1.12,.027,black)
+    box(-18.36,y,-.04,.47,.117,.054,black)
+  }
+  box(-18.36,-19.19,.731,.08,1.021,.504,0xf2e9d9,1)
+  post(-25.36,-8.85,.012,2.57,.047,0x494c49)
+  flush('Villanueva · señalización transitoria')
   container()
   flush('Contenedor')
 
   function container(){
-    const x=-2.96,y=-17.8,shell=0x40464a
+    const x=binX,y=binY,shell=0x40464a
     const arch=new T.CylinderGeometry(1,1,1,18,1,false,-pi/2,pi)
     const stripe=new T.BoxGeometry().applyMatrix4(new T.Matrix4().makeShear(0,.69,0,0,0,0))
     const mirror=new T.Quaternion().setFromAxisAngle(new T.Vector3(0,0,1),pi)

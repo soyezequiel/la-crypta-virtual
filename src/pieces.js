@@ -89,7 +89,10 @@ export function fixture(scene,home,name,position,angle,probe,day,evening,shader=
      mesh.name=name
      if(furniture)mesh.userData.furniture=furniture
      mesh.position.fromArray(position)
-     mesh.rotation.z=angle
+     // Doors.step owns the rotation from the first frame of a swing. Keep
+     // the authored rest angle in the geometry so it survives that update.
+     if(leaf&&angle)mesh.geometry.rotateZ(angle)
+     else mesh.rotation.z=angle
      mesh.updateMatrix()
      mesh.matrixAutoUpdate=false
      if(movingGroup){

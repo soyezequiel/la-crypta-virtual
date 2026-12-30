@@ -206,18 +206,8 @@ function landingDetails(f){
  f.build()
 }
 
-function archive(f){
- const {box,rod,oval,add}=f
- // Painted door reveals and moulded panels. The bathroom door is kept on its hinge.
- function frameX(x,y,w,z,h,side=1){
-   const c=0xdcd7cd
-   for(const t of [-1,1]){
-     box([x,y+t*w*.5,z],[.022,.025,h],c,.004)
-     box([x,y,z+t*h*.5],[.024,w+.025,.021],c,.003)
-     box([x+side*.009,y+t*(w*.5+.016),z],[.018,.009,h+.056],white,.003)
-     box([x+side*.009,y,z+t*(h*.5+.016)],[.02,w+.04,.009],white,.002)
-   }
- }
+function landingDoors(f){
+ const {box,rod,add}=f
  function frameY(x,y,w,z,h){
    for(const t of [-1,1]){
      box([x+t*w*.5,y,z],[.024,.023,h],white,.005)
@@ -236,27 +226,6 @@ function archive(f){
    }
  }
  box([4.028,9.44,.012],[.208,.917,.025],0x392517,.005,walnut)
- // Existing archives remain behind the full-height joinery.
- for(const i of [0,1,2,3]){
-   const y=9.604+i*.462
-   box([.876,y,1.023],[.049,.458,2.043],white,.006)
-   for(const [z,h] of [[.65,1.06],[1.465,.421],[1.871,.263]]){
-     frameX(.908,y,.359,z,h)
-     const v=y+(i%2?-.169:.169)
-     rod([.918,v,z],[.96,v,z],.006,bronze,alloy,8)
-     oval([.967,v,z],[.018,.014,.014],bronze,alloy)
-   }
- }
- box([.65,10.374,2.088],[.686,1.904,.069],0xdad2c1,.009)
- box([.64,9.37,1.023],[.586,.044,2.047],white,.004)
- box([.83,9.322,1.023],[.156,.128,2.047],white,.004)
- box([2.157,8.997,1.023],[.163,.524,2.047],0xd4d0c6,.002)
- for(const i of [0,1,2,3]){
-   const x=.737+i*.392
-   box([x,9.245,1.023],[.387,.036,2.043],0xe9e4dd,.004)
-   frameY(x,9.267,.309,.722,1.218)
-   frameY(x,9.267,.309,1.695,.519)
- }
  // The open white leaf seen through the doorway in the reference rests against the inner wall.
  box([3.457,9.064,1.015],[.869,.04,2.023],white,.003)
  for(const [z,h] of [[.393,.624],[1.37,1.151]])frameY(3.457,9.093,.716,z,h)
@@ -273,17 +242,11 @@ function archive(f){
    add(new T.BoxGeometry(.472,.227,.0117).rotateZ(Math.sin(i*78.33)*.067),
      [4.467+.009*Math.sin(i*15),8.822,.127+i*.012],col)
  }
- box([2.391,10.232,.734],[1.364,.604,.056],0xe8dbc3,.011)
- for(const x of [1.766,3.015])for(const y of [9.975,10.476])
-  rod([x,y,0],[x,y,.711],.027,0xd6d4c9,steel)
- for(let j=0;j<8;j++){
-   box([2.151,10.064,.781+.042*j],[.297,.305,.041],[0x38383b,0xd2c4b1,0x923c37,0x20232d][j%4],.005)
- }
  f.build()
 }
 
 export function upstairs(scene,home,{study}){
- archive(setup(scene,home,'Archivo · frentes blancos y expedientes',[0,0,6.08],0,[1.074,1.035,1.06]))
+ landingDoors(setup(scene,home,'Palier · puertas y correspondencia',[0,0,6.08],0,[1.074,1.035,1.06]))
  casement(setup(scene,home,'Palier · hoja de vitral abierta',[8.636,4.705,6.616],2.42))
  landingDetails(setup(scene,home,'Palier · boiserie y cornisa'))
  wingChair(setup(scene,home,'Palier · sillón orejero',[6.835,5.667,6.08],pi/2,[.908,.835,.788]))

@@ -15,6 +15,8 @@ for(const [x,y,h,room,material] of [
   [8.5,11.6,2.84,'stairs','tile'],[3.4,13.4,3.4,'dining','rug'],
   [1.25,18.6,1.36,'garden','stone'],[4,28,1.36,'garden','grass'],
   [7.1,8,0,'checker','tile'],[1.4,8,0,'garage','concrete'],
+  [3.59,5.78,0,'passage','tile'],[4.51,2.86,0,'annex','tile'],
+  [5.36,6.93,0,'storage','tile'],
   [8.3,18,6.08,'garden','tile'],[5.3,11,6.12,'bathB','tile']
 ]){
   assert.equal(roomAt(x,y,h),room)
@@ -67,6 +69,8 @@ assert(gate.blocked)
 doors.step(1,clear)
 assert.deepEqual(events,['unlatch','open','swing','blocked','swing','close'])
 // Opening into storage places the leaf across the narrow front passage.
+door('annex').open=true
+doors.step(1,clear)
 const blocked=levels('passage').get('annex')
 door('annex').open=false
 doors.step(1,clear)

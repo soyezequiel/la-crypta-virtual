@@ -44,11 +44,19 @@ try {
   await a.evaluate(()=>{
     window.localMesh=()=>lab.game.scene.getObjectByName('Reflejo local')?.getObjectByName('Tigre')
   })
-  for (const [room,x,y,z] of [
+  // The oval in the depot is horizontal. Switching back to a vertical pane
+  // must restore the virtual camera's up direction.
+  await a.evaluate(()=>{
+    crypta.walker.place(['Depósito',null,[5.403,7.107,1.56],[5.364,6.329,.573]])
+    crypta.viewer.resetView()
+  })
+  await a.waitForFunction(()=>crypta.viewer.mirrors.active==='Espejo · Depósito'&&localMesh())
+  await a.screenshot({path:'work/espejo-Deposito.png'})
+  for (const [room,x,y,z,dx] of [
     ['Servicio',9.11,16.374,1.56],['Cortesía',9.04,7.35,4.96],
-    ['Fondo',5.18,10.903,7.64],['Frente',5.18,1.42,7.64]
+    ['Fondo',5.18,11.279,7.64,-1],['Frente',5.18,1.42,7.64]
   ]) {
-    await place(a,x,y,z)
+    await place(a,x,y,z,dx)
     await a.waitForFunction(room=>crypta.viewer.mirrors.active==='Espejo · '+room && localMesh(),room)
     await a.waitForTimeout(400)
     console.log(room,await a.evaluate(()=>crypta.camera.position.toArray()))
@@ -110,7 +118,7 @@ try {
   await a.evaluate(()=>lab.logout())
   assert.equal(await a.evaluate(()=>!!lab.game.scene.getObjectByName('Reflejo local')),false)
   assert.deepEqual(errors,[])
-  console.log('OK · cuatro espejos, cámara principal, reflejo compartido y salida')
+  console.log('OK · cinco espejos, cámara principal, reflejo compartido y salida')
 } finally {
   await browser.close()
   await server.close()

@@ -24,6 +24,11 @@ function cross(a,b,expected=true,z=1.56){
 }
 function both(a,b,...args){cross(a,b,...args);cross(b,a,...args)}
 both([4.32,8.09],[2.21,8.09])
+assert.equal(doors.list[0].open,false)
+both([3.59,8.09],[3.59,2.84])
+both([3.59,2.84],[7.185,2.84])
+for(const [x,y] of [[3.17,4.41],[4.724,3.24],[5.48,.63]])assert.equal(w.height(x,y,10),null)
+set(0,true)
 both([3.53,5.8],[3.53,3.36],false)
 both([3.55,4.6],[4.64,4.6])
 set(0,false)
@@ -40,6 +45,19 @@ both([1.34,17.52],[1.34,19.57],true,2.92)
 both([3.42,21.64],[7.65,21.64],true,2.92)
 both([6.68,21.46],[6.68,23.28],true,2.92)
 const indexOf=id=>doors.list.findIndex(d=>d.parts[0].id===id)
+for(const open of [false,true]){
+ set(indexOf('storage'),open)
+ both([5.401,8.08],[5.401,6.94],open)
+}
+for(const [x,y] of [[5.364,6.329],[5.49,5.86],[6.085,5.925]])assert.equal(w.height(x,y,10),null)
+// The upstairs bathroom door now swings towards the shower on the right.
+for(const open of [false,true]){
+ set(indexOf('bathB'),open)
+ both([5.21,9.56],[5.21,11.26],open,7.64)
+}
+both([5.21,11.26],[5.11,12.17],true,7.64)
+for(const [x,y] of [[4.39,11.28],[6.01,11.67],[5.98,12.35],[5.09,12.58],[5.92,10.66]])
+ assert.equal(w.height(x,y,162),null)
 // Bedroom by the lightwell. Reach the bedside along the open door and desk.
 both([7.24,6.96],[7.24,5.55])
 both([7.24,5.55],[7.4,4.96])
@@ -76,6 +94,17 @@ for(const open of [true,false]){
  for(const x of [3.58,4.5,5.48])assert(doors.blocks(x,-5.78,10))
  assert.equal(doors.blocks(1.74,-5.78,10),!open)
 }
+const library=indexOf('library'),frontBath=indexOf('bathA')
+assert.equal(doors.list[library].open,false)
+both([6.92,4.139],[3.39,4.139],true,7.64)
+for(const open of [false,true]){
+ set(library,open)
+ both([3.69,4.139],[2.35,4.139],open,7.64)
+ set(frontBath,open)
+ both([5.72,4.132],[5.72,2.292],open,7.64)
+}
+for(const [x,y] of [[3.67,2.67],[3.53,1.58],[3.56,.942],[6.03,1.42],[5.21,.598]])
+ assert.equal(w.height(x,y,162),null)
 both([8.31,13.69],[8.31,16.94],true,7.64)
 // A full-width path behind the chairs, with both sides protected.
 both([7.03,15.63],[9.78,15.63],true,7.64)

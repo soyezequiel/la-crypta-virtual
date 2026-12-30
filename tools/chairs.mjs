@@ -104,6 +104,7 @@ try{
        const access=await p.evaluate(()=>{
          const {walker:w,camera:c,bottles}=crypta
          return seats.map((b,i)=>{
+           if(b.concealed)return null
            if(b.stack&&seats.some(o=>o.stack===b.stack&&o.tier>b.tier))return null
            const {x,y,z}=b.home
            const level=Math.round((z-b.h/2+.4)*25)
@@ -122,27 +123,29 @@ try{
          }).filter(Boolean)
        })
        console.log('Seat access',access.length,access.filter(row=>row[2]==='miss'))
-       assert.equal(access.length,19)
+       assert.deepEqual(await p.evaluate(()=>seats.flatMap((b,i)=>b.concealed&&b.mode==='stored'&&!b.group.visible?[i]:[])),[19,20,21,22,23,24,25,26,27,28,29,30])
+       assert.equal(access.length,16)
        assert(access.every(row=>row[2]!=='miss'))
-       const pile=access.find(row=>row[0]===26)
+       // Exercise the four-chair pile in the office. Both archive piles are stored.
+       const pile=access.find(row=>row[0]===34)
        await p.evaluate(([i,type,...eye])=>{
          const {walker:w,bottles}=crypta
          w.place(['Pila',null,eye,seats[i].home.toArray()])
          bottles.use()
        },pile)
-       await wait(()=>crypta.bottles.held===seats[26])
+       await wait(()=>crypta.bottles.held===seats[34])
        await p.waitForTimeout(850)
        await snap('pila')
        await p.keyboard.down('s')
-       await wait(()=>!seats[26].unstacking)
+       await wait(()=>!seats[34].unstacking)
        await p.keyboard.up('s')
        // Give the backrest room to descend clear of the pictures on the wall.
        await p.mouse.move(610,380,{steps:6})
-       await wait(()=>seats[26].group.position.z<seats[26].home.z+.15)
-       assert(await p.evaluate(()=>seats.filter(b=>b.stack===seats[26].stack&&b.mode==='home').length===3))
+       await wait(()=>seats[34].group.position.z<seats[34].home.z+.15)
+       assert(await p.evaluate(()=>seats.filter(b=>b.stack===seats[34].stack&&b.mode==='home').length===3))
        await snap('separada')
        await action('r','return')
-       await wait(()=>seats[26].mode==='home')
+       await wait(()=>seats[34].mode==='home')
        await p.evaluate(()=>crypta.layout.apply(true))
        await wait(()=>seats[39].mode==='stored'&&!seats[39].group.visible)
        await p.evaluate(()=>crypta.layout.apply(false))
@@ -173,7 +176,7 @@ try{
          return {count:used.size,missed:[...bottles.seats.all.keys()].filter(id=>!used.has(id))}
        })
        console.log('Plazas de muebles',fixed)
-       assert.deepEqual(fixed,{count:28,missed:[]})
+       assert.deepEqual(fixed,{count:30,missed:[]})
      }
      console.log(mobile?'Touch OK':'Desktop OK')
      assert.deepEqual(errors,[])

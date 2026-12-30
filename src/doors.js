@@ -1,5 +1,6 @@
 import {Raycaster} from 'three'
 import {overlapsChair} from './chairs.js'
+import {depotSwing,depotHinge} from './depot-layout.js'
 
 // Closed-to-open rotation around the vertical hinge. Rest axes match the export.
 function leaf(id,x,y,dx,dy,turn,thickness=.04) {
@@ -34,12 +35,20 @@ export class Doors{
     this.addBarrier([7.56,9.397,4.04],[7.95,9.397,4.04],.045)
     this.addBarrier([9.02,13.608,3.83],[9.02,14.124,3.83],.012)
     this.list=[
-      group('puerta del anexo',true,[leaf('annex',4.095,4.19,-.806,0,1)]),
+      group('puerta del anexo',false,[leaf('annex',4.095,4.996,0,-.806,-1)]),
       group('portón',false,[leaf('left',.69,3.344,.926,0,1,.093),leaf('right',2.546,3.344,-.928,0,-1,.093)]),
       group('puerta lateral',false,[leaf('side',3.05,1.69,0,.92,-1,.048)])
     ]
     for(const [label,z,open,leaves] of openings){
-      const d=group(label,open,leaves.map(([name,x,y,dx,dy,angle])=>leaf(name,x,y,dx,dy,angle/90,.021)))
+      const d=group(label,open&&leaves[0][0]!=='library',leaves.map(([name,x,y,dx,dy,angle])=>{
+        // Keep the parcels clear of the swing and the bathroom door ajar.
+        if(name==='library')return leaf(name,x,y,0,.799,1,.021)
+        if(name==='bathA')return leaf(name,x,y,.32,-.852,-Math.atan2(.852,.32)*2/Math.PI,.021)
+        // The rear bathroom opens against the curtain, hinged on the right.
+        if(name==='bathB')return leaf(name,5.655,10.226,0,.848,-1,.021)
+        if(name==='storage')return leaf(name,depotHinge[0],depotHinge[1],.836*Math.cos(depotSwing),.836*Math.sin(depotSwing),depotSwing*2/Math.PI,.021)
+        return leaf(name,x,y,dx,dy,angle/90,.021)
+      }))
       d.floor=z
       this.list.push(d)
     }
@@ -73,6 +82,7 @@ export class Doors{
     for(let i=1;i<steps-2;i++){
       const ix=Math.round((x+1+u*i/steps)*25)
       const iy=Math.round((y+11+v*i/steps)*25)
+      if(ix<0||ix>=300||iy<0||iy>=1250)continue
       const bit=(layer*1250+iy)*300+ix
       if(this.sight[bit>>3]&(1<<(bit&7)))return false
     }

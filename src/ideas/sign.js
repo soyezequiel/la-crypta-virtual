@@ -1,9 +1,9 @@
 import {keySigner} from '../multiplayer/key-sign.js'
 import {relays} from './network.js'
 
-function mobile(signal){
+function mobile(signal,name){
   return {async signEvent(request){
-    const {phoneSigner}=await import('../wall-network.js')
+    const [{phoneSigner}]=await Promise.all([import('../wall-network.js'),import('./ideas.css')])
     signal.throwIfAborted()
     const dialog=document.createElement('dialog')
     dialog.className='idea-phone'
@@ -29,7 +29,7 @@ function mobile(signal){
       },()=>{
         link.hidden=img.hidden=true
         message.textContent='Confirmá la firma en tu app.'
-      },{name:'La Crypta · Ideas',permission:request.kind,relays})
+      },{name,permission:request.kind,relays})
       return await signer.signEvent(request)
     }finally{
       signal.removeEventListener('abort',cancel)
@@ -39,10 +39,14 @@ function mobile(signal){
   }}
 }
 
-export function ideaSigner(mode,account,kind,signal){
+export function accountSigner(mode,account,kind,signal,name){
   if(mode==='nsec')return keySigner(signal,account,kind)
-  if(mode==='byPhone')return mobile(signal)
+  if(mode==='byPhone')return mobile(signal,name)
   if(mode==='simulate')return window.crypta.multiplayer.signer
   if(mode==='extension'&&window.nostr?.signEvent)return window.nostr
   throw Error('Usá una extensión Nostr o conectá otra app.')
+}
+
+export function ideaSigner(mode,account,kind,signal){
+  return accountSigner(mode,account,kind,signal,'La Crypta · Ideas')
 }

@@ -28,6 +28,7 @@ function fixture(){
  const world={pay,play,pc,bottles,travel:{enabled:true,button:{hidden:false},leave:record('travel')},walker:{doors},viewer:{resetView(){}},tip(){},pause(){},close(){},
   wall:{target:hit('wall'),open:record('wall')},
   ideas:{target:hit('ideas'),open:record('ideas')},pauseForWall(){},
+  asados:{target:hit('asados'),open:record('asados')},
   wallInput:{hold:record('wall-hold'),open:record('wall-bar')},
   monument:{nearby:hit('obelisk'),hit:hit('obelisk'),toggle:record('obelisk')},
   sound:{atStage:hit('stage'),toggleStage:record('stage'),enable(){}}}
@@ -70,9 +71,9 @@ test('Q uses the seat action without overriding pickup, including touch and paus
  assert.deepEqual(calls,['seat','pickup','seat','pickup'])
 })
 
-test('2,048 combinations per mode, first match only, including consumed taps',()=>{
+test('4,096 combinations per mode, first match only, including consumed taps',()=>{
  const {targets,calls,resolve,dispatch}=fixture()
- const order=['held','pickup','wall','coffee','postnet','ideas','play','obelisk','stage','laptop','doors']
+ const order=['held','pickup','wall','coffee','postnet','ideas','asados','play','obelisk','stage','laptop','doors']
  for(const pointer of [null,{clientX:130,clientY:54}]){
   const ctx=context('interact',pointer?'touch':'keyboard',true,false,pointer)
   for(let mask=0;mask<1<<order.length;mask++){

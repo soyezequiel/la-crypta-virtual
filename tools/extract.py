@@ -11,6 +11,8 @@ vistas=runpy.run_path(str(Path(b.data.filepath).with_name('vistas.py')))['vistas
 vistas=list(vistas)
 vistas[12]=[*vistas[12][:2],[8.29,16.94,7.657],*vistas[12][3:]]
 vistas[13]=[*vistas[13][:2],[8.475,14.216,7.613],*vistas[13][3:]]
+# Stand beyond the front bathroom leaf, looking towards the radiator.
+vistas[33]=[*vistas[33][:2],[5.69, 2.484, 7.64],[5.118, 0.635, 7.178],18]
 (P/'public/views.json').write_text(json.dumps(vistas),encoding='utf8')
 materials=[]
 for m in D.materials:

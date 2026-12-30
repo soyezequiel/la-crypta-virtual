@@ -1,8 +1,11 @@
 import {courtyardBlock} from './courtyard-block'
+import {binX,binY,pickupFootprint} from './street-layout.js'
+import {streetLight} from './villa-light.js'
+import {winterSprays} from './villa-winter'
 import {streetFronts} from './villanueva'
 import {canopy,createTrees} from './street-trees'
 import {streetHardware} from './street-hardware'
-import {streetShade} from './street-shade'
+import {streetShade,treeProjection} from './street-shade'
 import {streetFloor,streetSigns} from './street-floor'
 import treeShader from './street-trees.glsl?raw'
 import pavement from './street-floor.glsl?raw'
@@ -16,7 +19,7 @@ import fragmentShader from './neighborhood.glsl?raw'
 const pi=Math.PI, V=(...p)=>new T.Vector3(...p)
 const wall=1,glass=2,rail=3,leaf=6,lamp=7,masonry=8,lightwell=17
 const iron=0x353738,limestone=0xded5bd
-export function neighborhood(scene,camera,{night,weathering,brick,houseBrick,grass},environment,models){
+export function neighborhood(scene,camera,{night,weathering,brick,houseBrick,grass,sun,daylight},environment,models,street,renderer,quality){
   const rand=seed(1367),{shade,mask:shadows}=streetShade()
   // Bake parked-car contact into a single-channel road mask. No coplanar decals.
   const width=2048,height=128,mask=new Uint8Array(width*height)
@@ -26,10 +29,10 @@ export function neighborhood(scene,camera,{night,weathering,brick,houseBrick,gra
   parked.generateMipmaps=true
   const carX={value:1000}
   function contact(x,y,l,w,angle){
-    const cx=(x+72)*width/144,cy=(y+19.32)*height/10
+    const cx=(x+80)*width/248,cy=(y+20)*height/11
     for(let j=Math.max(0,Math.floor(cy-24));j<Math.min(height,cy+24);j++)
       for(let i=Math.floor(cx-50);i<cx+50;i++){
-        const u=(i+.5-cx)*144/width,v=(j+.5-cy)*10/height
+        const u=(i+.5-cx)*248/width,v=(j+.5-cy)*11/height
         const d=Math.hypot(((u+angle*v)/l)**2,((v-angle*u)/w)**2)
         const t=T.MathUtils.smoothstep(d,.134,.412)
         const k=j*width+i
@@ -37,7 +40,8 @@ export function neighborhood(scene,camera,{night,weathering,brick,houseBrick,gra
       }
   }
   const material=new T.ShaderMaterial({
-    uniforms:{treeShadows:{value:shadows},streetPrint:{value:streetSigns()},
+    defines:treeProjection,
+    uniforms:{...daylight.street,sun:{value:sun},streetReflection:{value:null},sprigs:{value:winterSprays()},treeShadows:{value:shadows},streetPrint:{value:streetSigns()},
       parked:{value:parked},carX,night,weathering,brick,houseBrick,grass,foliage:{value:canopy()}},side:T.DoubleSide,
     vertexShader:`attribute float surface;
     varying vec3 wp,N,albedo;
@@ -55,16 +59,58 @@ export function neighborhood(scene,camera,{night,weathering,brick,houseBrick,gra
       gl_Position=projectionMatrix*viewMatrix*vec4(wp,1.);
     }`,fragmentShader:fragmentShader.replace('// STREET_MATERIALS',treeShader+'\n'+pavement)
   })
+  // Separate glazing from opaque instances. Share the probe and night
+  // uniform, but leave both depth and the opaque normal buffer intact.
+  const glazingMaterial=new T.ShaderMaterial({
+    uniforms:{night,streetReflection:material.uniforms.streetReflection},
+    transparent:true,side:T.DoubleSide,forceSinglePass:true,depthWrite:false,
+    vertexShader:material.vertexShader,
+    fragmentShader:`
+      uniform samplerCube streetReflection;
+      uniform float night;
+      varying vec3 wp,N,albedo;
+      varying vec2 st;
+      flat varying float kind;
+      layout(location=1) out vec4 props;
+      void main(){
+        vec3 n=normalize(N),eye=normalize(cameraPosition-wp);
+        float incidence=abs(dot(n,eye));
+        float fresnel=pow(1.-min(incidence,1.),4.);
+        vec3 ray=reflect(-eye,n);
+        vec3 sky=min(textureLod(streetReflection,ray,1.24).rgb,vec3(1.52));
+        float edge=1.-smoothstep(0.,.012,min(st.x,1.-st.x));
+        float transmission=kind==23.?.21:.183;
+        vec3 pane=mix(albedo,sky,.69+fresnel*.25);
+        pane*=kind==23.?vec3(.87,1.04,.97):vec3(.72,.88,.83);
+        pane*=mix(vec3(1.),vec3(.14,.21,.31),night);
+        float mesh=0.;
+        if(kind==23.&&wp.z<4.55&&wp.x<21.5&&wp.y< -3.2){
+          vec2 cell=wp.xz*17.;
+          vec2 line=abs(fract(cell)-.5);
+          float fade=1.-smoothstep(.21,.61,max(fwidth(cell.x),fwidth(cell.y)));
+          mesh=(1.-smoothstep(.018,.098,min(line.x,line.y)))*fade;
+          pane=mix(pane,vec3(.058,.062,.052),mesh*.78);
+        }
+        float alpha=clamp(transmission+.43*fresnel+.097*edge+mesh*.13,.12,.8);
+        gl_FragColor=vec4(pane,alpha);
+        props=vec4(0.);
+      }`
+  })
   camera.layers.enable(1)
   const cube=new T.BoxGeometry(),panel=new T.PlaneGeometry()
   const post=new T.CylinderGeometry(1,1,1,8)
-  const batches=new Map(),up=V(0,1,0)
+  const batches=new Map(),glazing=new Map(),up=V(0,1,0)
   function add(shape,p,size,color,type=0,rotation=new T.Quaternion()){
-    if(!batches.has(shape))batches.set(shape,[])
-    batches.get(shape).push([new T.Matrix4().compose(V(...p),rotation,V(...size)),new T.Color(color),type])
+    const queue=type===23||type===24?glazing:batches
+    if(!queue.has(shape))queue.set(shape,[])
+    queue.get(shape).push([new T.Matrix4().compose(V(...p),rotation,V(...size)),new T.Color(color),type])
   }
-  function flush(name,parent=scene){
-    for(const [shape,items] of batches){
+  function flush(name,parent=scene,range=0){
+    emit(batches,material,name,parent,range)
+    emit(glazing,glazingMaterial,name,parent,range)
+  }
+  function emit(queue,finish,name,parent,range){
+    for(const [shape,items] of queue){
       const g=shape.clone()
       // Wires, fronds and branches: connect alternate vertices of the
       // two eight-sided rings. Keep the full cylinder for still views.
@@ -75,15 +121,16 @@ export function neighborhood(scene,camera,{night,weathering,brick,houseBrick,gra
         g.clearGroups()
       }
       g.setAttribute('surface',new T.InstancedBufferAttribute(Float32Array.from(items,i=>i[2]),1))
-      const mesh=new T.InstancedMesh(g,material,items.length)
+      const mesh=new T.InstancedMesh(g,finish,items.length)
       items.forEach(([matrix,color],i)=>{mesh.setMatrixAt(i,matrix);mesh.setColorAt(i,color)})
       mesh.name=name
       mesh.layers.set(1)
       mesh.computeBoundingSphere()
       mesh.userData.street=true
+      if(range)mesh.userData.streetRange=range
       parent.add(mesh)
     }
-    batches.clear()
+    queue.clear()
   }
   const box=(x,y,z,w,d,h,c,k=0,rotation)=>add(cube,[x,y,z],[w,d,h],c,k,rotation)
   function pole(a,b,r,c){
@@ -193,13 +240,9 @@ export function neighborhood(scene,camera,{night,weathering,brick,houseBrick,gra
     flush('Balcones y azoteas')
   }
   for(const [x,y,w,d,n,dir,style] of [
-    [-22,4.8,19,14,11,0,2],[-39,3,14,15,5,0,0],[-54,4,15,16,9,0,1],
-    [30,2,12,12,8,0,1],[45,4,17,16,12,0,3],[62,3,16,14,6,0,2],
-    [-42,-30,17,12,9,2,1],[-58,-30,14,13,6,2,2],[45,-30,20,13,10,2,0],[64,-31,17,14,5,2,1],
-    [-26,-50,16,14,12,2,0],[3,-54,15,12,8,2,3],[26,-55,18,14,13,2,1],
     [-18,31,13,13,7,1,0],[-31,44,16,12,13,1,2],[-14,68,15,13,12,0,1],
     [9,74,15,13,10,0,2],[29,70,16,12,9,0,0],[48,49,13,14,12,-1,3],
-    [31,26,12,12,6,-1,2],[47,16,14,13,14,-1,1],[-37,20,14,15,11,1,3]
+    [31,26,12,12,6,-1,2],[44,32,14,13,14,-1,1],[-37,30,14,15,11,1,3]
   ])tower(x,y,w,d,n,dir*pi/2,style)
   for(const side of [-1,1]){
     const x=side===1?16:-6
@@ -209,7 +252,7 @@ export function neighborhood(scene,camera,{night,weathering,brick,houseBrick,gra
   }
 
 
-  palm(-14.12,-26.3,8.14)
+  palm(36.9,-25.8,8.14)
   // Close the tiled lightwell at the property line, clear of the glazed door.
   box(10.32,5.065,1.22,.16,2.99,2.54,0xa99b91,lightwell)
   box(10.32,5.065,2.525,.216,2.99,.07,limestone,wall)
@@ -220,31 +263,45 @@ export function neighborhood(scene,camera,{night,weathering,brick,houseBrick,gra
   streetHardware({add,box,pole,flush})
   streetFloor({add,box,flush})
   streetFronts({box,face,pole,add,flush,tree,wall,glass,rail,leaf,masonry,lamp})
-  tower(26.85,-30.43,18.22,12,9,pi,2)
-  tower(-26.48,-30.38,14.88,12,8,pi,0)
-  tower(-91,-17,25,11.4,10,pi/2,0)
-  for(let i=-4;i<=4;i++){
-    const x=i*21-9.5
-    if(Math.abs(x)>14)tree(x+7,-20.74,8.5+rand()*3,3.15,.042)
-    if(i!==0&&i!==1)tree(x,-8.54,8+rand()*4,3.64,.02)
-    flush('Arbolado · Villanueva')
+  // Beyond the two crossings, keep a simplified continuation of the skyline.
+  for(const [x,y,w,d,n,dir,style] of [
+    [-96,24,19,18,17,1,0],[-96,-46,23,18,14,1,3],
+    [-40,-78,20,16,11,2,2],[10,-85,25,15,12,2,0],[67,-81,16,14,14,2,2],
+    [59,66,16,12,7,0,1],[91,42,19,14,11,0,0],[116,49,17,12,15,0,0],
+    [192,14,17,17,18,0,2],[219,19,20,15,8,0,1],
+    [201,-27,21,15,9,2,2],[228,-17,20,14,7,2,0]
+  ])tower(x,y,w,d,n,dir*pi/2,style)
+  // Trees visible between the flanks of 1357 and 1347.
+  for(const [x,y,h] of [[77,1.78,5.17],[78,6.85,6.74],[76,12.83,8.83],[74,17.77,8.24]])tree(x,y,h,2.19)
+  flush('1347 · arbolado interior')
+  // Secondary masses set back beyond the walkable block, out of focus.
+  // Close the oblique views past the cross-streets without extending navigation.
+  for(const [x,y,w,d,h] of [[257,-12,29,15,26],[260,32,32,13,29],
+    [194,-51,36,11,27],[209,-45,19,14,18],[274,14,24,15,20],[172,-60,22,14,25],[127,-65,15,16,24],
+    [-81,-84,14,20,29],[-39,-101,15,15,35],[-70,62,24,20,24],
+    [148,61,21,14,31],[106,75,15,21,32],[185,38,21,14,35]]){
+    box(x,y,h/2,w,d,h,0x968e84,wall)
+    for(let z=2;z<h;z+=3){
+      box(x,y,z,w+.35,d+.38,1.23,0x55575a)
+      box(x,y,z-.68,w+.63,d+.61,.16,0xb7b1a7,wall)
+    }
   }
-  tree(30,-8.33,9.42,2.68)
-  flush('Vereda')
-  tower(88,-11,32,10,7,-pi/2,2)
-  for(let j=0;j<4;j++)tree(76,-23+j*6,12,4.85)
-  flush('Tendido y arbolado')
-
-
+  flush('Contexto lejano')
+  Object.assign(material.uniforms,streetLight(renderer,scene,quality==='performance'))
   const passing=new T.Group()
-  contact(-2.96,-17.8,2.37,1.52,0)
-  const roll=vehicles(models,scene,environment,night,passing,contact,shadows)
+  contact(...pickupFootprint,0)
+  contact(binX,binY,2.37,1.52,0)
+  const roll=vehicles(models,scene,environment,night,passing,contact,shadows,daylight.vehicleDir)
   parked.needsUpdate=true
   passing.visible=false
   scene.add(passing)
   const bounds=new T.Sphere(V(0,-14.2,.69),2.55),frustum=new T.Frustum(),projection=new T.Matrix4()
   // Test the moving car before waking a stationary view, including the last frame on exit.
-  return function traffic(x){
+  let timestamp=performance.now()
+  function traffic(x){
+    const now=performance.now()
+    x=street.traffic(x,camera.position,(now-timestamp)*.001)
+    timestamp=now
     const previous=passing.visible
     passing.visible=false
     if(x!=null&&camera.position.y<6.4){
@@ -258,6 +315,10 @@ export function neighborhood(scene,camera,{night,weathering,brick,houseBrick,gra
     carX.value=passing.visible?x:1000
     return previous||passing.visible
   }
+  // Attach the completed probe only after rendering all six faces.
+  traffic.setReflection=value=>{
+    material.uniforms.streetReflection.value=value
+    if(quality!=='performance')roll.capture(renderer)
+  }
+  return traffic
 }
-
-

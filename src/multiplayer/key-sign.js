@@ -9,18 +9,19 @@ export function keySigner(signal,account,permission=account?kinds.admin:kinds.gr
     if (!window.isSecureContext) throw Error('Para usar nsec, abrí La Crypta por HTTPS o en localhost.')
     signal.throwIfAborted()
     const admin=!!account
+    const label=permission===9734?'Firmar zap':'Firmar decisión'
     if (request.kind!==permission) throw Error('Sin permiso')
     const prompt=document.createElement('dialog')
     prompt.id='key-sign'
     prompt.innerHTML=`<form autocomplete="off">
-      <h2 id="key-title">${admin?'Firmar decisión':'Entrar con nsec'}</h2>
+      <h2 id="key-title">${admin?label:'Entrar con nsec'}</h2>
       <label>Clave privada de Nostr
         <input type="password" placeholder="nsec1…" autocomplete="off" spellcheck="false"
           autocapitalize="none" required autofocus>
       </label>
       <p>Usala solo si confiás en este sitio. La clave se usa para esta firma y no se guarda.</p>
       <output role="alert"></output>
-      <button class="primary">${admin?'Firmar decisión':'Iniciar sesión'}</button>
+      <button class="primary">${admin?label:'Iniciar sesión'}</button>
       <button type="button">Cancelar</button>
     </form>`
     prompt.setAttribute('aria-labelledby','key-title')
