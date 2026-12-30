@@ -32,8 +32,16 @@ La primera vez que entrás en grupo, el micrófono queda abierto si das permiso.
 | Devolver un objeto | Cualquiera puede usar **R** o **Devolver** para poner en su lugar el objeto que sostiene. Solo los animales pueden reponer objetos rotos. |
 | Pasar una taza | Quien la sostiene elige **Ofrecer** al mirar a alguien cercano. La otra persona acepta con la mano libre. El mismo objeto cambia de mano una sola vez, con la cantidad de café que tenía. Si se alejan o rechazan la oferta, la taza sigue en la mano original. |
 | Tirar una silla | Un impacto con suficiente fuerza derriba al personaje en la dirección del golpe. El personaje suelta lo que lleva, cae al suelo y se levanta automáticamente a los dos segundos. Al levantarse queda protegido de nuevos derribos durante unos segundos. Los demás ven la caída articulada y la recuperación. Un roce o cruzarse caminando permite seguir de pie. La referencia es la reacción física al impacto de *PEAK*. [Ejemplo de derribo](https://peak.wiki.gg/wiki/Snowball) |
-| Jugar al billar | Todos ven la tacada, los rebotes y las bolas que caen. La mesa completa queda ocupada durante el tiro. Cuando las bolas se detienen, cualquiera puede jugar desde esa posición. |
+| Jugar al billar | En práctica libre, cualquiera puede tirar una vez que paran las bolas. En una partida por equipos, el marcador de la pared indica quién tiene el turno. |
 | Modificar la casa | Se comparten las puertas, luces, sillas, recipientes, cantidades de líquido, velas rotas y demás objetos interactivos. Los efectos breves, como gotas y chispas, se dibujan localmente. Los resultados que afectan la próxima interacción se conservan. |
+
+## Pool por equipos
+
+Entrá en grupo y andá a **Lugares → Marcador de pool** en el comedor. Apuntá a **Lisas** a la izquierda o **Rayadas** a la derecha y usá **E**, clic o un toque. Volvé a elegir tu lado para confirmar **Estoy listo**. Podés cambiar de equipo o salir antes del saque. Cuando todos confirman y los equipos tienen la misma cantidad de jugadores, se arma el triángulo y sacan las lisas.
+
+Apuntá al paño para dirigir la blanca. Si tocás primero una de las tuyas y embocás una propia, seguís tirando. Si fallás, tocás primero otra bola o embocás la blanca, pasa el turno. La blanca vuelve a un lugar libre. En parejas, los compañeros se alternan cada vez que recuperan el turno. Después de embocar las siete de tu equipo, ganás si metés la 8 en un tiro válido. Si entra antes o con falta, gana el rival.
+
+El marcador muestra los jugadores, las bolas pendientes y el resultado. Para rendirte, elegí **Abandonar** y confirmá. Al terminar, **Nueva partida** devuelve la mesa a práctica libre. Después de tres minutos sin actividad, cualquier visitante del grupo puede liberar la mesa desde la pantalla. La inscripción, las confirmaciones y las tacadas se guardan como eventos firmados en Nostr. Cada navegador reconstruye los turnos y el resultado a partir de esos eventos.
 
 ## Sentarse y acomodar la casa
 

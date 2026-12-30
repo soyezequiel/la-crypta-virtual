@@ -32,7 +32,7 @@ const stops=[
   [31,'Stickers del baño','Piso 1','1000156569'],[78,'Cristalero','Zaguán'],
   [79,'Obelisco de mesa','Comedor'],[80,'Vista del Obelisco','Jardín'],[81,'Moneda de Bitcoin','Jardín'],
   [82,'Postnet','Cafetería'],[83,'Top de zaps','Cafetería'],[84,'Café caliente','Cafetería'],[85,'Cielo de zaps','Jardín'],
-  [4,'Salón','Piso 1'],
+  [4,'Salón','Piso 1'],[96,'Marcador de pool','Comedor'],
 ]
 const $=s=>document.querySelector(s)
 const stopFor=id=>stops.findIndex(row=>row[0]===id)
@@ -43,7 +43,7 @@ export function prepareActivities(offer){
   const nav=$('#activities'),buttons=[...nav.children]
   $('#start-here').hidden=!offer
   const hints={
-    89:'Tocá el paño para dirigir la blanca.',
+    89:'Tocá el paño para tirar o elegí equipo en el marcador de la pared.',
     72:'Apuntá entre los jugadores y pateá al arco.',
     58:'Tocá las brasas para avivar el fuego.',
     52:'Leé las firmas o dejá la tuya en la pared.'

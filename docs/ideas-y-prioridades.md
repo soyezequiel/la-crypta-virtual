@@ -84,7 +84,7 @@ La página de compra, la página de gestión, la pizarra y las comandas consulta
 
 ## 5. Pool y metegol competitivos
 
-- **Pool primero.** Una pantalla en la pared muestra quién juega, los equipos y el marcador o resultado. Los jugadores se anotan y eligen equipo a la izquierda o a la derecha de la pantalla. Cuando se confirman los equipos, se acomodan todas las bolas en su posición inicial y arranca la partida con reglas y turnos. En Nostr quedan las partidas, los equipos y los resultados.
+- **Pool por equipos.** Implementado en el comedor. La inscripción, la confirmación de equipos y el resultado se ven en el marcador de la pared. Las partidas de bola 8 admiten uno o dos jugadores por lado. [Reglas y controles](../MULTIJUGADOR.md#pool-por-equipos)
 - **Metegol después.** Convertir la interacción actual en una partida multijugador completa con controles, goles y equipos. Reutilizar la inscripción y el marcador del pool para mostrar en su propia pantalla quién juega, los puntajes y el resultado. Las partidas y los resultados quedan en Nostr.
 
 ## 6. Galería paga y patrocinio de banderas

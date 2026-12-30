@@ -25,11 +25,28 @@ export function rack(){
   return spots.map(([x,y])=>({x,y,z:height,vx:0,vy:0,fall:0}))
 }
 
+// Indexed by ball number. The eight sits in the centre, with opposite
+// groups in the two back corners. Keep the seven-ball practice layout intact.
+export function matchRack(){
+  const order=[1,9,2,10,8,3,4,11,5,12,13,6,14,15,7]
+  const balls=[{x:3.942,y:5.638,z:height,vx:0,vy:0,fall:0}]
+  const spacing=radius*2+.00015
+  let index=0
+  for(let row=0;row<5;row++){
+    for(let col=0;col<=row;col++){
+      const x=2.894-row*spacing*Math.sqrt(.75)
+      const y=5.638+(col-row/2)*spacing
+      balls[order[index++]]={x,y,z:height,vx:0,vy:0,fall:0}
+    }
+  }
+  return balls
+}
+
 // Every browser runs the same whole steps, regardless of rendering cadence.
 // A legal shot (<= 2.55 m/s) stops well inside six seconds under cloth drag.
 const hz=240, h=1/hz, maxTicks=6*hz
 const silent=()=>{}
-function step(balls,hit){
+function step(balls,hit,record){
   for(const [i,b] of balls.entries()){
     if(b.fall){
       b.fall=Math.min(.35,b.fall+h)
@@ -65,6 +82,7 @@ function step(balls,hit){
       b.x+=push*x;b.y+=push*y;a.x-=push*x;a.y-=push*y
       const impulse=.968*((a.vx-b.vx)*x+(a.vy-b.vy)*y)
       if(impulse<=0)continue
+      if(record&&j===0&&!record.first)record.first=i
       b.vx+=impulse*x;b.vy+=impulse*y;a.vx-=impulse*x;a.vy-=impulse*y
       hit('resin',b,impulse)
     }
@@ -72,7 +90,7 @@ function step(balls,hit){
   return balls.some(b=>b.vx||b.vy||b.fall&&b.fall<.35)
 }
 
-function simulation(initial,shot){
+function simulation(initial,shot,record){
   const balls=shot.rack?rack():initial.map(b=>({...b}))
   let tick=0,moving=!shot.rack
   if(moving)Object.assign(balls[0],{vx:shot.vx,vy:shot.vy})
@@ -84,18 +102,19 @@ function simulation(initial,shot){
       while(moving && tick<until){
         if(roll)for(const [i,b] of balls.entries())if(b.vx||b.vy)roll(i,b,h)
         // Skip old sounds when a hidden tab catches up.
-        moving=step(balls,until-tick<=hz/10?hit:silent)
+        moving=step(balls,until-tick<=hz/10?hit:silent,record)
         tick++
         if(tick===maxTicks)moving=false
         if(!moving)for(const b of balls)b.vx=b.vy=0
       }
+      if(record)record.duration=tick*1000/hz
       return balls
     }
   }
 }
 
-export function settled(initial,shot){
-  return simulation(initial,shot).run(Infinity)
+export function settled(initial,shot,record){
+  return simulation(initial,shot,record).run(Infinity)
 }
 
 export function poolTable({clock=()=>performance.now(),sync=silent,hit=silent,roll}={}){
@@ -119,12 +138,15 @@ export function poolTable({clock=()=>performance.now(),sync=silent,hit=silent,ro
       sync(balls)
     },
     shoot(target){
-      if(this.moving)return false
+      if(this.moving||this.match?.blocked)return false
       let shot={rack:true}
       if(!this.reset){
         let dx=target.x-balls[0].x,dy=target.y-balls[0].y
         const d=Math.hypot(dx,dy)
-        if(d<.06){dx=-.59;dy=-.135}
+        if(d<.06){
+          dx=balls.length===16?-1.3:-.59
+          dy=balls.length===16?0:-.135
+        }
         const k=Math.min(2.55,1.29+d*.85)/Math.hypot(dx,dy)
         shot={vx:dx*k,vy:dy*k}
       }
@@ -136,6 +158,7 @@ export function poolTable({clock=()=>performance.now(),sync=silent,hit=silent,ro
       if(!this.moving)return false
       play.run(clock()-start,hit,roll)
       sync(balls)
+      if(!this.moving)this.match?.settle()
       return true
     }
   }
@@ -149,15 +172,16 @@ export function billiards(scene,home,kit,sound){
   const sphere=new T.SphereGeometry(radius,28,18)
   const material=new T.ShaderMaterial({
     uniforms:{night:home.night},
-    vertexShader:`varying vec3 N,P,local,tint,light;
+    vertexShader:`varying vec3 N,P,local,tint,light;varying float striped;
       void main(){
+        striped=gl_InstanceID>8?1.:0.;
         local=normal; tint=instanceColor;
         N=mat3(modelMatrix)*mat3(instanceMatrix)*normal;
         light=(modelMatrix*vec4(3.42,5.64,5.37,1.)).xyz;
         P=(modelMatrix*instanceMatrix*vec4(position,1.)).xyz;
         gl_Position=projectionMatrix*viewMatrix*vec4(P,1.);
       }`,
-    fragmentShader:`varying vec3 N,P,local,tint,light;
+    fragmentShader:`varying vec3 N,P,local,tint,light;varying float striped;
       uniform float night;
       layout(location=1) out vec4 props;
       void main(){
@@ -166,13 +190,17 @@ export function billiards(scene,home,kit,sound){
         float shine=pow(max(0.,dot(n,normalize(l+v))),160.);
         float disc=smoothstep(.94,.96,abs(dot(normalize(local),vec3(.48,.48,.735))));
         vec3 c=mix(tint,vec3(.92,.85,.73),disc*step(tint.g,.71));
+        if(striped>.5){
+          float band=smoothstep(.48,.53,abs(dot(normalize(local),vec3(.707,-.707,0.))));
+          c=mix(c,vec3(.95,.9,.79),band);
+        }
         c*=.21+.54*max(0.,dot(n,l))+.14*n.z;
         c+=vec3(1.,.84,.63)*shine*2.1+.13*pow(1.-max(0.,dot(n,v)),3.);
         gl_FragColor=vec4(c*mix(vec3(1.),vec3(.61,.48,.37),night),1.);
         props=vec4(0.);
       }`
   })
-  const mesh=new T.InstancedMesh(sphere,material,spots.length)
+  const mesh=new T.InstancedMesh(sphere,material,16)
   const shade=new T.InstancedMesh(new T.PlaneGeometry(.119,.119),new T.ShaderMaterial({
     transparent:true,depthWrite:false,
     vertexShader:`varying vec2 st; void main(){
@@ -180,23 +208,31 @@ export function billiards(scene,home,kit,sound){
     }`,
     fragmentShader:`varying vec2 st; layout(location=1) out vec4 props;
       void main(){gl_FragColor=vec4(0.,0.,0.,.72*exp(-23.*dot(st,st)));props=vec4(0.);}`
-  }),spots.length)
+  }),16)
   for(const m of [mesh,shade]){
     m.boundingSphere=new T.Sphere(new T.Vector3(3.42,5.64,height),1.38)
     m.layers.set(1)
     scene.add(m)
   }
   const matrix=new T.Matrix4(),axis=new T.Vector3(),turn=new T.Quaternion()
-  const rolls=spots.map((_,i)=>{
-    mesh.setColorAt(i,new T.Color().fromArray(home.materials[117+i].base))
-    return new T.Quaternion()
-  })
+  const rolls=Array.from({length:16},()=>new T.Quaternion())
+  const colors=[0xfff5dc,0xffc122,0x2460d1,0xee3325,0x6934b2,0xff7323,0x00875e,0x932742,0x10121a]
+  let count=0
   const transform=new T.Matrix4(),inverse=home.poolInverse
   function world(b){
     const {x,y,z}=new T.Vector3(b.x,b.y,b.z).applyMatrix4(transform)
     return {...b,x,y,z}
   }
   function sync(balls){
+    if(count!==balls.length){
+      count=mesh.count=shade.count=balls.length
+      for(let i=0;i<count;i++){
+        const color=count===16?new T.Color(colors[i>8?i-8:i]):new T.Color().fromArray(home.materials[117+i].base)
+        mesh.setColorAt(i,color)
+        rolls[i].identity()
+      }
+      mesh.instanceColor.needsUpdate=true
+    }
     sound.roll(balls.map(world))
     for(const [i,b] of balls.entries()){
       matrix.makeRotationFromQuaternion(rolls[i]).setPosition(b.x,b.y,b.z)

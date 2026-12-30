@@ -38,7 +38,7 @@ export function playthings(camera,table,smoke,home,layout,sound,viewer,wake,cafe
       light.label=home.neon.value?'Apagar el neón':'Encender el neón'
       return light
     }
-    if(!pool||table.moving||!['empty','rest'].includes(cafe.state))return
+    if(!pool||table.moving||table.match?.blocked||!['empty','rest'].includes(cafe.state))return
     local.copy(ray.ray)
     if(table.inverse)local.applyMatrix4(table.inverse)
     shot.label=table.reset?'Rearmar la mesa':'Tirar con la blanca'

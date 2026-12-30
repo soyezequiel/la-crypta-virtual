@@ -1,4 +1,4 @@
-export function sceneActions({pc,sound,tip,viewer,monument,travel,bottles,walker,play,pay,pause,close,wall,wallInput,ideas,asados,pauseForWall}){
+export function sceneActions({pc,sound,tip,viewer,monument,travel,bottles,walker,play,pay,pause,close,wall,wallInput,ideas,asados,board,pauseForWall}){
   const {doors,camera}=walker
   return [
     {id:'wall',priority:30,
@@ -29,6 +29,18 @@ export function sceneActions({pc,sound,tip,viewer,monument,travel,bottles,walker
       execute({active},part){
         if(part==='lid')return asados.toggle()
         asados.open(active?pauseForWall():null)
+      }},
+    {id:'pool-board',priority:57,
+      detect:({pointer})=>board?.target(pointer),
+      describe:(_,action)=>action.label,
+      execute(_,action){
+        if(action.op==='login'){
+          pause()
+          close()
+          document.querySelector('#join')?.click()
+          return
+        }
+        return board.use(action)
       }},
     {id:'play',priority:60,
       detect:({pointer})=>play.target(pointer),

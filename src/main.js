@@ -1,5 +1,6 @@
 import {flightKey,flightSetup} from './aerial'
 import {billiards} from './billiards'
+import {poolBoard} from './pool-board.js'
 import {playthings} from './playthings'
 import {wall} from './wall'
 import {meteors} from './meteors'
@@ -162,13 +163,14 @@ async function start(){
     ['Barra y hornos',null,[7.63,16.18,4.96],[9.64,16.09,4.65],18])
   views[30]=['Baño de cortesía',null,[7.633,7.432,4.94],[9.88,7.359,4.581],15]
   // In the table's original coordinates, sight along the first shot at the red ball.
-  views.push(['Mesa de billar',null,[4.388,7.638,4.6725],[3.565,5.336,3.885],18])
+  views.push(['Mesa de billar',null,[1.32,5.18,4.6725],[3.565,5.336,3.885],18])
   views.push(['Zabala',null,[-51,-7.57,1.56],[-71,-16,4.2],18],
     ['Universidad · Villanueva',null,[104,-7.48,1.56],[102,-31,5.12],18],
     ['Teodoro García',null,[127,-7.46,1.56],[148,-17,3.55],18])
   views.push(['Parrilla',null,[3.2,17.37,2.92],[5.78,17.18,2.08],18])
   views.push(['Pasillo de planta baja',null,[3.547,6.255,1.56],[3.6,3.475,.808],17])
   views.push(['Pasillo del frente',null,[6.285,4.153,7.64],[3.52,3.555,7.106],17])
+  views.push(['Marcador de pool',null,[4.86,10.43,4.96],[6.16,10.43,4.93],18])
   removeOldStreet(scene,home)
   // Give the browser a chance to paint between CPU-heavy construction
   // phases, before attaching controls or starting the simulation.
@@ -222,6 +224,7 @@ async function start(){
   await advance(92)
   kit.moveWith('pool')
   const table=billiards(scene,home,kit,sound)
+  table.board=poolBoard(scene,home,table,camera,surfaceChanged)
   kit.moveWith('')
   const fittings=kit.finish()
   const furniture=furnish(workshop(scene,doors,home,home.panoramas))
@@ -299,8 +302,14 @@ async function start(){
   function go(id){
     const item=plan.destinations.get(id)
     if(!layout.intent&&item?.event)layout.apply(true)
-    const view=views[id-1]
+    let view=views[id-1]
     if(item?.hidden||item?.stored)return false
+    if(id===89&&table.match?.game.opening&&!table.moving){
+      const [cue,apex]=table.balls
+      const aim=new T.Vector3().lerpVectors(cue,apex,.5).applyMatrix4(table.inverse.clone().invert())
+      view=[...view]
+      view[3]=aim.toArray()
+    }
     // A different piece can also block an unchanged destination's camera.
     const [x,y,z]=view[2]
     if(item&&(item.pose!==item.origin||walker.height(x,y,Math.round((z-1.16)*25))===null)){
@@ -333,7 +342,7 @@ async function start(){
   const play=playthings(camera,table,smoke,home,layout,sound,viewer,wake,cafe,futbol)
   const ideas=ideaTable(walker,plan.items.get('rattanTable'))
   const asados=asadoBoard(walker,chulengo,surfaceChanged)
-  const connect=interactions({walker,viewer,pc,sound,monument,travel,pay,cafe,wall:mural,bottles,play,ideas,asados})
+  const connect=interactions({walker,viewer,pc,sound,monument,travel,pay,cafe,wall:mural,bottles,play,ideas,asados,board:table.board})
   const state=controls(walker,viewer,go,views,sound,connect,recommended,plan.destinations,activities)
   const observer={camera,viewer,walker,state,wake}
   skyShow.alert.onclick=()=>state.skyView()

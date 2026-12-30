@@ -5,6 +5,7 @@ import {authorize} from '../src/multiplayer/identity.js'
 import {poolTable,rack,settled} from '../src/billiards.js'
 import {share} from '../src/multiplayer/shared.js'
 import {pool} from '../src/multiplayer/pool.js'
+import {advanceMatch,idleLimit,lobby,score,shooter} from '../src/multiplayer/pool-rules.js'
 
 const topic='test-pool'
 let time=0
@@ -94,6 +95,70 @@ try{
   assert.deepEqual(a.table.balls,rack())
   assert.deepEqual(b.table.balls,rack())
   console.log('Billar · firma única, duplicados, turnos, historial invertido, límites, simultaneidad y rearme OK')
+
+  function command(from,op,side){
+    assert(from.table.match.act(op,side))
+    const to=from===a?b:a
+    to.event(from.messages.at(-1).event)
+    assert.deepEqual(to.table.match.game,from.table.match.game)
+  }
+  command(a,'join',0)
+  command(b,'join',1)
+  assert(!a.table.shoot(target))
+  command(a,'ready')
+  command(b,'ready')
+  assert.equal(a.table.balls.length,16)
+  assert.equal(a.table.balls[8].y,5.638)
+  assert(!b.table.shoot(target))
+  assert(!b.table.match.act('reset'))
+  assert(a.table.shoot({x:2.894,y:5.638}))
+  b.event(a.messages.at(-1).event)
+  for(const l of [a,b])finish(l)
+  assert.deepEqual(a.table.match.game,b.table.match.game)
+  const late=await client()
+  clients.push(late)
+  for(const e of [...a.shared.log.events.values()].reverse())late.event(e,'relay')
+  finish(late)
+  assert.deepEqual(late.table.match.game,a.table.match.game)
+  assert(!late.table.shoot(target))
+  assert(!late.table.match.act('leave'))
+  console.log('Pool · inscripción, saque, bloqueo por turno y partida recuperada en orden inverso OK')
 }finally{
   for(const l of clients)l.disconnect()
 }
+
+let game=lobby()
+for(const [side,key] of [[0,'a'],[1,'b'],[0,'c'],[1,'d']]){
+  game=advanceMatch(game,{op:'join',at:1,side,name:key},key)
+}
+assert(!advanceMatch(game,{op:'join',at:2,side:0,name:'e'},'e'))
+for(const key of ['a','b','c','d'])game=advanceMatch(game,{op:'ready',at:3},key)
+assert.equal(shooter(game).key,'a')
+const miss={op:'shot',vx:0,vy:1.4,at:4}
+assert(!advanceMatch(game,miss,'c'))
+const firstMiss=advanceMatch(game,miss,'a')
+assert.equal(shooter(firstMiss).key,'b')
+assert(!advanceMatch(firstMiss,miss,'b'))
+const secondMiss=advanceMatch(firstMiss,{...miss,at:8000},'b')
+assert.equal(shooter(secondMiss).key,'c')
+assert.equal(advanceMatch(game,{op:'leave',at:4},'c').winner,1)
+assert.equal(advanceMatch(game,{op:'reset',at:3+idleLimit},'e').phase,'open')
+
+// Straight shots into the middle pocket isolate scoring from the opening break.
+function pot(number,cleared=false){
+  const balls=structuredClone(game.balls)
+  if(cleared)for(let i=1;i<=7;i++)balls[i].fall=.35
+  Object.assign(balls[0],{x:3.418,y:5.65})
+  if(number)Object.assign(balls[number],{x:3.418,y:6.04})
+  return advanceMatch({...game,balls},miss,'a')
+}
+const repeat=pot(1)
+assert.equal(score(repeat.balls,0),1)
+assert.equal(shooter(repeat).key,'a')
+assert.equal(pot(9).turn,1)
+assert.equal(pot(8).winner,1)
+assert.equal(pot(8,true).winner,0)
+const scratch=pot(0)
+assert.equal(scratch.balls[0].fall,0)
+assert.equal(scratch.turn,1)
+console.log('Pool · parejas, faltas, blanca repuesta, bola 8 y liberación por inactividad OK')
