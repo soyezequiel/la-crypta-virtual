@@ -7,7 +7,7 @@
 | Virtual, simulación | 50 % | 50 % |
 | Trabajo físico, simulación | 35 % | 65 % |
 
-`shares('virtual')` y `shares('physical', direccionAutorizada)` crean reglas. La dirección de Gorila requiere configuración verificada explícita. Su permiso administrativo no le asigna fondos. En el modo directo, una propina o moneda asigna el 100 % a su receptor y no registra deudas de reparto. Los asados siguen cobrando con Primal y su futura política queda pendiente.
+El porcentaje se guarda con la intención de pago. Por ejemplo, en simulación `shares('physical', crypta.address, 4250)` asigna el 42,50 % a Naranja y el 57,50 % a La Crypta. Los enlaces nuevos eligen su [ruta de Rizful](payments-providers.md#cobros-comerciales-con-rizful) según el tipo de cobro. Las ventas tienen un plan 50/50 en LaWallet y los patrocinios de banderas, 35/65. Los asados, el postnet y las propinas usan pago directo.
 
 ## Aritmética
 
@@ -41,4 +41,4 @@ El proveedor declara porcentajes, múltiples destinos, retención, reservas, con
 
 En la simulación el diario externo recibe el pago una vez y procesa las partes independientemente. Se corta la conexión, falla la segunda parte, queda incierta y finalmente llega una prueba firmada. La primera se mantiene final durante toda la secuencia. No existe instrucción de envío desde el navegador. En caso de resultados desconocidos solo se consulta. Un proveedor incompatible bloquea la emisión de operaciones que requieren reparto. Un pago directo tiene DISABLED aunque el simulador esté disponible.
 
-La [integración futura](payments-providers.md) debe fijar cómo aplicar saldos de una operación a otra y cómo auditar revisiones antes de habilitar dinero real.
+La [conciliación automática](payments-providers.md#conciliación-automática-futura) debe comprobar cada transferencia y cómo se aplican los saldos pendientes entre operaciones.

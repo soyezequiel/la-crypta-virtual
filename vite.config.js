@@ -22,7 +22,8 @@ export default defineConfig(({mode})=>({
        'https://primal.net/.well-known/lnurlp/jollygecko9',
        'https://primal.net/lnurlp/jollygecko9/callback'
      ] : []
-     const connect = ["'self'",'blob:','data:','ws://127.0.0.1:*',...(local ? publicRelays : []),...zaps]
+     const commercial=local&&path==='/cobros.html'?['https://rizful.com']:[]
+     const connect = ["'self'",'blob:','data:','ws://127.0.0.1:*',...(local ? publicRelays : []),...zaps,...commercial]
      return [{
        tag: 'meta',
        attrs: {
@@ -34,5 +35,5 @@ export default defineConfig(({mode})=>({
    }
  }],
  build:{rolldownOptions:{input:{index:'index.html',firma:'firma.html',ideas:'ideas.html',
-   asados:'asados.html',entradas:'entradas.html'}}}
+   asados:'asados.html',entradas:'entradas.html',cobros:'cobros.html'}}}
 }))

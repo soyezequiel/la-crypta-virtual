@@ -1,0 +1,26 @@
+#cobros {
+  width:min(660px, 100% - 32px);
+  margin:auto;
+  padding:24px 0 64px;
+}
+#cobros .hero {
+  padding:38px 24px 24px;
+}
+#cobros h1 { overflow-wrap:anywhere }
+#cobros .summary { margin:0 0 14px }
+#cobros .summary strong { font-size:28px }
+#cobros .qr { height:auto }
+#cobros select {
+  display:block;
+  width:100%;
+  margin-top:5px;
+  padding:12px;
+  border:1px solid #8d7251;
+  border-radius:9px;
+  background:#19150f;
+  color:#fff7e7;
+  font:inherit;
+}
+#cobros .share { margin-top:20px }
+#cobros .share button { margin-top:10px }
+#cobros form:last-child { border-bottom:0 }

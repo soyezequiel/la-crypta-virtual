@@ -1,7 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {generateSecretKey,finalizeEvent,verifyEvent} from 'nostr-tools/pure'
+import {generateSecretKey,finalizeEvent,getPublicKey,verifyEvent} from 'nostr-tools/pure'
 import {createPayments,distribution,shares,direct,crypta,naranja} from '../../src/payments/index.js'
+import {authorizeCommercialOrder,commercialOrder,offerTemplate,readOffer} from '../../src/payments/commercial.js'
+import {commercialRoute} from '../../src/payments/configuration.js'
 import {lab} from './helpers.mjs'
 import QRCode from 'qrcode'
 import jsQR from 'jsqr'
@@ -59,6 +61,7 @@ test('D01–04 D06 D07 D25 P05–06 P10 gross split with deterministic tie',()=>
 })
 test('D05 D08–10 missing provider, minimum, invalid shares',async()=>{
   assert.throws(()=>shares('asado'))
+  assert.throws(()=>shares('asado',crypta.address,3500))
   const invalid=shares('virtual')
   assert.throws(()=>distribution(1,invalid))
   assert.throws(()=>distribution(100,[invalid[0],invalid[0]]))
@@ -69,6 +72,70 @@ test('D05 D08–10 missing provider, minimum, invalid shares',async()=>{
   assert.equal((await engine.getStatus(id)).error,'CONFIGURATION_INCOMPLETE')
   await assert.rejects(engine.issueInvoice(id))
   assert.equal(state.bills.length,0)
+})
+test('a new commercial percentage applies to new orders and preserves quoted terms',async()=>{
+  const sim=simulator()
+  const {engine,create}=lab({settlements:{test:sim.adapter}})
+  const options={mode:'automatic',settlementProvider:'test',idempotencyKey:'sponsor-1'}
+  const id=await create({...options,shares:shares('physical',crypta.address,4250)})
+  const updated={...options,shares:shares('physical',crypta.address,6000)}
+  await assert.rejects(create(updated),/Condiciones diferentes/)
+  const next=await create({...updated,idempotencyKey:'sponsor-2'})
+  assert.deepEqual((await engine.getStatus(id)).shares.map(part=>part.bps),[4250,5750])
+  assert.deepEqual((await engine.getStatus(next)).shares.map(part=>part.bps),[6000,4000])
+  assert.deepEqual(shares('virtual',crypta.address,0),[{address:crypta.address,bps:10000}])
+  assert.deepEqual(shares('virtual',crypta.address,10000),[{address:naranja.address,bps:10000}])
+  for(const invalid of [-1,10001,12.5,'4250',null]){
+    assert.throws(()=>shares('virtual',crypta.address,invalid),/fuera de rango/)
+  }
+})
+test('sales and flag sponsorships use their signed routes, including earlier sponsorship links',async()=>{
+  const admin=generateSecretKey()
+  const {deps,info,options,state}=lab()
+  const at=state.time
+  const issuers=[getPublicKey(admin)]
+  const buyer=options.payer.pubkey
+  const sale=commercialRoute('sale')
+  const sponsorship=commercialRoute('sponsorship')
+  const infoFor=route=>({...info,nostrPubkey:route.receiptKey,callback:route.callback})
+  const cases=[
+    {type:'sale',address:'lacryptavirtual@rizful.com',bps:[5000,5000]},
+    {type:'sponsorship',address:'lacryptabanderas@rizful.com',bps:[3500,6500]},
+    {type:'sponsorship',previous:sale.id,address:'lacryptavirtual@rizful.com',bps:[5000,5000]}
+  ]
+  for(const [index,{type,previous,address,bps}] of cases.entries()){
+    const template=offerTemplate({type,title:'Cobro de prueba',amountMsat:21000},at)
+    if(previous)template.content=JSON.stringify({...JSON.parse(template.content),route:previous})
+    const signed=finalizeEvent(template,admin)
+    assert.throws(()=>readOffer(signed,at),/firma de Naranja o Gorila/)
+    assert.throws(()=>readOffer({...signed,content:'{}'},at,issuers))
+    const offer=readOffer(signed,at,issuers)
+    const route=commercialRoute(type,offer.route)
+    const routeInfo=infoFor(route)
+    const engine=createPayments({...deps,scope:buyer,authorize:i=>authorizeCommercialOrder(i,offer,buyer)})
+    const order=commercialOrder(offer,buyer)
+    const id=await engine.createIntent(order,{info:routeInfo})
+    assert.equal(await engine.createIntent(order,{info:routeInfo}),id)
+    const bill=await engine.issueInvoice(id)
+    assert.equal(bill.amount,21000)
+    const stored=await engine.getStatus(id)
+    assert.equal(stored.recipient.address,address)
+    assert.equal(stored.settlement.status,'PLANNED')
+    assert.deepEqual(stored.shares.map(s=>s.bps),bps)
+    assert.deepEqual(stored.shares.map(s=>s.address),['naranja@walletofsatoshi.com',crypta.address])
+    assert.equal(JSON.parse(state.bills[index].description).tags.find(t=>t[0]==='reference')[1],offer.id)
+    for(const variation of [{recipient:crypta},{type:'coin'},{settlementProvider:'otro'},{shares:shares('physical')}]){
+      await assert.rejects(engine.createIntent({...order,...variation},{info:routeInfo}))
+    }
+    await assert.rejects(engine.createIntent({...order,amountMsat:22000},{info:routeInfo}),/no autorizadas/)
+    const other=route===sale?sponsorship:sale
+    await assert.rejects(engine.createIntent(order,{info:infoFor(other)}),/ruta de cobro/)
+    await assert.rejects(engine.createIntent({...order,resourceVersion:other.id,settlementProvider:other.id,
+      recipient:other.recipient,shares:other.shares},{info:infoFor(other)}))
+    await assert.rejects(engine.createIntent({...options,type:'postnet',benefit:undefined,
+      recipient:route.recipient},{info:routeInfo}),/ruta de cobro/)
+  }
+  assert.equal(state.sent,0)
 })
 test('P07 D11–24 partial, offline, lost response, duplicate proofs, immutable snapshot',async()=>{
   const sim=simulator()

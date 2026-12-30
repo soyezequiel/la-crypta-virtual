@@ -98,7 +98,7 @@ La página de compra, la página de gestión, la pizarra y las comandas consulta
 
 - Mejorar el modelo genérico para vestirlo y crear más personajes y cuerpos. Agregar gorros, ropa y accesorios, incluidos ítems que puedan usar los animales compatibles.
 - Comprar modelos e ítems con sats y equiparlos en el personaje. La Crypta recibe inicialmente el pago. Nostr conserva el registro de la compra y del pago vinculado a la cuenta, de modo que la persona pueda volver a usar lo que compró.
-- Incorporar un porcentaje configurable de ingresos para Naranja en patrocinios y ventas de La Crypta. Definir el reparto antes del primer lanzamiento comercial de la etapa 6. Queda por precisar si se aplica también a la galería y a las inscripciones a asados.
+- Los enlaces de ventas usan `lacryptavirtual@rizful.com` con reparto 50/50. Los enlaces nuevos de patrocinio de banderas usan `lacryptabanderas@rizful.com` con 35 % para Naranja y 65 % para La Crypta. El motor conserva la política de cada pedido. La tienda, la aprobación de banderas y las suscripciones mensuales siguen pendientes. [Política de reparto](payments-distribution.md)
 
 ## 8. WebXR para Meta Quest
 

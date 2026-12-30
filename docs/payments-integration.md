@@ -37,6 +37,8 @@ dejarDeObservar()
 
 Para simular reparto, inyectar `settlements: {ensayo: adaptador}` en la creación del motor y declarar `mode: 'automatic', settlementProvider: 'ensayo', shares: shares('physical')` en la intención. El destino del cobro debe corresponder a la configuración de ese proveedor. El ejemplo de simulación está en [distribution.test.mjs](../tools/payments/distribution.test.mjs). No existe un adaptador de envío en producción.
 
+La página comercial construye los cobros con `commercialOrder` y autoriza cada intención con las condiciones de la oferta firmada. El modo `forwarded` reserva las [rutas de Rizful](payments-providers.md#cobros-comerciales-con-rizful) para ventas y patrocinios. Al verificar el recibo original, el motor guarda su hash y deja el reparto en `EXTERNAL_UNVERIFIED`. LaWallet ejecuta las transferencias desde la billetera que recibe el pago.
+
 ## API
 
 | Método | Responsabilidad |

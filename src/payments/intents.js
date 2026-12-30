@@ -4,7 +4,7 @@ import {publicRelays} from '../local-relays.js'
 import {randomId,check,isKey,msats} from './amounts.js'
 import {distribution} from './distribution.js'
 import {compatible} from './settlement.js'
-import {direct} from './configuration.js'
+import {commercialType,direct,isCommercialAddress,isCommercialRoute} from './configuration.js'
 import {urlFor} from './providers/lnurl.js'
 
 export const digest=value=>bytesToHex(sha256(utf8ToBytes(JSON.stringify(value))))
@@ -25,7 +25,11 @@ export function intent(options,info,clock,settlements){
   check(type!=='coin'||payer.mode==='nostr')
   check(type!=='asado'||isKey(resourceId)&&isKey(reference))
   check(policy==='legacy'?mode==='direct'&&!benefit:[resourceId,reference].every(v=>typeof v==='string'&&v.length))
-  check(mode==='automatic'||mode==='direct'&&!shares&&!settlementProvider)
+  const forwarded=mode==='forwarded'
+  check(forwarded||mode==='automatic'||mode==='direct'&&!shares&&!settlementProvider)
+  if(forwarded||commercialType(type)||isCommercialAddress(recipient.address))
+    check(isCommercialRoute({type,mode,providerId,settlementProvider,recipient,info,shares}),
+    'La ruta de cobro comercial no coincide con la billetera configurada.')
   check(expiresAt===undefined||Number.isSafeInteger(expiresAt)&&expiresAt>clock())
   msats(amountMsat,Math.max(1,info.minSendable),info.maxSendable)
   const automatic=mode==='automatic'
@@ -34,7 +38,7 @@ export function intent(options,info,clock,settlements){
     reference,providerId,recipient:{address:recipient.address,key:recipient.key},info,payer,policy,relays,wall,amountMsat,
     mode,settlementProvider,shares,benefit,metadata,expiresAt,attempts:[],hashes:[],conflicts:[],
     state:'CREATED',delivery:benefit?'PENDING':'NOT_APPLICABLE',
-    settlement:{status:automatic?'PLANNED':'DISABLED'}}
+    settlement:{status:automatic||forwarded?'PLANNED':'DISABLED'}}
   if(!configured)i.error='CONFIGURATION_INCOMPLETE'
   i.termsId=terms(i)
   i.fulfillmentId=i.intentId+':benefit'
@@ -51,7 +55,7 @@ export function conflict(i,reason,hash,event){
     i.conflicts.push({reason,hash,event})
   if(reason!=='EXCESS')i.state='CONFLICT'
   if(i.benefit&&i.delivery!=='FULFILLED')i.delivery='REVIEW_REQUIRED'
-  if(i.mode==='automatic')i.settlement.status='REVIEW_REQUIRED'
+  if(i.mode==='automatic'||i.mode==='forwarded')i.settlement.status='REVIEW_REQUIRED'
 }
 export function project(i){
   if(i.state==='CONFLICT')return

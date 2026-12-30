@@ -7,6 +7,7 @@ import {lnurlProvider,snapshot} from './providers/lnurl.js'
 import {send,validPreimage} from './providers/webln.js'
 import {distribution} from './distribution.js'
 import {compatible,plan,reconcileParts} from './settlement.js'
+import {isCommercialRoute} from './configuration.js'
 
 const key=id=>'intent:'+id
 const paid=a=>a.local||a.evidence
@@ -122,8 +123,8 @@ export function createPayments({storage=indexedStorage(),clock=now,providers={ln
     const attemptId=randomId()
     const i=await getStatus(id)
     await trusted(i)
-    check(providers[i.providerId]&&!i.error&&
-      (i.mode==='direct'||compatible(settlements[i.settlementProvider],i.shares)),'CONFIGURATION_INCOMPLETE')
+    check(providers[i.providerId]&&!i.error&&(i.mode==='direct'||isCommercialRoute(i)||
+      i.mode==='automatic'&&compatible(settlements[i.settlementProvider],i.shares)),'CONFIGURATION_INCOMPLETE')
     const last=i.attempts.at(-1)
     if(resume&&i.state==='AWAITING_PAYMENT'&&last.expires>clock()&&(!i.expiresAt||i.expiresAt>clock())){
       validateBill(i,last)
@@ -255,6 +256,7 @@ export function createPayments({storage=indexedStorage(),clock=now,providers={ln
       if(attempt.evidence)return
       Object.assign(attempt,{state:'CONFIRMED_PROVIDER',at:item.at,evidence:clean(event),receiptId:item.receiptId})
       if(row.mode==='automatic'&&row.settlement.status==='PLANNED')row.settlement=plan(row,hash)
+      if(row.mode==='forwarded'&&row.settlement.status==='PLANNED')row.settlement={status:'EXTERNAL_UNVERIFIED',hash}
     })
     if((await getStatus(i.intentId)).state!=='CONFLICT')return item
   }

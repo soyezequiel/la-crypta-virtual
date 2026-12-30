@@ -18,6 +18,8 @@ En **Lugares → Mesa de ideas · Café en el jardín**, tocá la mesa o presion
 
 Naranja puede abrir el [panel de gestión local](http://127.0.0.1:5188/ideas.html) directamente o ir a `/ideas.html` en la web. Cada cambio de estado y de visibilidad requiere su firma. Ocultar una idea la retira de la vista pública del cuaderno. Los eventos firmados siguen en Nostr.
 
+En [Cobros](http://127.0.0.1:5188/cobros.html), Naranja y Gorila pueden firmar un enlace de pago para una venta o un patrocinio. El comprador lo abre, se identifica con Nostr y paga una factura Lightning. El recibo confirma el cobro en Rizful. El detalle de los envíos se consulta en LaWallet. [Ruta y porcentajes del reparto](docs/payments-providers.md#cobros-comerciales-con-rizful)
+
 Si tenés un animal asignado, abrí **En la casa → Restablecer objetos** y confirmá la acción. Para todos los participantes, los objetos que se pueden lanzar vuelven a su estado inicial, incluidos los que estén en la mano, en vuelo o rotos. Se conservan las puertas, las luces, el montaje y las partidas de billar. Con **R** también podés reponer un objeto roto por vez.
 
 Para probar el multijugador con cuentas de ensayo, ejecutá `npm run lab` y abrí el [laboratorio local](http://127.0.0.1:5211/?multijugador=local). Elegí **Entrar en grupo**, escribí un nombre y pulsá **Usar cuenta de ensayo**.

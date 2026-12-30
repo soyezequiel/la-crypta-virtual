@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="es-AR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>Cobros · La Crypta</title>
+  <link rel="icon" href="./arch.svg">
+  <script type="module" src="./src/payments/checkout.js"></script>
+</head>
+<body>
+  <main id="cobros">
+    <header>
+      <a class="brand" href="./"><img src="./arch.svg" width="33" height="33" alt="">la crypta</a>
+    </header>
+    <div class="hero"><h1 id="title">Cobros de La Crypta</h1></div>
+    <output id="notice" role="status"></output>
+    <section id="create" hidden>
+      <form id="offer">
+        <label>Tipo de cobro
+          <select name="type"><option value="sale">Venta</option><option value="sponsorship">Patrocinio de bandera</option></select>
+        </label>
+        <label>Importe en sats
+          <input name="sats" type="number" min="1" max="25000000" step="1" required>
+        </label>
+        <label class="place">Concepto
+          <input name="title" maxlength="100" required>
+        </label>
+        <div class="actions place">
+          <button class="primary" type="submit" value="extension">Firmar con extensión Nostr</button>
+          <button type="submit" value="byPhone">Firmar con otra app</button>
+        </div>
+      </form>
+      <div class="share" id="share" hidden>
+        <label>Enlace de cobro<input id="offer-url" readonly></label>
+        <button id="copy-url" type="button">Copiar enlace</button>
+      </div>
+    </section>
+    <section id="checkout" hidden>
+      <p class="summary"><strong id="amount"></strong><span id="type"></span></p>
+      <p id="payment-status" role="status">Identificate con Nostr para abrir el cobro.</p>
+      <div class="actions" id="login">
+        <button class="primary" type="button" value="extension">Usar extensión Nostr</button>
+        <button type="button" value="byPhone">Conectar otra app</button>
+      </div>
+      <div id="invoice" hidden>
+        <img class="qr" id="qr" width="310" height="310" alt="Factura Lightning para escanear">
+        <div class="actions">
+          <a class="button primary" id="wallet-link">Abrir billetera</a>
+          <button id="copy-invoice" type="button">Copiar factura</button>
+        </div>
+      </div>
+    </section>
+  </main>
+</body>
+</html>
