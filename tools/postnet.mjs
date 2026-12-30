@@ -6,6 +6,7 @@ import {finalizeEvent,generateSecretKey,getPublicKey,verifyEvent} from 'nostr-to
 import {contacts} from '../src/contacts.js'
 import {zapProfileRelay} from '../src/local-relays.js'
 import {bech32} from '@scure/base'
+import {signedInvoice} from './payments/bolt.mjs'
 import {createHash} from 'node:crypto'
 const keys=[generateSecretKey(),generateSecretKey()]
 const wallet=generateSecretKey()
@@ -15,7 +16,7 @@ let serial=0
 function invoice(description){
  const field=(type,s)=>[type,1,20,...bech32.toWords(createHash('sha256').update(s).digest())]
  const time=Array.from({length:7},(_,i)=>Math.floor(now/32**(6-i))%32)
- return bech32.encode('lnbc210n',[...time,...field(1,Buffer.alloc(32,++serial)),...field(23,description),...Array(104).fill(0)],false)
+ return signedInvoice('lnbc210n',[...time,...field(1,Buffer.alloc(32,++serial)),...field(23,description)])
 }
 const b=await launchTestBrowser()
 try{

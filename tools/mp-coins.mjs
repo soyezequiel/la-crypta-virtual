@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import {createHash} from 'node:crypto'
 import {mkdirSync} from 'node:fs'
 import {bech32} from '@scure/base'
+import {signedInvoice} from './payments/bolt.mjs'
 import {generateSecretKey,getPublicKey,finalizeEvent,verifyEvent} from 'nostr-tools/pure'
 import {PNG} from 'pngjs'
 import jsQR from 'jsqr'
@@ -35,7 +36,7 @@ function lightning(url){
   const preimage=Buffer.alloc(32,bills.length+1)
   const field=(kind,data)=>[kind,1,20,...bech32.toWords(createHash('sha256').update(data).digest())]
   const stamp=Array.from({length:7},(_,i)=>Math.floor(now()/32**(6-i))%32)
-  const pr=bech32.encode('lnbc'+sats*10+'n',[...stamp,...field(1,preimage),...field(23,description),...Array(104).fill(0)],false)
+  const pr=signedInvoice('lnbc'+sats*10+'n',[...stamp,...field(1,preimage),...field(23,description)])
   const tags=[zap.tags.find(t=>t[0]==='p'),['description',description],['bolt11',pr]]
   bills.push({pr,preimage:preimage.toString('hex'),tags,zap})
   return {pr}

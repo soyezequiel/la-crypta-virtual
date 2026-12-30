@@ -1,10 +1,10 @@
 import {verifyEvent} from 'nostr-tools/pure'
-import {decode} from 'nostr-tools/nip19'
+import {gorila} from '../payments/configuration.js'
 import {sha256} from '@noble/hashes/sha2.js'
 import {bytesToHex,hexToBytes} from '@noble/hashes/utils.js'
 import {now,owner,isKey,template} from '../multiplayer/identity.js'
 
-export const hosts=[owner,decode('npub19tv378w29hx4ljy7wgydreg9nu96czrs6clu8wkzr3af8z86rr7sujx4xe').data]
+export const hosts=[owner,gorila]
 export const topic='la-crypta-asados-v1'
 export const kinds={asado:8755,hold:8756,entry:8757}
 export const reference=secret=>bytesToHex(sha256(hexToBytes(secret)))
@@ -42,36 +42,60 @@ export function decodeRecord(event){
   }catch{return}
 }
 
-// Receipts may precede the event or arrive repeatedly through different relays.
-// Sort by the provider's time, never by the order observed in this browser.
-export function inventory(asado,records,receipts,at=now()){
-  const sorted=receipts.filter(item=>item.event===asado.id&&item.sats===asado.price&&
-    item.at>=asado.created_at&&item.at<=at+30&&isKey(item.payment)&&isKey(item.reference))
-    .sort((a,b)=>a.at-b.at||a.payment.localeCompare(b.payment))
-  const paid=new Map(),overflow=[],seen=new Set(),references=new Set()
-  for(const item of sorted){
-    if(seen.has(item.payment))continue
-    seen.add(item.payment)
-    if(paid.size>=asado.capacity||references.has(item.reference))overflow.push(item)
-    else{
-      paid.set(item.payment,item)
-      references.add(item.reference)
-    }
+// A signed admission takes precedence over a local decision. Cached decisions
+// only order independently verified receipts. Holds can disappear by expiration.
+export function inventory(asado,records,receipts,at=now(),consolidated=new Set()){
+  const rows=records.filter(r=>r.event===asado.id).sort(order)
+  const pending=new Map(),arrived=new Map(),paid=new Map(),overflow=[],review=[]
+  const references=new Set(),accounts=new Set(),seen=new Set(),disputed=new Set(),claims=new Map()
+  for(const row of rows)if(row.kind===kinds.entry&&!arrived.has(row.payment))arrived.set(row.payment,row.created_at)
+  for(const item of receipts){
+    const claim=JSON.stringify([item.event,item.reference,item.key,item.sats,item.requestId])
+    if(claims.has(item.payment)&&claims.get(item.payment)!==claim)disputed.add(item.payment)
+    claims.set(item.payment,claim)
   }
-  const pending=new Map(),arrived=new Map()
-  for(const record of records.filter(r=>r.event===asado.id).sort(order)){
-    if(record.kind===kinds.entry&&paid.has(record.payment)&&!arrived.has(record.payment))
-      arrived.set(record.payment,record.created_at)
+  let count=arrived.size
+  const holds=new Map(rows.filter(r=>r.kind===kinds.hold).map(r=>[r.payment+r.reference,r]))
+  const priority=item=>arrived.has(item.payment)?0:consolidated.has(item.payment)?1:2
+  const sorted=receipts.filter(item=>item.event===asado.id&&isKey(item.payment)&&isKey(item.reference))
+    .sort((a,b)=>priority(a)-priority(b)||a.at-b.at||a.payment.localeCompare(b.payment))
+  for(const item of sorted){
+    const hash=item.payment
+    if(disputed.has(hash)){
+      review.push({item,reason:'CONFLICT'})
+      overflow.push(item)
+      seen.add(hash)
+      continue
+    }
+    if(seen.has(hash))continue
+    seen.add(hash)
+    const hold=holds.get(hash+item.reference)
+    const reason=item.sats!==asado.price?'PRICE':item.at<asado.created_at||item.at>at+30?'TIME':
+      item.at>asado.time?'CLOSED':
+      references.has(item.reference)||item.key&&accounts.has(item.key)?'DUPLICATE':
+      paid.size>=asado.capacity||!arrived.has(hash)&&count>=asado.capacity?'CAPACITY':null
+    if(reason){
+      review.push({item,reason})
+      overflow.push(item)
+      continue
+    }
+    if(!hold||hold.until<item.at)review.push({item,reason:hold?'EXPIRED_HOLD':'MISSING_HOLD'})
+    if(!arrived.has(hash))count++
+    paid.set(hash,item)
+    references.add(item.reference)
+    if(item.key)accounts.add(item.key)
+  }
+  for(const record of rows){
     if(record.kind===kinds.hold&&record.until>at&&record.created_at>=asado.created_at&&
-      !seen.has(record.payment)&&!pending.has(record.payment)&&!references.has(record.reference)&&paid.size+pending.size<asado.capacity){
+      !seen.has(record.payment)&&!pending.has(record.payment)&&!references.has(record.reference)&&count+pending.size<asado.capacity){
       pending.set(record.payment,record)
       references.add(record.reference)
     }
   }
-  const full=paid.size>=asado.capacity
+  const full=count>=asado.capacity
   const past=asado.time<=at
-  const left=asado.capacity-paid.size-pending.size
+  const left=Math.max(0,asado.capacity-count-pending.size)
   const status=full?'Cupo completo':past?'Inscripción cerrada':left===0?'Esperando pago':
     left===1?'Último lugar disponible':left+' lugares disponibles'
-  return {...asado,paid,arrived,overflow,pending,full,past,left,status,open:!past&&left>0}
+  return {...asado,paid,arrived,overflow,review,pending,full,past,left,status,open:!past&&left>0}
 }

@@ -2,20 +2,36 @@ import {bytesToHex} from '@noble/hashes/utils.js'
 import {getEventHash,verifyEvent} from 'nostr-tools/pure'
 import {now,isKey,signAsAccount} from '../multiplayer/identity.js'
 import {reference,date} from './events.js'
-import {relays} from '../ideas/network.js'
+import {invoiceFields} from '../payments/invoices.js'
 
-const storageKey=id=>'asado.v1.'+id
-export function localBooking(id){
+const storageKey=(id,account)=>'asado.v1.'+id+(account?'.'+account:'')
+export function localBooking(id,account){
   try{
-    const data=JSON.parse(localStorage.getItem(storageKey(id)))
+    const data=JSON.parse(localStorage.getItem(storageKey(id,account)))
     if(isKey(data?.secret))return data
   }catch{}
 }
-export function remember(id,booking){
-  localStorage.setItem(storageKey(id),JSON.stringify(booking))
+// A restored QR must still match the hash in the signed hold.
+const parsed=new Map()
+export function validBooking(booking,show,account){
+  if(!booking?.pr||booking.expires<=now()||booking.account&&booking.account!==account)return false
+  const hold=show.pending.get(booking.payment)
+  if(!hold||hold.reference!==reference(booking.secret))return false
+  try{
+    let bill=parsed.get(booking.pr)
+    if(!bill){
+      bill=invoiceFields(booking.pr)
+      if(parsed.size>=32)parsed.clear()
+      parsed.set(booking.pr,bill)
+    }
+    return bill.payment===booking.payment&&bill.expires===booking.expires&&bill.amount===show.price*1000
+  }catch{return false}
 }
-export function newBooking(id){
-  const saved={secret:bytesToHex(crypto.getRandomValues(new Uint8Array(32)))}
+export function remember(id,booking){
+  localStorage.setItem(storageKey(id,booking.account),JSON.stringify(booking))
+}
+export function newBooking(id,account){
+  const saved={account,secret:bytesToHex(crypto.getRandomValues(new Uint8Array(32)))}
   remember(id,saved)
   return saved
 }
@@ -56,7 +72,7 @@ export function verifyTicket(show,proof){
 // A private, self-contained ticket link works even in clients without file previews.
 export async function sendTicket(show,url,key,signal){
   if(!window.nostr?.nip44?.encrypt)throw Error('Necesitás una extensión Nostr con cifrado NIP-44.')
-  const [{SimplePool},{createWrap}]=await Promise.all([import('nostr-tools/pool'),import('nostr-tools/nip59')])
+  const [{SimplePool},{createWrap},{relays}]=await Promise.all([import('nostr-tools/pool'),import('nostr-tools/nip59'),import('../ideas/network.js')])
   const pool=new SimplePool()
   try{
     const inbox=await pool.get(relays,{kinds:[10050],authors:[key]},{maxWait:5000})

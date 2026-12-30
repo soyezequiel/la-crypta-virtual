@@ -1,5 +1,10 @@
 import {finalizeEvent,generateSecretKey} from 'nostr-tools/pure'
-import {contacts,provider,receipt} from '../zaps.js'
+import {contacts} from '../contacts.js'
+import {provider} from '../payments/providers/lnurl.js'
+import {record,restore,storage} from '../payments/legacy.js'
+import {receipt} from '../payments/receipts.js'
+import {randomId} from '../payments/amounts.js'
+import {nextPage} from '../payments/history.js'
 import {relays} from '../ideas/network.js'
 import {now} from '../multiplayer/identity.js'
 import {decodeRecord,inventory,kinds,request,topic} from './events.js'
@@ -11,12 +16,21 @@ const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms))
 // or a reconnect is not evidence that the remaining inventory is empty.
 export function feed(signal,update){
   const records=new Map(),receipts=new Map(),streams=[]
+  const consolidated=new Map(),wallets=new Set()
   let info,refreshTimer,expiryTimer
   function refresh(){
     if(refreshTimer||signal.aborted)return
     refreshTimer=setTimeout(()=>{
       refreshTimer=null
       const shows=list()
+      if(ready())for(const show of shows){
+        let saved=consolidated.get(show.id)
+        if(!saved)consolidated.set(show.id,saved=new Set())
+        for(const hash of show.paid.keys())if(!saved.has(hash)){
+          saved.add(hash)
+          storage.write(tx=>tx.put('seat:'+show.id+':'+hash,{id:show.id,hash})).catch(()=>{})
+        }
+      }
       update(shows,ready(),streams.some(stream=>stream.failed)||!info)
       clearTimeout(expiryTimer)
       const at=now()
@@ -31,21 +45,30 @@ export function feed(signal,update){
   function list(){
     const rows=[...records.values()],payments=[...receipts.values()]
     return rows.filter(r=>r.kind===kinds.asado).sort((a,b)=>a.time-b.time)
-      .map(event=>inventory(event,rows,payments))
+      .map(event=>inventory(event,rows,payments,now(),consolidated.get(event.id)))
   }
   function ready(){
     return !signal.aborted&&!!info&&streams.length===relays.length&&streams.every(s=>s.synced)
   }
-  async function accept(event){
+  async function accept(event,cached=false){
     if(!event||records.has(event.id)||receipts.has(event.id))return
     if(event.kind===9735){
-      const item=await receipt(event,recipient,info.nostrPubkey,true)
-      if(!item?.event||signal.aborted)return
+      if(!wallets.has(event.pubkey))return
+      const item=receipt(event,recipient,event.pubkey,true)
+      if(!item?.booking||signal.aborted)return
+      await record(event).catch(()=>{})
+      if(signal.aborted||event.pubkey!==info.nostrPubkey)return
       receipts.set(event.id,item)
     }else{
       const row=decodeRecord(event)
       if(!row)return
       records.set(event.id,row)
+    }
+    // Cache only signed public evidence. Cache reads go back through both
+    // validators and never include ephemeral holds or guest ticket secrets.
+    if(!cached&&event.kind!==kinds.hold){
+      const copy=JSON.parse(JSON.stringify(event))
+      await storage.write(tx=>tx.put('asado:'+event.id,copy)).catch(()=>{})
     }
     refresh()
   }
@@ -83,7 +106,7 @@ export function feed(signal,update){
     }
     state.write=event=>ask(event.id,['EVENT',event])
     state.check=async hold=>{
-      const id=crypto.randomUUID()
+      const id=randomId()
       const filter={kinds:[kinds.hold],'#e':[hold.event],since:now()-86400}
       const pending=ask(id,['REQ',id,filter],hold.id)
       try{await pending}finally{if(socket.readyState===1)send('CLOSE',id)}
@@ -95,19 +118,20 @@ export function feed(signal,update){
       const filters=[
         {kinds:Object.values(kinds),'#t':[topic]},
         // Include every receipt since the first release, even for long-running sales.
-        {kinds:[9735],authors:[info.nostrPubkey],'#p':[recipient.key],since:Date.UTC(2026,11,29)/1000}
+        {kinds:[9735],authors:[...wallets],'#p':[recipient.key],since:Date.UTC(2026,11,29)/1000}
       ]
       let loaded=0
-      function subscribe(filter,live){
-        const id=crypto.randomUUID()
-        subscriptions.set(id,{filter,live,oldest:Infinity,count:0,queue:[]})
-        send('REQ',id,{...filter,limit:400})
+      function subscribe(filter,live,boundary=false){
+        const id=randomId()
+        filter={limit:400,...filter}
+        subscriptions.set(id,{filter,live,boundary,oldest:Infinity,count:0,queue:[]})
+        send('REQ',id,filter)
       }
       timeout=setTimeout(disconnect,20000)
       ws.onopen=()=>{for(const filter of filters)subscribe(filter,true)}
       ws.onclose=()=>{if(ws===socket)disconnect()}
       ws.onmessage=async message=>{
-        if(signal.aborted||socket!==ws)return
+        if(signal.aborted||socket!==ws||typeof message.data!=='string'||message.data.length>65536)return
         let type,id,value,reason
         try{[type,id,value,reason]=JSON.parse(message.data)}catch{return}
         const waiter=requests.get(id)
@@ -144,8 +168,9 @@ export function feed(signal,update){
           send('CLOSE',id)
           subscriptions.delete(id)
         }
-        if(sub.count>0&&sub.oldest>(sub.filter.since||0)&&sub.oldest<=(sub.filter.until??Infinity))
-          subscribe({...sub.filter,until:sub.oldest-1},false)
+        let next
+        try{next=nextPage(sub)}catch{return disconnect()}
+        if(next)subscribe(next.filter,false,next.boundary)
         else if(++loaded===filters.length){
           clearTimeout(timeout)
           state.failed=false
@@ -161,10 +186,21 @@ export function feed(signal,update){
   async function start(){
     while(!signal.aborted){
       try{
-        const config=await provider(recipient)
+        const config=await provider(recipient,signal)
+        wallets.add(config.nostrPubkey)
+        for(const i of await restore('asado').catch(()=>[]))wallets.add(i.info.nostrPubkey)
+        for(const {id,hash} of await storage.read(tx=>tx.list('seat:')).catch(()=>[])){
+          if(!consolidated.has(id))consolidated.set(id,new Set())
+          consolidated.get(id).add(hash)
+        }
         if(!config.allowsNostr||!/^([a-f0-9]{64})$/.test(config.nostrPubkey))throw Error()
         if(signal.aborted)return
         info=config
+        for(const event of await storage.read(tx=>tx.list('asado:')).catch(()=>[])){
+          if(signal.aborted)return
+          await accept(event,true)
+        }
+        if(signal.aborted)return
         for(const url of relays)follow(url)
         return
       }catch{

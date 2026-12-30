@@ -7,6 +7,7 @@ import {matchFilter} from 'nostr-tools/filter'
 import {encrypt,getConversationKey} from 'nostr-tools/nip44'
 import {unwrapEvent} from 'nostr-tools/nip59'
 import {bech32} from '@scure/base'
+import {signedInvoice} from './payments/bolt.mjs'
 import {launchTestBrowser} from './test-browser.mjs'
 import {hosts,inventory} from '../src/asados/events.js'
 
@@ -24,7 +25,7 @@ function broadcast(event){
 function mockInvoice(request){
   const field=(type,text)=>[type,1,20,...bech32.toWords(createHash('sha256').update(text).digest())]
   const time=Array.from({length:7},(_,i)=>Math.floor(now()/32**(6-i))%32)
-  return bech32.encode('lnbc210n',[...time,...field(1,request+'payment'),...field(23,request),...Array(104).fill(0)],false)
+  return signedInvoice('lnbc210n',[...time,...field(1,request+'payment'),...field(23,request)])
 }
 async function page(path,host=false,mobile=false,secret=host?admin:generateSecretKey()){
   const p=await browser.newPage({viewport:mobile?{width:390,height:844}:{width:1150,height:780},

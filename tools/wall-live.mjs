@@ -7,7 +7,9 @@ import {once} from 'node:events'
 import {generateSecretKey,getPublicKey,finalizeEvent} from 'nostr-tools/pure'
 import {createHash} from 'node:crypto'
 import {bech32} from '@scure/base'
+import {signedInvoice} from './payments/bolt.mjs'
 import {contacts} from '../src/contacts.js'
+import {slots,width,height} from '../src/wall-event.js'
 import assert from 'node:assert/strict'
 const base='http://127.0.0.1:5204/'
 const cwd=mkdtempSync(join(tmpdir(),'crypta-'))
@@ -40,7 +42,7 @@ function zap(i,sats){
  const time=Array.from({length:7},(_,i)=>Math.floor(created_at/32**(6-i))%32)
  const tag=['p',contacts[i].key]
  const desc=JSON.stringify(finalizeEvent({created_at,kind:9734,content:'',tags:[tag,['amount',String(sats*1000)]]},user))
- const pr=bech32.encode('lnbc'+(sats*10)+'n',[...time,...field(1,desc+'payment'),...field(23,desc),...Array(104).fill(0)],false)
+ const pr=signedInvoice('lnbc'+(sats*10)+'n',[...time,...field(1,desc+'payment'),...field(23,desc)])
  const e=finalizeEvent({created_at,kind:9735,content:'',tags:[tag,['bolt11',pr],['description',desc]]},wallet)
  for(const send of tips)send(e)
 }
@@ -103,7 +105,16 @@ try{
  await shot(m,'thanks')
  assert(events.length)
  assert.equal((await p.request.post(base+'wall/sign',{data:{...events[0],id:'1'.repeat(64)}})).status(),409)
- await p.mouse.click(486,180)
+ // Project the center of the signed slot with the current menu camera.
+ const [x,y]=await p.evaluate(({slots,width,height})=>{
+  const {mural,camera}=crypta
+  const [u,v]=slots[mural.page.findIndex(row=>row?.name==='Nati')]
+  const point=camera.position.clone().set(.352,10.06+((u+width/2)/2048-.5)*3.35,
+   4.76+(.5-(v+height/2)/1200)*1.96).project(camera)
+  return [(1+point.x)*innerWidth/2,(1-point.y)*innerHeight/2]
+ },{slots,width,height})
+ assert.equal(await p.evaluate(([clientX,clientY])=>crypta.mural.target({clientX,clientY})?.name,[x,y]),'Nati')
+ await p.mouse.click(x,y)
  assert.equal(await p.locator('.wall-panel h2').textContent(),'Nati')
  await p.keyboard.press('Escape')
  await p.exposeFunction('signLocal',e=>finalizeEvent(e,user))

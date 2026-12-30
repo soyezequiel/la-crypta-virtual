@@ -1,5 +1,5 @@
 import {Vector3} from 'three'
-import {payExtension} from '../zaps.js'
+import {payExtension} from '../payments/legacy.js'
 import {now} from './identity.js'
 import './coin.css'
 

@@ -1,11 +1,11 @@
 import QRCode from 'qrcode'
-import {invoice} from '../zaps.js'
+import {invoice} from '../payments/legacy.js'
 import {accountSigner} from '../ideas/sign.js'
 import {relays} from '../ideas/network.js'
 import {now,signAsAccount} from '../multiplayer/identity.js'
 import {date,hosts,kinds,reference,request} from './events.js'
 import {feed,recipient} from './feed.js'
-import {localBooking,newBooking,remember,parseTicket,recover,sendTicket,ticketUrl,verifyTicket} from './tickets.js'
+import {localBooking,validBooking,newBooking,remember,parseTicket,recover,sendTicket,ticketUrl,verifyTicket} from './tickets.js'
 import '../multiplayer/visit.css'
 import './asados.css'
 
@@ -184,23 +184,24 @@ let buying
 async function buy(id,guest){
   const show=network.list().find(item=>item.id===id)
   if(!network.ready()||!show?.open)throw Error('No hay lugares disponibles en este momento.')
-  const booking=localBooking(id)||newBooking(id)
+  const buyer=guest?null:account
+  const booking=localBooking(id,buyer)||newBooking(id,buyer)
   const ref=reference(booking.secret)
   if([...show.paid.values()].some(item=>item.reference===ref||!guest&&item.key===account))
     throw Error('Ya tenés una entrada para este asado.')
   if(show.pending.has(booking.payment))return
   const payer=guest?null:{signEvent:event=>sign(event)}
   notice.textContent='Comprobando disponibilidad…'
-  const bill=await invoice(recipient,show.price,payer,false,null,{event:id,reference:ref,relays,info:network.info})
+  const bill=await invoice(recipient,show.price,payer,false,null,{event:id,reference:ref,relays,info:network.info,account:guest?null:account,signal})
   await network.reserve(id,bill,ref)
-  remember(id,{secret:booking.secret,payment:bill.payment,pr:bill.pr,expires:bill.expires})
+  remember(id,{secret:booking.secret,account:guest?null:account,payment:bill.payment,pr:bill.pr,expires:bill.expires})
   buying=null
   notice.textContent=''
 }
 
 function purchase(row,show,booking){
   if(!online||show.full||show.past)return
-  if(booking?.pr&&booking.expires>now()&&show.pending.get(booking.payment)?.reference===reference(booking.secret)){
+  if(validBooking(booking,show,account)){
     const bill=booking.pr
     const wallet=link('Abrir billetera','lightning:'+bill,'button primary')
     const recovery=ticketUrl(show.id,booking.secret)
@@ -307,7 +308,7 @@ function scan(id){
 }
 
 function card(show){
-  const booking=localBooking(show.id)
+  const booking=localBooking(show.id,account)||localBooking(show.id)
   const token=proof?.id===show.id?proof:booking
   const mine=token&&verifyTicket(show,{...token,id:show.id})
   const other=account&&[...show.paid.values()].find(item=>item.key===account)
