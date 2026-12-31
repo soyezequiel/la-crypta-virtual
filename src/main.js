@@ -105,7 +105,12 @@ async function start(){
   const scene=new T.Scene()
   // The root transform never moves. Children still update their own dirty matrices.
   scene.matrixAutoUpdate=false
-  const renderer=new T.WebGLRenderer({canvas:$('#world'),powerPreference:'high-performance'})
+  const canvas=$('#world')
+  // On Quest, select the XR graphics context before uploading the house.
+  // Switching adapters at session start can invalidate uploaded resources.
+  const headset=navigator.xr&&/OculusBrowser|Quest/i.test(navigator.userAgent)
+  const context=headset?canvas.getContext('webgl2',{xrCompatible:true,antialias:false,powerPreference:'high-performance'}):null
+  const renderer=new T.WebGLRenderer({canvas,context,powerPreference:'high-performance'})
   const {initial,recommended,software,automatic}=graphicsSettings(renderer.getContext())
   const camera=new T.PerspectiveCamera(65,innerWidth/innerHeight,.03,120)
   const warm=warmMaterials(renderer,camera,houseProgram)
@@ -435,6 +440,8 @@ async function start(){
     const lidMoving=asados.update(delta)
     home.fireHeat.value=smoke.heat
     if(xrFrame){
+      // An interaction can open a browser dialog and end XR mid-frame.
+      if(!state.immersive?.visible||!immersive)return
       window.crypta.tris=immersive.render()
       window.crypta.frames++
       return

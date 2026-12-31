@@ -15,7 +15,12 @@ float distanceZ(vec2 uv){
 }
 #ifdef IMMERSIVE
 uniform vec2 projectionOffset;
-vec3 positionAt(vec2 uv){return vec3((uv*2.-1.+projectionOffset)*lens,-1.)*distanceZ(uv);}
+uniform vec4 eyeRegion;
+vec2 atlasUV(vec2 uv){
+  vec2 halfPixel=.5/vec2(textureSize(imageTex,0));
+  return eyeRegion.xy+clamp(uv*eyeRegion.zw,halfPixel,eyeRegion.zw-halfPixel);
+}
+vec3 positionAt(vec2 uv){return vec3((uv*2.-1.+projectionOffset)*lens,-1.)*distanceZ(atlasUV(uv));}
 #else
 vec3 positionAt(vec2 uv){return vec3((uv*2.-1.)*lens,-1.)*distanceZ(uv);}
 #endif
@@ -70,13 +75,15 @@ void main(){
   vec3 p=positionAt(st);
   vec3 ray=normalize(mat3(world)*p);
   float seed=fract(noise(gl_FragCoord.xy)+.61803399*frame);
-  vec3 rgb=textureLod(imageTex,st,0.).rgb;
-  vec4 props=texture(attrs,st);
+  vec2 sampleUV=st;
   #ifdef IMMERSIVE
+  sampleUV=atlasUV(st);
   float exposure=exp2(bias)*mix(1.09,1.82,night);
   #else
   float exposure=texelFetch(meter,ivec2(0),0).r*exp2(bias);
   #endif
+  vec3 rgb=textureLod(imageTex,sampleUV,0.).rgb;
+  vec4 props=texture(attrs,sampleUV);
   // Composite the grille after tone mapping, including pixels backed by sky.
   float grille=props.z< -1.5?props.x:0.;
   if(p.z<2.-farPlane) rgb=mix(sampleSky(ray),vec3(.009,.017,.042),night);

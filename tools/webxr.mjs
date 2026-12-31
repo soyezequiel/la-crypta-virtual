@@ -6,6 +6,43 @@ import {startLab} from './mp-lab.mjs'
 // browser media tracks, two separate clients, WebRTC and isolated relays.
 function headset(){
   WebGL2RenderingContext.prototype.makeXRCompatible=async()=>{}
+  // Model the compositor swapchain. A new texture on the next frame must
+  // replace the old attachment, even if both eyes share the same texture.
+  window.XRWebGLBinding=class {
+    constructor(session,gl){
+      this.session=session
+      this.gl=gl
+    }
+    createProjectionLayer({colorFormat,textureType}){
+      const {gl,session}=this
+      if(textureType!=='texture'||colorFormat!==gl.RGBA8)throw Error('projection format')
+      const mirror=gl.createFramebuffer()
+      const textures=[0,1].map(()=>{
+        const texture=gl.createTexture()
+        gl.bindTexture(gl.TEXTURE_2D,texture)
+        gl.texStorage2D(gl.TEXTURE_2D,1,gl.RGBA8,2000,1100)
+        return texture
+      })
+      gl.bindTexture(gl.TEXTURE_2D,null)
+      this.textures=textures
+      session.mirror=()=>{
+        gl.bindFramebuffer(gl.READ_FRAMEBUFFER,mirror)
+        gl.framebufferTexture2D(gl.READ_FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,textures[session.ticks%2],0)
+        gl.blitFramebuffer(0,0,2000,1100,0,0,gl.drawingBufferWidth,gl.drawingBufferHeight,gl.COLOR_BUFFER_BIT,gl.LINEAR)
+        gl.bindFramebuffer(gl.READ_FRAMEBUFFER,null)
+      }
+      session.addEventListener('end',()=>{
+        for(const texture of textures)gl.deleteTexture(texture)
+        gl.deleteFramebuffer(mirror)
+      })
+      return {fixedFoveation:0}
+    }
+    getViewSubImage(layer,view){
+      const left=view.eye==='left'
+      return {colorTexture:this.textures[this.session.ticks%2],
+        viewport:{x:left?0:999,y:0,width:left?999:1001,height:1100}}
+    }
+  }
   window.XRWebGLLayer=class {
     constructor(session,gl){
       this.framebufferWidth=gl.drawingBufferWidth
@@ -52,7 +89,8 @@ function headset(){
       window.xr=Object.assign(new EventTarget(),{
         inputSources:[left,right],visibilityState:'visible',ticks:0,x:0,y:1.56,pitch:0,
         requestReferenceSpace:async()=>new EventTarget(),
-        updateRenderState({depthNear:n,depthFar:f}){
+        updateRenderState({depthNear:n,depthFar:f,layers}){
+          this.projection=!!layers
           this.clip=[-(f+n)/(f-n),-2*f*n/(f-n)]
         },
         getViewerPose(){
@@ -122,6 +160,7 @@ try{
   await a.evaluate(()=>{window.deny=false})
   await a.click('#enter-vr')
   await a.waitForFunction(()=>window.xr?.ticks>=4&&crypta.walker.xrPose?.right)
+  assert(await a.evaluate(()=>xr.projection))
   await a.waitForFunction(()=>world.game.scene.getObjectByName('Manos de visitante')?.count===1)
   await b.waitForFunction(id=>world.avatars.get(id)?.root.gesture?.right,id)
   console.log('Dos ojos, mandos y visitante conectados')
@@ -182,12 +221,15 @@ try{
     return document.getElementById('name').textContent==='Mesa de billar'&&
       eye.distanceTo({x:1.32,y:5.638,z:4.6725})<.5
   }))
-  await a.evaluate(()=>{
+  const paused=await a.evaluate(()=>{
     xr.visibilityState='visible-blurred'
     xr.dispatchEvent(new Event('visibilitychange'))
     left.gamepad.axes[3]=-1
+    return {ticks:xr.ticks,frames:crypta.frames,gl:crypta.renderer.info.render.frame}
   })
-  await a.waitForFunction(()=>!crypta.walker.walking&&!crypta.walker.xrPose?.right)
+  await a.waitForTimeout(350)
+  assert.deepEqual(await a.evaluate(()=>({ticks:xr.ticks,frames:crypta.frames,gl:crypta.renderer.info.render.frame})),paused)
+  assert(await a.evaluate(()=>!crypta.walker.walking&&!crypta.walker.xrPose))
   await a.evaluate(()=>{
     xr.visibilityState='visible'
     left.gamepad.axes[3]=0
@@ -198,8 +240,10 @@ try{
   await a.waitForFunction(()=>!crypta.state.active&&!crypta.walker.xrPose)
   await b.waitForFunction(id=>!world.avatars.get(id).root.gesture,id)
   console.log('Movimiento, brazos remotos, giro, micrófono y salida OK')
+  await a.evaluate(()=>{window.XRWebGLBinding=undefined})
   await a.click('#enter-vr')
   await a.waitForFunction(()=>xr.ticks>2)
+  assert.equal(await a.evaluate(()=>xr.projection),false)
   await a.evaluate(()=>{
     right.hand=new Map([['wrist',transform(.26,1.45,-.25)]])
     right.targetRaySpace=transform(0,1.35,-.2,-24)

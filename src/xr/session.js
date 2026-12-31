@@ -3,6 +3,41 @@ import {panel} from './panel.js'
 import {mirrorPlayer} from '../multiplayer/mirror-player.js'
 import './style.css'
 
+// The headset owns the swapchain. A projection layer supplies the current
+// texture per view, while older runtimes expose a complete framebuffer.
+function createDisplay(session,gl,camera){
+  const clip={depthNear:camera.near,depthFar:camera.far}
+  const scale=.75
+  if(globalThis.XRWebGLBinding?.prototype.createProjectionLayer){
+    try{
+      const binding=new XRWebGLBinding(session,gl)
+      const layer=binding.createProjectionLayer({textureType:'texture',colorFormat:gl.RGBA8,
+        depthFormat:gl.DEPTH_COMPONENT24,scaleFactor:scale})
+      if('fixedFoveation' in layer)layer.fixedFoveation=.45
+      session.updateRenderState({...clip,layers:[layer]})
+      const framebuffer=gl.createFramebuffer()
+      if(!framebuffer)throw Error('No se pudo crear la superficie de VR')
+      return {
+        framebuffer,
+        view(view){return binding.getViewSubImage(layer,view)},
+        dispose(){gl.deleteFramebuffer(framebuffer)}
+      }
+    }catch(error){
+      if(gl.isContextLost())throw error
+      console.warn('Usando la capa WebGL de compatibilidad',error)
+    }
+  }
+  const layer=new XRWebGLLayer(session,gl,{
+    alpha:true,antialias:false,depth:true,stencil:false,framebufferScaleFactor:scale
+  })
+  session.updateRenderState({...clip,baseLayer:layer})
+  return {
+    get framebuffer(){return layer.framebuffer},
+    view(view){return {viewport:layer.getViewport(view)}},
+    dispose(){}
+  }
+}
+
 export async function offerVR(game,scene,draw,switchLoop){
   if(!await navigator.xr.isSessionSupported('immersive-vr'))return
   const {state,sound,renderer,camera}=game
@@ -16,14 +51,25 @@ export async function offerVR(game,scene,draw,switchLoop){
     if(current||button.disabled)return
     button.disabled=true
     button.textContent='Conectando visor…'
-    let session,controller,request,hiddenTimer,ending=false
+    let session,controller,display,request,hiddenTimer,ending=false
+    // The flat browser tab and the immersive display have independent focus.
+    const visible=()=>session.visibilityState==='visible'
+    function background(){
+      if(current!==session||ending)return
+      try{draw(performance.now())}catch(error){fail(error)}
+    }
     function visibility(){
       clearInterval(hiddenTimer)
-      if(session.visibilityState!=='visible')controller.suspend()
-      if(session.visibilityState==='hidden'){
-        // XR runtimes stop requesting views while the headset is off.
-        // Continue the same simulation without accessing the XR framebuffer.
-        hiddenTimer=setInterval(()=>draw(performance.now()),50)
+      if(request!==undefined)session.cancelAnimationFrame(request)
+      request=undefined
+      if(ending)return
+      if(visible()){
+        request=session.requestAnimationFrame(frame)
+      }else{
+        // A system panel can leave the session visible-blurred. Yield the
+        // GPU to the compositor and keep just the simulation and audio.
+        controller.suspend()
+        hiddenTimer=setInterval(background,80)
       }
     }
     function finish(){
@@ -31,8 +77,9 @@ export async function offerVR(game,scene,draw,switchLoop){
       current=null
       clearInterval(hiddenTimer)
       session.removeEventListener('visibilitychange',visibility)
-      if(request)session.cancelAnimationFrame(request)
+      if(request!==undefined)session.cancelAnimationFrame(request)
       controller?.dispose()
+      display?.dispose()
       if(state.immersive)state.endVR()
       if(controller)switchLoop(null)
       button.disabled=false
@@ -52,23 +99,24 @@ export async function offerVR(game,scene,draw,switchLoop){
       button.title=error.message
     }
     function frame(now,xrFrame){
-      if(current!==session||ending)return
+      request=undefined
+      if(current!==session||ending||!visible())return
       try{
-        const pose=session.visibilityState!=='hidden'&&xrFrame.getViewerPose(space)
-        if(pose){
+        const pose=xrFrame.getViewerPose(space)
+        if(pose?.views.length){
           controller.pose=pose
           draw(now,xrFrame)
-        }else if(session.visibilityState!=='hidden'){
+        }else{
           controller.suspend()
           draw(now)
         }
-        if(!ending)request=session.requestAnimationFrame(frame)
+        if(!ending&&visible()&&request===undefined)request=session.requestAnimationFrame(frame)
       }catch(error){fail(error)}
     }
     let space
     try{
       const pending=navigator.xr.requestSession('immersive-vr',{
-        requiredFeatures:['local-floor'],optionalFeatures:['hand-tracking']
+        requiredFeatures:['local-floor'],optionalFeatures:['hand-tracking','layers']
       })
       sound.enable()
       session=current=await pending
@@ -78,22 +126,18 @@ export async function offerVR(game,scene,draw,switchLoop){
       if(current!==session)return
       space=await session.requestReferenceSpace('local-floor')
       if(current!==session)return
-      const layer=new XRWebGLLayer(session,gl,{
-        alpha:false,antialias:false,depth:false,stencil:false,framebufferScaleFactor:.72
-      })
-      session.updateRenderState({baseLayer:layer,depthNear:camera.near,depthFar:camera.far})
-      state.beginVR({end,get visible(){return session.visibilityState==='visible'}})
-      controller=createController(game,scene,session,space,layer,end)
+      display=createDisplay(session,gl,camera)
+      state.beginVR({end,get visible(){return !ending&&visible()}})
+      controller=createController(game,scene,session,space,display,end)
       switchLoop(controller)
       session.addEventListener('visibilitychange',visibility)
       visibility()
       button.hidden=true
-      request=session.requestAnimationFrame(frame)
     }catch(error){fail(error)}
   }
 }
 
-function createController(game,scene,session,space,layer,end){
+function createController(game,scene,session,space,display,end){
   const {walker,camera,viewer,state,bottles,play}=game
   const controls=state.interactions
   const original={fov:camera.fov,aspect:camera.aspect,bodycam:walker.bodycam}
@@ -101,7 +145,7 @@ function createController(game,scene,session,space,layer,end){
   camera.fov=121
   camera.aspect=1.14
   camera.updateProjectionMatrix()
-  const stereo=viewer.stereo(layer)
+  const stereo=viewer.stereo(display)
   const head=tracking(game)
   const left=trackedHand(scene,'left'),right=trackedHand(scene,'right')
   const arms=mirrorPlayer({...game,scene,wake:walker.onInput},camera,scene,true)

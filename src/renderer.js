@@ -227,8 +227,9 @@ export function optics(renderer,scene,camera,{clusters,walls,sun,sky,night,dayli
    u.lens.value.set(1/camera.projectionMatrix.elements[0],1/camera.projectionMatrix.elements[5])
  }
  // Only the diagnostic replay requests a lower resolution.
- let testScale=1
+ let testScale=1,immersive=false
  const resize=()=>{
+   if(immersive)return
    const w=Math.max(1,innerWidth),h=Math.max(1,innerHeight)
    const ratio=renderRatio(profile,w,h,testScale,renderer.capabilities.maxTextureSize,automatic)
    renderer.setDrawingBufferSize(w,h,ratio)
@@ -421,65 +422,138 @@ export function optics(renderer,scene,camera,{clusters,walls,sun,sky,night,dayli
  }
  // The house shaders write two color attachments. Keep that pass offscreen,
  // then resolve directly into each WebXR viewport without temporal history.
- function stereo(layer){
+ function stereo(display){
+   const gl=renderer.getContext()
+   immersive=true
+   // Release the desktop HDR and history buffers for the life of the
+   // session. They are recreated lazily when the flat view resumes.
+   for(const buffer of [hdr,travelHDR,travelColor,...accumulation])buffer.setSize(1,1)
    const source=target(1,1,{count:2,depthTexture:new T.DepthTexture(1,1)})
-   const output=new T.WebGLRenderTarget(layer.framebufferWidth,layer.framebufferHeight,{depthBuffer:false})
+   const output=new T.WebGLRenderTarget(1,1,{depthBuffer:false})
    output.isXRRenderTarget=true
    output.texture.colorSpace=T.SRGBColorSpace
    output.scissorTest=true
-   const offset=new T.Vector2()
-   const resolve=quad(post.material.fragmentShader,{...u,projectionOffset:{value:offset},
+   const offset=new T.Vector2(),region=new T.Vector4()
+   const rig=new T.ArrayCamera()
+   rig.perCameraFrustumCulled=true
+   rig.layers.mask=camera.layers.mask
+   const resolve=quad(post.material.fragmentShader,{...u,projectionOffset:{value:offset},eyeRegion:{value:region},
+     world:{value:null},eye:{value:null},
      imageTex:{value:source.texture},attrs:{value:source.textures[1]},depth:{value:source.depthTexture}})
    resolve.material.defines={...effects(profiles.performance),IMMERSIVE:1}
-   const eye=new T.PerspectiveCamera()
-   eye.layers.mask=camera.layers.mask
-   resolve.material.uniforms.world={value:eye.matrixWorld}
-   resolve.material.uniforms.eye={value:eye.position}
-   const orientation=new T.Matrix4()
+   let checked=false,scale=.85,start=0,frames=0
+   function resolution(){
+     const now=performance.now()
+     // Ignore startup and time spent in the system menu. Change just the
+     // viewport, never the allocation, as the visitor moves between rooms.
+     if(!start||now-start>2000){
+       start=now
+       frames=0
+     }
+     frames++
+     if(now-start<900)return
+     const fps=1000*frames/(now-start)
+     if(fps<43)scale=Math.max(.72,scale-.07)
+     else if(fps>59)scale=Math.min(1,scale+.05)
+     frames=0
+     start=now
+   }
+   function prepareEyes(views,origin,viewport){
+     // Limit shaded pixels independently of the headset's native resolution.
+     // One shared atlas avoids reallocation when the eye widths differ.
+     if(rig.cameras.length!==views.length){
+       const ratio=Math.min(1,Math.sqrt(1450000/(viewport.width*viewport.height)))
+       const w=Math.max(1,Math.floor(viewport.width*ratio))
+       const h=Math.max(1,Math.floor(viewport.height*ratio))
+       source.setSize(w*views.length,h)
+       rig.cameras=views.map(()=>{
+         const eye=new T.PerspectiveCamera()
+         eye.layers.mask=camera.layers.mask
+         eye.viewport=new T.Vector4()
+         return eye
+       })
+     }
+     resolution()
+     const width=Math.floor(source.width/views.length*scale)
+     const height=Math.floor(source.height*scale)
+     source.scissorTest=true
+     source.scissor.set(0,0,width*views.length,height)
+     rig.position.copy(camera.position)
+     rig.quaternion.copy(camera.quaternion)
+     let horizontal=0,vertical=0
+     for(let i=0;i<views.length;i++){
+       const eye=rig.cameras[i]
+       eye.viewport.set(i*width,0,width,height)
+       eye.matrix.fromArray(views[i].transform.matrix).premultiply(origin)
+       eye.matrix.decompose(eye.position,eye.quaternion,eye.scale)
+       eye.updateMatrixWorld()
+       eye.projectionMatrix.fromArray(views[i].projectionMatrix)
+       eye.projectionMatrixInverse.copy(eye.projectionMatrix).invert()
+       const p=eye.projectionMatrix.elements
+       horizontal=Math.max(horizontal,(1+Math.abs(p[8]))/p[0])
+       vertical=Math.max(vertical,(1+Math.abs(p[9]))/p[5])
+     }
+     // Bound the union of the asymmetric eye projections, allowing for
+     // head motion and eye separation near walls and handheld props.
+     camera.fov=2*Math.atan(vertical+.12)*180/Math.PI
+     camera.aspect=(horizontal+.16)/(vertical+.12)
+     camera.updateProjectionMatrix()
+     rig.projectionMatrix.copy(camera.projectionMatrix)
+   }
    return {
      draw(pose,origin,overlay){
+       const views=pose.views
+       const first=display.view(views[0])
+       prepareEyes(views,origin,first.viewport)
        updateLighting()
        // Use the wide head frustum once for the CPU visibility pass. Three
        // still clips the selected geometry against each asymmetric eye.
        view.update()
        u.frame.value=0
        u.farPlane.value=camera.far
-       let triangles=0
+       const clear=renderer.autoClear
        try{
-         view.select('performance',true,1)
+         view.select('performance',true,2)
          prime()
          batches.select(view.viewProjection,view.candidates)
-         renderer.setRenderTargetFramebuffer(output,layer.framebuffer)
-         for(const view of pose.views){
-           const {x,y,width,height}=layer.getViewport(view)
-           source.setSize(width,height)
-           orientation.fromArray(view.transform.matrix).premultiply(origin)
-           orientation.decompose(eye.position,eye.quaternion,eye.scale)
-           eye.projectionMatrix.fromArray(view.projectionMatrix)
-           eye.projectionMatrixInverse.copy(eye.projectionMatrix).invert()
+         renderer.setRenderTarget(source)
+         renderer.render(scene,rig)
+         const triangles=renderer.info.render.triangles
+         renderer.setRenderTargetFramebuffer(output,display.framebuffer)
+         renderer.autoClear=false
+         for(let i=0;i<views.length;i++){
+           const image=i===0?first:display.view(views[i])
+           const {x,y,width,height}=image.viewport
+           const eye=rig.cameras[i]
+           resolve.material.uniforms.world.value=eye.matrixWorld
+           resolve.material.uniforms.eye.value=eye.position
+           region.set(eye.viewport.x/source.width,0,eye.viewport.z/source.width,eye.viewport.w/source.height)
            const p=eye.projectionMatrix.elements
            u.lens.value.set(1/p[0],1/p[5])
            offset.set(p[8],p[9])
-           renderer.setRenderTarget(source)
-           renderer.render(scene,eye)
-           triangles+=renderer.info.render.triangles
            output.viewport.set(x,y,width,height)
            output.scissor.copy(output.viewport)
            renderer.setRenderTarget(output)
+           if(image.colorTexture){
+             gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,image.colorTexture,0)
+           }
+           if(!checked&&gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE){
+             throw Error('La superficie de imagen del visor está incompleta')
+           }
            renderer.render(resolve,screen)
-           const clear=renderer.autoClear
-           renderer.autoClear=false
-           try{renderer.render(overlay,eye)}
-           finally{renderer.autoClear=clear}
+           renderer.render(overlay,eye)
          }
+         checked=true
+         return triangles
        }finally{
+         renderer.autoClear=clear
          batches.restore()
          visibility.restore()
          renderer.setRenderTarget(null)
        }
-       return triangles
      },
      dispose(){
+       immersive=false
        renderer.properties.remove(output)
        output.dispose()
        source.dispose()
