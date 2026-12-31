@@ -260,7 +260,7 @@ export function neighborhood(scene,camera,{night,weathering,brick,houseBrick,gra
   flush('Pulmón · medianera del patio')
   courtyardBlock({box,face,flush,wall,glass,rail,masonry,leaf})
   sidewalkTrees()
-  streetHardware({add,box,pole,flush})
+  streetHardware({add,box,pole,flush,scene,actions:street.actions})
   streetFloor({add,box,flush})
   streetFronts({box,face,pole,add,flush,tree,wall,glass,rail,leaf,masonry,lamp})
   // Beyond the two crossings, keep a simplified continuation of the skyline.
@@ -291,7 +291,7 @@ export function neighborhood(scene,camera,{night,weathering,brick,houseBrick,gra
   const passing=new T.Group()
   contact(...pickupFootprint,0)
   contact(binX,binY,2.37,1.52,0)
-  const roll=vehicles(models,scene,environment,night,passing,contact,shadows,daylight.vehicleDir)
+  const roll=vehicles(models,scene,environment,night,passing,contact,shadows,daylight.vehicleDir,street.actions)
   parked.needsUpdate=true
   passing.visible=false
   scene.add(passing)

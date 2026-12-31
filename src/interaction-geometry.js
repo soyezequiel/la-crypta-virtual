@@ -4,6 +4,25 @@ import {Box3,MathUtils,Matrix4,Ray,Vector3} from 'three'
 // once, before play, and share them between picking and physical contacts.
 export const blockSize=3*64
 const cache=new WeakMap()
+// The palm and two fingertips cast short rays from the head position.
+// Preserve triangle order, but skip whole runs on a miss. Sixteen blocks
+// fit in one parent, and sixteen parents share a second level.
+function parents(data){
+ if(data.length<6*16)return
+ const result=new Float64Array(Math.ceil(data.length/96)*6)
+ for(let i=0,j=0;i<data.length;i+=96,j+=6){
+   const end=Math.min(data.length,i+96)
+   for(let k=0;k<3;k++){
+     let lo=data[i+k],hi=data[i+3+k]
+     for(let n=i+6;n<end;n+=6){
+       lo=Math.min(lo,data[n+k])
+       hi=Math.max(hi,data[n+3+k])
+     }
+     result[j+k]=lo;result[j+k+3]=hi
+   }
+ }
+ return result
+}
 export function blocks(g){
  const {start,count}=g.drawRange
  const saved=cache.get(g)
@@ -26,12 +45,18 @@ export function blocks(g){
    bounds[k+3]=X;bounds[k+4]=Y;bounds[k+5]=Z
    if(attr.normalized)for(let n=k;n<k+6;n++)bounds[n]=MathUtils.denormalize(bounds[n],data)
  }
- const result={start,count,end,bounds}
+ const groups=parents(bounds)
+ const result={start,count,end,bounds,groups,pages:groups&&parents(groups)}
  cache.set(g,result)
  return result
 }
 
 const inv=new Matrix4(),local=new Ray(),limit=new Vector3(),entry=new Vector3(),box=new Box3()
+function touches(data,k,distanceSq){
+ box.min.fromArray(data,k)
+ box.max.fromArray(data,k+3)
+ return box.containsPoint(local.origin)||local.intersectBox(box,entry)&&entry.distanceToSquared(local.origin)<=distanceSq+1e-12
+}
 // Use Three's exact triangle tests (including sides and face indices), but
 // only on blocks reached by the finite interaction ray. A ray originating
 // inside a box can hit a triangle even when the box exit is beyond 'far'.
@@ -41,7 +66,8 @@ export function firstHit(test,objects,opaqueOnly=false){
  try{
    for(const {m,bounds,leaf} of objects){
      if(m.userData.concealed||m.userData.stored||opaqueOnly&&m.material.transparent||!test.layers.test(m.layers))continue
-     if(!leaf&&(!ray.intersectsBox(bounds)||bounds.distanceToPoint(ray.origin)>test.far))continue
+     if(!leaf&&!bounds.containsPoint(ray.origin)&&
+       (!ray.intersectBox(bounds,entry)||entry.distanceToSquared(ray.origin)>test.far*test.far+1e-12))continue
      m.updateWorldMatrix(true,false)
      inv.copy(m.matrixWorld).invert()
      local.copy(ray).applyMatrix4(inv)
@@ -49,11 +75,11 @@ export function firstHit(test,objects,opaqueOnly=false){
        ray.at(test.far,limit).applyMatrix4(inv).distanceToSquared(local.origin):Infinity
      const g=m.geometry,run=blocks(g)
      try{
-       for(let i=run.start,k=0;i<run.end;i+=blockSize,k+=6){
-         box.min.fromArray(run.bounds,k)
-         box.max.fromArray(run.bounds,k+3)
-         if(!box.containsPoint(local.origin)&&
-           (!local.intersectBox(box,entry)||entry.distanceToSquared(local.origin)>distanceSq+1e-12))continue
+       for(let block=0;block*6<run.bounds.length;block++){
+         if(run.pages&&!(block&255)&&!touches(run.pages,(block>>8)*6,distanceSq)){block+=255;continue}
+         if(run.groups&&!(block&15)&&!touches(run.groups,(block>>4)*6,distanceSq)){block+=15;continue}
+         if(!touches(run.bounds,block*6,distanceSq))continue
+         const i=run.start+block*blockSize
          g.setDrawRange(i,Math.min(blockSize,run.end-i))
          hits.length=0
          m.raycast(test,hits)

@@ -79,6 +79,7 @@ function indexChairFaces(faces,region){
  }
 }
 
+const contactPoint=new T.Vector3()
 const axis=new T.Vector3(),point=new T.Vector3(),closest=new T.Vector3(),normal=new T.Vector3()
 const extent=new T.Box3()
 const arm=new T.Vector3(),relative=new T.Vector3(),torque=new T.Vector3(),impulse=new T.Vector3()
@@ -89,7 +90,7 @@ const otherArm=new T.Vector3(),otherSpeed=new T.Vector3()
 // Integrate spin about the centre of mass with the transverse cylinder inertia.
 export function collider(b){
  const {h,r}=b
- b.inverseInertia=12/(h*h+3*r*r)
+ b.inverseInertia=12/(h*h+(b.chair?5:3)*r*r)
  b.delay=0
  if(b.shape){
    b.contactRadius=Math.max(...b.shape.map(([z,r,y=0,x=0])=>Math.hypot(x,y,z)+r))
@@ -101,11 +102,11 @@ export function collider(b){
  b.shape=Array.from({length:count+1},(_,i)=>[lower+(upper-lower)*i/count,r])
  if(neck)b.shape.push([h*.33,r*.6],[h*.5-r*.44,r*.44])
  if(b.handle)b.shape.push(...b.handle)
- b.mass=.08+b.liquid.volume*1000
+ b.mass??=.08+b.liquid.volume*1000
 }
 
 function contact(b,offset,n,depth,other){
- const held=b.mode==='held'
+ const held=b.mode==='held'&&!(b.chair&&b.dynamicGrip)
  const share=other?other.mass/(b.mass+other.mass):1
  b.group.position.addScaledVector(n,depth*share)
  relative.crossVectors(b.spin,offset).add(b.velocity)
@@ -183,6 +184,7 @@ export function advance(b,dt,nearby,items,impact,drive,onContact){
      if(depth>0){
        arm.subVectors(point,p).addScaledVector(normal,-r)
        const speed=contact(b,arm,normal,depth)
+       if(speed>.45&&b.strike)b.strike(b,speed,contactPoint.copy(point).addScaledVector(normal,depth-r),normal)
        if(b.onHit&&speed>.45){
          surface??=normal.z>.65?floorAt(point.x,point.y,point.z-r):'stone'
          b.onHit(drive?Math.min(speed,3):speed,surface)
@@ -193,8 +195,8 @@ export function advance(b,dt,nearby,items,impact,drive,onContact){
      }
    }
    for(const other of items){
-     if(other===b||other.mode==='held'||other.mode==='remote'||other.mode==='broken'||other.mode==='stored'||b.fragment&&other.fragment)continue
-     const reach=b.chair||other.chair||b.figurine||other.figurine?
+     if(other===b||other.mode==='held'||other.mode==='remote'||other.mode==='broken'||other.mode==='stored'||other.stowed&&other.mode==='home'||b.fragment&&other.fragment)continue
+     const reach=b.food||other.food||b.chair||other.chair||b.figurine||other.figurine?
        radius+(other.contactRadius??other.h*.5+other.r):(b.h+other.h)*.58
      if(p.distanceToSquared(other.group.position)>reach*reach)continue
      if(b.unstacking&&other.stack===b.stack&&other.mode==='home')continue

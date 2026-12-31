@@ -10,6 +10,9 @@ export {contacts,provider,receipt}
 export {invoiceFields} from './payments/invoices.js'
 export {invoice,payExtension} from './payments/legacy.js'
 
+// Naranja's earlier postnet receipts came from Wallet of Satoshi.
+const historicalWallets=new Map([[contacts[0].key,'be1d89794bf92de5dd64c1e60f6a2c70c140abac9932418fee30c5c637fe9479']])
+
 export function standings(payments,since,recipient){
  const sums=new Map()
  for(const {key,sats,at,recipient:to} of payments.values())if(key&&to===recipient&&at>=since)sums.set(key,(sums.get(key)||0)+sats)
@@ -52,8 +55,9 @@ export function listen(show,onReceipt,onZap=()=>{}){
  }
  function subscribe(ws){
   send(ws,'REQ','live-tips',{kinds:[9735],'#p':[...wallets.keys()],authors:[...wallets.values()],since:Math.max(started,now()-180)})
-  const filter={kinds:[9735],'#p':[...new Set([...wallets.keys(),...pinned.values()])],
-    authors:[...new Set([...wallets.values(),...pinned.keys()])],since:Math.min(since(),ws.earliest||Infinity),limit:400}
+  const filter={kinds:[9735],'#p':[...new Set([...wallets.keys(),...pinned.values(),...historicalWallets.keys()])],
+    authors:[...new Set([...wallets.values(),...pinned.keys(),...historicalWallets.values()])],
+    since:Math.min(since(),ws.earliest||Infinity),limit:400}
   ws.page={id:'tips',filter,count:0,oldest:Infinity}
   send(ws,'REQ','tips',filter)
  }
@@ -92,15 +96,16 @@ export function listen(show,onReceipt,onZap=()=>{}){
     if(type!=='EVENT'||!Number.isSafeInteger(e.created_at)||e.created_at>now()+300)return
     if(sub==='profiles')return profile(e)
     if(profilesOnly)return
-    const person=contacts.find(c=>c.key===tag(e,'p'))
-    if(!person||wallets.get(person.key)!==e.pubkey&&pinned.get(e.pubkey)!==person.key)return
     if(sub!=='tips'&&sub!=='live-tips'&&sub!==page?.id)return
+    const recipient=tag(e,'p'),person=contacts.find(c=>c.key===recipient)
+    const trusted=wallets.get(recipient)===e.pubkey||pinned.get(e.pubkey)===recipient
+    if(!person||!trusted&&(sub==='live-tips'||historicalWallets.get(recipient)!==e.pubkey))return
     if(page&&sub===page.id&&e.created_at>=page.filter.since&&e.created_at<=(page.filter.until??Infinity)){
      page.count++
      page.oldest=Math.min(page.oldest,e.created_at)
     }
     const live=e.created_at>=started&&e.created_at>=now()-180&&e.created_at<=now()+30
-    const item=receipt(e,person,e.pubkey,live)
+    const item=receipt(e,person,e.pubkey,trusted&&live)
     if(closed||!item||disputed.has(item.payment))return
     const previous=seen.get(item.payment)
     if(previous===item.requestId)return
@@ -110,7 +115,7 @@ export function listen(show,onReceipt,onZap=()=>{}){
      redraw()
     }
     seen.set(item.payment,item.requestId)
-    if(item.postnet){
+    if(item.postnet&&trusted){
      const confirmed=await record(e).catch(()=>null)
      if(confirmed&&!closed&&!disputed.has(item.payment))onReceipt(confirmed)
     }
@@ -150,8 +155,7 @@ export function listen(show,onReceipt,onZap=()=>{}){
   }))
   if(closed)return
   if(wallets.size<contacts.length)retry=setTimeout(start,30000)
-  if(!wallets.size&&!pinned.size)redraw()
-  else if(!connected){
+  if(!connected){
    connected=true
    for(const url of relays)connect(url)
    connect(zapProfileRelay,true)

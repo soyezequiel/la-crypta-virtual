@@ -7,6 +7,10 @@ import {wall} from './wall'
 import {meteors} from './meteors'
 import {bottleControls} from './bottles'
 import {blocks} from './interaction-geometry.js'
+import {fixture} from './pieces.js'
+import {houseActions} from './house-actions.js'
+import {coffeeProps} from './loose-props.js'
+import {bathProps} from './bath-props.js'
 import {coffee} from './coffee'
 import {fluidQuality} from './fluid-physics.js'
 import {postnet} from './postnet'
@@ -50,9 +54,11 @@ import * as T from 'three'
 import { loadHouse,get,houseProgram } from './house'
 import { warmMaterials } from './warm-materials.js'
 import { Doors } from './doors'
+import {coatCloset,cupboardDepth} from './vestibule.js'
 import { Walker } from './walk'
 import {fleet,reflection} from './vehicles'
 import { streetWalk, removeOldStreet } from './street-layout.js'
+import {streetActions} from './street-actions.js'
 import { neighborhood } from './neighborhood'
 import { optics } from './renderer'
 import { graphicsSettings } from './quality'
@@ -199,7 +205,16 @@ async function start(){
   upstairs(scene,home,paintings)
   terrace(scene,home)
   await advance(89)
+  for(const [,,,parts] of home.openings)for(const part of parts)if(part[0]==='cupboard'){
+    // Swing away from the console on the east wall.
+    part[1]+=part[3]
+    part[2]+=cupboardDepth
+    part[3]*=-1
+    part[5]=101
+  }
   const doors=new Doors(home.clusters,home.openings,new Uint8Array(sight))
+  doors.handles(scene,home,fixture)
+  coatCloset(scene,home,doors)
   doors.party=home.party
   doors.neon=home.neon
   doors.fireHeat=home.fireHeat
@@ -254,6 +269,14 @@ async function start(){
   const futbol=metegol(scene,home)
   const monument=obelisk(scene,home,camera)
   const simulate=fluidQuality(navigator,software)
+  coffeeProps(scene,home)
+  bathProps(scene,home)
+  home.bottles.push(...home.portables)
+  const neonSwitch=fixture(scene,home,'Interruptor del neón',[9.92,28.136,3.045],0,12,[1,.92,.84],[.78,.72,.62])
+  neonSwitch.box([.026,0,0],[.05,.105,.144],0x292b31,.009)
+  neonSwitch.rod([.002,0,0],[-.009,0,0],.038,0xba9059,0,24)
+  neonSwitch.rod([-.009,0,0],[-.018,0,0],.029,0x7fdacc,0,24)
+  neonSwitch.build()
   const cafe=coffee(scene,home,walker,sound,wake,furniture)
   const solids=[...home.clusters,...furniture,...fittings]
   const bottles=bottleControls(home,walker,sound,wake,cafe,solids)
@@ -287,13 +310,14 @@ async function start(){
     cafe.paid(sats,bill.payment)
   },item=>{
     if(skyShow.zap(item)&&item.wallCoffee)cafe.paid(item.sats,item.payment)
-  })
+  },sound)
   const extras=[...fittings,...furniture]
   const plan=roomPlan({home,scene,walker,doors,sound,smoke,table,pc,futbol,pay,monument,extras,bytes,views})
   bottles.seats=plan.seats
   const viewer=optics(renderer,scene,camera,home,doors,initial,automatic)
   Object.assign(viewer.u,skyShow.uniforms)
   const environment=new T.WebGLCubeRenderTarget(256,{type:T.HalfFloatType,generateMipmaps:true,minFilter:T.LinearMipmapLinearFilter})
+  walker.street.actions=streetActions(camera,sound)
   const traffic=neighborhood(scene,camera,home,environment.texture,models,walker.street,renderer,initial)
   for(const item of extras)viewer.addStatic(item.m,item.bounds,item)
   for(const m of scene.children)if(m.userData.street)viewer.addStatic(m)
@@ -354,20 +378,38 @@ async function start(){
   const wallBounds=fittings.find(({m})=>m.material.uniforms.art.value===ink)?.bounds
   const mural=wall(ink,walker,sound,()=>surfaceChanged(wallBounds,ink),pay,()=>state.wallView(),()=>state.wallVisible())
   const play=playthings(camera,table,smoke,home,layout,sound,viewer,wake,cafe,futbol)
-  const ideas=ideaTable(walker,plan.items.get('rattanTable'))
+  const ideas=ideaTable(walker,plan.items.get('rattanTable'),scene)
   const asados=asadoBoard(walker,chulengo,surfaceChanged)
-  const connect=interactions({walker,viewer,pc,sound,monument,travel,pay,cafe,wall:mural,bottles,play,ideas,asados,board:table.board})
+  const house=houseActions(scene,home,walker,sound)
+  const connect=interactions({house,walker,viewer,pc,sound,monument,travel,pay,cafe,wall:mural,bottles,play,ideas,asados,board:table.board})
   const state=controls(walker,viewer,go,views,sound,connect,recommended,plan.destinations,activities)
   const observer={camera,viewer,walker,state,wake}
+  const initialCup=cafe.body.read()
+  function resetLocal(){
+    const lab=window.crypta.multiplayer
+    if(lab?.identity||lab?.mesh||lab?.xrAccess?.pending||lab?.shared)return false
+    if(walker.seated)walker.stand()
+    bottles.cancel()
+    for(const b of bottles.items)bottles.reset(b)
+    for(const b of bottles.chairs)bottles.reset(b)
+    cafe.body.write(initialCup,false)
+    home.resetFixtures?.()
+    wake()
+    return true
+  }
   skyShow.alert.onclick=()=>state.skyView()
   for(const type of ['resize','keydown','keyup','pointerdown','pointerup','pointercancel','click'])
     window.addEventListener(type,wake)
   document.addEventListener('pointerlockchange',wake)
   $('#prefs').addEventListener('input',wake)
   for(const type of ['play','playing','pause','ended','seeked','error'])pc.video.addEventListener(type,wake)
-  window.crypta={plan,sound,table,play,bottles,mural,skyShow,cafe,pay,monument,doors,walker,go,views,viewer,camera,renderer,state,pc,layout,frames:0}
+  window.crypta={house,ideas,resetLocal,solids,asados,chulengo,plan,sound,table,play,bottles,mural,skyShow,cafe,pay,monument,doors,walker,go,views,viewer,camera,renderer,state,pc,layout,frames:0}
+  if(import.meta.env.MODE==='director'){
+    const {mountDirector}=await import('./director/index.js')
+    state.director=await mountDirector(window.crypta,scene,wake,home.materials)
+  }
   const multiplayerTest=import.meta.env.MODE==='multiplayer-test' || import.meta.env.MODE==='multiplayer-local'
-  if (!testing && (!multiplayerTest || params.has('multijugador'))) {
+  if (import.meta.env.MODE!=='director' && !testing && (!multiplayerTest || params.has('multijugador'))) {
     const {createWorld} = await import('./multiplayer/session.js')
     const world = createWorld({...window.crypta, home, smoke, sound, scene, wake, travel})
     if (world) {
@@ -386,6 +428,7 @@ async function start(){
   function draw(now,xrFrame){
     if(test&&!test.step(now))return
     if(test?.idle){nextFrame();return}
+    if(xrFrame)immersive.metrics.begin(now)
     const background=!xrFrame&&(document.hidden||!!immersive)
     const probe=test?.probe
     const elapsed=(now-last)*.001
@@ -395,12 +438,15 @@ async function start(){
     if(state.active){
       if(xrFrame)immersive.move()
       // The first rAF timestamp may precede the input that woke us.
-      if(walker.advance(elapsed)){
+      if((import.meta.env.MODE!=='director'||xrFrame||!state.director.active)&&walker.advance(elapsed)){
         doorChanged=true
         refreshPending=true
       }
-      if(xrFrame)immersive.track(xrFrame,now)
-      if(!background&&refreshPending && (now-shadowTime>175||doors.list.every(d=>d.blocked||d.t===Number(d.open)))){
+      if(xrFrame){
+        immersive.track(xrFrame,now)
+        immersive.metrics.mark('tracking')
+      }
+      if(!background&&refreshPending && (now-shadowTime>175||doors.list.every(d=>d.blocked||d.t===(d.stop??Number(d.open))))){
         viewer.refreshShadows()
         shadowTime=now
         refreshPending=false
@@ -432,17 +478,21 @@ async function start(){
     sample.pickup=null
     const writing=mural.update(now,state.wallVisible())
     const streak=skyShow.update(now)
-    const reflectionChanged=!xrFrame&&!background&&viewer.mirrors.update(observer,window.crypta.multiplayer,now)
+    const reflectionChanged=!background&&viewer.mirrors.update(observer,window.crypta.multiplayer,now)
     const visitors = window.crypta.multiplayer?.frame?.(delta)
     const dynamic=pc.update(delta)||rolling||brewing||bottlesMoving||writing||streak||visitors||reflectionChanged
     const before=renderer.info.render.frame
     const changed=smoke.update(now,layout.active)
-    const lidMoving=asados.update(delta)
+    const activity=house.update(now,delta)
+    const streetMoving=walker.street.actions.update(delta)
+    const lidMoving=asados.update(delta)||activity||streetMoving
     home.fireHeat.value=smoke.heat
     if(xrFrame){
       // An interaction can open a browser dialog and end XR mid-frame.
       if(!state.immersive?.visible||!immersive)return
+      immersive.metrics.mark('simulation')
       window.crypta.tris=immersive.render()
+      immersive.metrics.finish()
       window.crypta.frames++
       return
     }
@@ -453,7 +503,11 @@ async function start(){
       return
     }
     probe?.mark('world')
+    if(import.meta.env.MODE==='director'){
+      if(state.director.frame(now))cut=true
+    }
     window.crypta.tris=viewer.render(delta,cut,dynamic||trafficChanged||doorChanged||lidMoving,changed,pc.visible||cafe.steaming,probe)
+    if(import.meta.env.MODE==='director')state.director.draw()
     probe?.finish(renderer.info.render.frame!==before)
     if(!test)state.trackQuality(state.active&&!document.hidden&&viewer.cameraMoving?elapsed:0)
     trafficChanged=false
@@ -463,9 +517,10 @@ async function start(){
       $('#loading').hidden=true;$('#menu').hidden=false;document.body.classList.add('ready')
     }
     const moving=state.active&&(walker.walking||walker.velocity.lengthSq()||
-      walker.lift||walker.vz||walker.settling||refreshPending||doors.list.some(d=>!d.blocked&&d.t!==Number(d.open)))
+      walker.lift||walker.vz||walker.settling||refreshPending||doors.list.some(d=>!d.blocked&&d.t!==(d.stop??Number(d.open))))
     scheduled=Boolean(test||visitors||kicking||table.moving||boardChanging||streak||writing||brewing||bottlesMoving||moving||!viewer.settled||smoke.animating||pc.visible||lidMoving)
     measure?.(now,renderer.info.render.frame!==before,state.active&&scheduled,viewer)
+    if(import.meta.env.MODE==='director'&&state.active&&!document.hidden)scheduled=true
     if(scheduled)nextFrame()
     else if(pendingTextures.size)flushTextures()
   }

@@ -9,7 +9,7 @@ const relays=localGame?localRelays():publicRelays
 const readRelays=localGame?[...relays,...publicRelays]:relays
 const pool=new SimplePool({enableReconnect:true,maxWaitForConnection:6000})
 const tunnel=location.hostname.endsWith('.trycloudflare.com')
-const discovery=!tunnel&&!/^(localhost|127\.0\.0\.1|192\.168\.|10\.|172\.(1[6-9]|2[0-9]|3[01])\.)/.test(location.hostname)?null:fetch('./wall/info',{cache:'no-store',signal:AbortSignal.timeout(30000)})
+const discovery=import.meta.env.MODE==='director'||!tunnel&&!/^(localhost|127\.0\.0\.1|192\.168\.|10\.|172\.(1[6-9]|2[0-9]|3[01])\.)/.test(location.hostname)?null:fetch('./wall/info',{cache:'no-store',signal:AbortSignal.timeout(30000)})
  .then(async r=>r.ok&&r.headers.get('content-type')?.includes('application/json')?await r.json():null)
  .catch(()=>null)
 const local=()=>['127.0.0.1','localhost','[::1]'].includes(location.hostname)
@@ -66,7 +66,7 @@ export function wallNetwork(onChange){
   const base=local()?share:location.href
   if(base)return new URL('firma.html',base).href
  })()
- pool.subscribe(readRelays,{kinds:[kind],'#t':[topic],limit:4096},{
+ if(import.meta.env.MODE!=='director')pool.subscribe(readRelays,{kinds:[kind],'#t':[topic],limit:4096},{
   id:'muro',onevent:e=>receive(e,'relay')
  })
  async function publish(data,signer,{signal,onSending}={}){

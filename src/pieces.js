@@ -77,10 +77,19 @@ export function fixture(scene,home,name,position,angle,probe,day,evening,shader=
          probe:{value:new T.Vector2(probe%4,Math.floor(probe/4))},night:home.night,
          atlas:home.panoramas,grain:home.weathering},
        vertexShader:`attribute vec4 paint;
+         #ifdef ROAST
+         uniform vec3 cutOrigin,down;
+         uniform float droop;
+         #endif
          varying vec4 tint;varying vec3 wp,N,local;varying vec2 st;
          void main(){
            tint=paint; st=uv;local=position;N=mat3(modelMatrix)*normal;
-           wp=(modelMatrix*vec4(position,1.)).xyz;
+           vec3 p=position;
+           #ifdef ROAST
+           local+=cutOrigin;
+           p+=down*(.014*droop*smoothstep(.012,.108,abs(local.y)));
+           #endif
+           wp=(modelMatrix*vec4(p,1.)).xyz;
            gl_Position=projectionMatrix*viewMatrix*vec4(wp,1.);
          }`,
        fragmentShader:shader

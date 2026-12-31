@@ -1,3 +1,4 @@
+import {onTable} from './loose-props.js'
 import {Vector3} from 'three'
 import {worldEntity,tourView} from './world-entity.js'
 import {furnitureSeats} from './seats.js'
@@ -71,7 +72,8 @@ export function roomPlan({home,scene,walker,doors,sound,smoke,table,pc,futbol,pa
     pool:{view:89,components:[table]},
     glass:{view:57,components:[pc]},
     game:{view:72,components:[futbol]},
-    pos:{view:82,components:[pay]},
+    shelf:{components:[onTable(home,'shelf')]},
+    pos:{view:82,components:[pay,onTable(home,'pos')]},
     obelisk:{view:79,components:[monument,speaker('obelisk')]},
     rattanGravel:{footprint:patioGravel,groundCover:true,components:[{
       move(matrix,angle,hidden){
@@ -80,7 +82,8 @@ export function roomPlan({home,scene,walker,doors,sound,smoke,table,pc,futbol,pa
         home.gravelCover.set(onLawn?gravelCenter.x:-100,gravelCenter.y,Math.cos(angle),Math.sin(angle))
       }
     }]},
-    rattanTable:{view:62},balcony:{view:63},office2:{view:64}
+    rattanTable:{view:62,components:[onTable(home,'rattanTable')]},balcony:{view:63,components:[onTable(home,'balcony')]},
+    office1:{components:[onTable(home,'office1')]},office2:{view:64,components:[onTable(home,'office2')]}
   }
   const labels=new Map(data.list.map(o=>[o.id,o.name]))
   for(const {id,name,pose} of depotSeats){

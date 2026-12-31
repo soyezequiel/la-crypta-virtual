@@ -13,11 +13,16 @@ export function validBody(value) {
     Math.abs(Math.hypot(...value.q)-1)<.01 && ['free','held','rest','home','stored','broken'].includes(value.mode)
 }
 export function applyBody(body,value,remote=false) {
-  body.group.position.fromArray(value.p)
-  body.group.quaternion.fromArray(value.q)
+  if((body.table||body.food)&&value.mode==='home'){
+    body.group.position.copy(body.home)
+    body.group.quaternion.copy(body.rotation)
+  }else{
+    body.group.position.fromArray(value.p)
+    body.group.quaternion.fromArray(value.q)
+  }
   if(body.chair)body.concealed=value.mode==='stored'&&value.concealed===true
   body.mode = remote ? 'remote' : value.mode
-  body.group.visible=!['broken','stored'].includes(value.mode)
+  body.group.visible=!['broken','stored'].includes(value.mode)&&!(body.stowed&&value.mode==='home')
   body.velocity.setScalar(0)
   body.spin.setScalar(0)
   body.area = null
@@ -56,24 +61,48 @@ export function share(lab) {
     wake()
   }
   for (const door of doors.list) register(ids.get(door),{
-    read:()=>door.open,
+    movingDoor:true,
+    busy:()=>doors.drag?.door===door,
+    read:()=>doors.drag?.door===door?{open:door.open,stop:door.t,at:Date.now()}:door.open,
     valid:(v,_,e)=>typeof v==='boolean' || typeof v?.open==='boolean' &&
-      Number.isSafeInteger(v.at) && Math.abs(v.at-e.created_at*1000)<2000,
+      (v.stop===undefined||Number.isFinite(v.stop)&&v.stop>=(door.parts[0].id==='kitchen'?-1:0)&&v.stop<=1) &&
+      Number.isSafeInteger(v.at) && (!e||Math.abs(v.at-e.created_at*1000)<2000),
     write(v,_,event){
+      if(doors.drag?.door===door)doors.drag=null
+      door.pressTarget=door.coast=0
+      door.pushed=false
+      // Old grouped events predate leaf IDs. A newer independent event
+      // on the other leaf always wins over a legacy group snapshot.
+      if(event&&door.legacyId&&!v.leaf&&!log.head(ids.get(door.twin))){
+        door.twin.stop=v.stop
+        door.twin.open=typeof v==='boolean'?v:v.open
+      }
+      door.stop=v.stop
       door.open=typeof v==='boolean'?v:v.open
       door.blocked=false
       const now=lab.environment?.peerTime(event?.pubkey)??Date.now()
       door.lastMotion=event?performance.now()-Math.max(0,now-v.at||0):undefined
     }
   })
+  for(const control of game.home?.controls??[]){
+    const id=ids.get(control)
+    register(id,{
+      fixedControl:true,motion:!!control.resettable,
+      read:()=>control.initial,
+      valid:control.valid,
+      write:value=>control.apply(value)
+    })
+    control.commit=value=>log.commit(id,value)
+  }
   function addBody(body) {
     register(ids.get(body),{
       motion:true,
-      read:()=>({...poseOf(body),volume:body.liquid?.volume,...(body.concealed?{concealed:true}:{})}),
+      read:()=>({...poseOf(body),volume:body.liquid?.volume,...(body.roast?{roast:body.roast.read()}:{}),...(body.concealed?{concealed:true}:{})}),
       valid:(v,author,event)=>validBody(v) && (v.mode!=='broken'||!!body.parts) &&
         (!v.concealed||body.chair&&v.mode==='stored'&&lab.admin?.canConceal(author,v.avatar,event?.created_at)) &&
-        (!body.liquid || Number.isFinite(v.volume) && v.volume>=0 && v.volume<1),
-      write(value,remote) {
+        (!body.roast||body.roast.valid(v.roast)) &&
+        (!body.liquid || body.mug&&v.volume===undefined || Number.isFinite(v.volume) && v.volume>=0 && v.volume<1),
+      write(value,remote,event,author) {
         if (bottles.held === body) bottles.disown()
         if (body.liquid) body.liquid.volume=value.volume
         if (body.mode==='broken' && value.mode!=='broken') body.reassemble?.()
@@ -83,6 +112,7 @@ export function share(lab) {
           body.onHit?.(9,'stone')
         }
         applyBody(body,value,remote)
+        body.roast?.write(value.roast,lab.environment?.peerTime(event?.pubkey??author))
       }
     })
   }
@@ -91,6 +121,9 @@ export function share(lab) {
   life.add(()=>{
     lab.disconnecting=true
     delete doors.onIntent
+    delete doors.reserve
+    delete doors.canPush
+    for(const control of game.home?.controls??[])delete control.commit
     delete bottles.reserve
     lab.ready=lab.resync=lab.message=null
   })
@@ -139,13 +172,19 @@ export function share(lab) {
     return log.commit(id,value,lease.previous)
   }
   bottles.reserve = body => begin(ids.get(body))
+  doors.reserve=door=>begin(ids.get(door))
+  doors.canPush=door=>!leases.has(ids.get(door))
   doors.onIntent = door => {
+    const id=ids.get(door)
+    const value={open:door.open,at:Date.now(),...(door.legacyId?{leaf:true}:{}),...(door.stop==null?{}:{stop:door.stop})}
     door.lastMotion=performance.now()
-    if (!log.commit(ids.get(door),{open:door.open,at:Date.now()})) door.open = !door.open
+    return leases.has(id)?finish(id,value):log.commit(id,value)
   }
   function receiveMove(peer,m) {
     const adapter = adapters.get(m.id)
-    if (!adapter?.motion || lab.flights?.has(m.id) || m.generation !== log.generationFor(m.id) || m.previous !== log.head(m.id) ||
+    if(adapter?.fixedControl)return
+    if (adapter?.movingDoor && (!Number.isFinite(m.value?.stop)||m.value.mode!==undefined))return
+    if ((!adapter?.motion&&!adapter?.movingDoor) || lab.flights?.has(m.id) || m.generation !== log.generationFor(m.id) || m.previous !== log.head(m.id) ||
         !Number.isSafeInteger(m.sequence) || !adapter.valid(m.value,peer.account)) return
     const held = leases.get(m.id)
     if (objects.get(m.id)?.mode==='broken') return
@@ -168,7 +207,16 @@ export function share(lab) {
     for (const [id,lease] of leases) {
       if (lease.owner !== peer.id) continue
       leases.delete(id)
-      if (lab.disconnecting) continue
+      if (lab.disconnecting)continue
+      const adapter=adapters.get(id)
+      if(adapter?.movingDoor){
+        // A grip preview has no signed release if its owner disconnects.
+        // Return to the last confirmed angle, as a late joiner would.
+        const event=log.events.get(log.head(id))
+        adapter.write(event?JSON.parse(event.content).value:original.get(id),false,event)
+        refresh()
+        continue
+      }
       // One successor resumes simulation. The others keep the last sample
       // until the successor sends its first motion or times out.
       const next=[identity.session,...[...mesh.peers.values()].filter(p=>p.id!==peer.id &&
@@ -244,6 +292,7 @@ export function share(lab) {
           body.sync?.()
         }
       } else lease.anchor=null
+      if(adapter.movingDoor&&!adapter.busy()){leases.delete(id);continue}
       const value = adapter.read()
       const last=lease.frame?.value
       if (last?.action && last.mode===value.mode) continue

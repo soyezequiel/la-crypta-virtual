@@ -43,7 +43,13 @@ function entry(scene,home,art){
      return v>threshold?threshold-.42*(v-threshold):v
    }
    const plane=panel(.381,h,550,219,panels[j],protect).rotateX(-.055)
-   add(plane,[x,-.014,h/2],0xffffff,0,art)
+   const frame=fixture(scene,home,'Foto del zaguán',[0,0,0],0,1,[2,1.8,1.62],[1.49,1.03,.61])
+   frame.add(plane,[0,0,0],0xffffff,0,art)
+   const group=new T.Group()
+   group.position.set(9.905,2.085-x,4.601+h/2);group.rotation.z=-pi/2
+   frame.build(group);scene.add(group)
+   home.frames??=[]
+   home.frames.push({group,origin:group.position.clone(),progress:0})
  }
  for(const [x,w,h,rotation,points] of [[-.057,.278,.226,.021,[212,149,299,149,212,211,300,211]],
    [.364,.237,.266,-.11,[374,130,441,129,373,211,440,214]]]){

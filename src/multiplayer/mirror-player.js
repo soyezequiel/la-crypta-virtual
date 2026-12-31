@@ -30,7 +30,7 @@ export function mirrorPlayer(game,view,scene,firstPerson=false) {
       if (request!==token) return result.dispose()
       if(firstPerson){
         result.body.traverse(node=>{if(node.isSkinnedMesh)handMesh=node})
-        showArm=armView(handMesh,handMesh.skeleton)
+        showArm=armView(handMesh,handMesh.skeleton,game.xrArms)
       }
       pending=false
       character=result
@@ -64,6 +64,7 @@ export function mirrorPlayer(game,view,scene,firstPerson=false) {
     root.sitting=sitting
     root.crouch=crouch
     root.position.z+=.62*crouch-1.56
+    if(tracked&&!sitting)root.position.z=walker.groundEye-1.56+walker.lift
     if (down) root.position.z=walker.level/25-.4+.23*down
     root.rotation.set(-down*1.5,0,down?-lab.fallYaw:-(walker.seated?.yaw??walker.yaw),'ZXY')
     bounds.center.set(0,0,.92).applyQuaternion(root.quaternion).add(root.position)
@@ -87,11 +88,11 @@ export function mirrorPlayer(game,view,scene,firstPerson=false) {
     showArm?.(gesture?.left,!!tracked?.left&&!!tracked?.right)
     visible=true
     const walking=walker.velocity.lengthSq()>.003
-    const interval=gesturing ? 16 : lab?.voice?.track?.enabled ? 32 : 80
+    const interval=gesturing ? 16 : lab?.voice?.track?.enabled||game.state?.microphone?.mirror ? 32 : 80
     if (!firstPerson && !timer) timer=setTimeout(()=>{timer=null;wake()},interval)
     if (!gesturing && !changed && !turned && !bending && !walking && !down && now-last<interval && !walker.settling && !walker.lift) return false
     last=now
-    const distance=view.position.distanceTo(position),audio=lab?.voice?.local
+    const distance=view.position.distanceTo(position),audio=lab?.voice?.local??game.state?.microphone?.local
     batch.start()
     let animated=false
     if (character) animated=character.update(root,distance,walking,down,walker.yaw,now,reflected,audio)

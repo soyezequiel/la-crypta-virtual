@@ -11,10 +11,12 @@ for source in sorted(cache.glob("*.blend")):
     graph = bpy.context.evaluated_depsgraph_get()
     vertices = {}
     triangles = {"body": bytearray(), "glass": bytearray()}
+    panels = {}
     for original in bpy.context.scene.objects:
         if original.type != "MESH" or original.hide_render:
             continue
         obj = original.evaluated_get(graph)
+        starts = [len(a) // 4 for a in triangles.values()]
         mesh = obj.to_mesh()
         matrix = obj.matrix_world
         normals = matrix.to_3x3().inverted().transposed()
@@ -50,7 +52,15 @@ for source in sorted(cache.glob("*.blend")):
                                      *tint, surface + (16 if wheel else 0))
                 index = vertices.setdefault(packed, len(vertices))
                 triangles["glass" if glass else "body"].extend(struct.pack("<I", index))
+        part = original.name.replace("Mirror_Side_", "Door_")
+        if part.startswith(("Door_Left_", "Door_Right_", "Interior_Static", "Steering_Wheel")):
+            ranges = panels.setdefault(part, [[], []])
+            for offsets, start, data in zip(ranges, starts, triangles.values()):
+                end = len(data) // 4
+                if end > start:
+                    offsets.append([start, end])
         obj.to_mesh_clear()
+    source.with_suffix(".panels").write_text(json.dumps(panels))
     source.with_suffix(".vertices").write_bytes(b"".join(vertices))
     for group, indices in triangles.items():
         source.with_suffix("." + group).write_bytes(indices)

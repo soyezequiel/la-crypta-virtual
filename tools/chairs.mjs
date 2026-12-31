@@ -176,7 +176,7 @@ try{
          return {count:used.size,missed:[...bottles.seats.all.keys()].filter(id=>!used.has(id))}
        })
        console.log('Plazas de muebles',fixed)
-       assert.deepEqual(fixed,{count:30,missed:[]})
+       assert.deepEqual(fixed,{count:32,missed:[]})
      }
      console.log(mobile?'Touch OK':'Desktop OK')
      assert.deepEqual(errors,[])

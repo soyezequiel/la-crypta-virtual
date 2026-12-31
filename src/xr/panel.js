@@ -103,14 +103,70 @@ export function panel(game){
   const up=new T.Vector3(0,1,0),local=new T.Ray(),inverse=new T.Matrix4()
   const {camera,walker,state}=game
   const actions=[
-    ['Volver','close'],['Micrófono','mic'],['Saltar','jump'],
+    ['Volver','close'],['Micrófono','mic'],['Ajustar manos','fit'],
     ['Sentarme','sit'],['Agacharme','crouch'],['Devolver','return'],
     ['Saludar','wave'],['Chocar manos','highFive'],['Ahora no','skipFive'],
-    ['Tomar café','sip'],['Soltar','drop'],['Lanzar','quick-throw'],
+    ['Tomar café','sip'],['Soltar','drop'],['Giro','turn'],
     ['Recentrar','center'],['Zap','coin'],['Salir de VR','exit']
   ]
-  let open=false,hover=-1,previous='',start,places,page=0
-  let buttons=actions
+  const restore=[['Restablecer objetos','confirmObjects'],['',''],['Cancelar','back']]
+  const diagnostics=[['Actualizar','stats'],['',''],['Volver','back']]
+  let report
+  const restoreSolo=[['Restablecer objetos','confirmSolo'],['',''],['Cancelar','back']]
+  const solo=()=>{
+    const lab=game.multiplayer
+    return !!game.resetLocal&&!lab?.identity&&!lab?.mesh&&!lab?.shared&&!lab?.xrAccess?.pending&&!signing
+  }
+  const localVoice=[['Activar mic. local','enableMirror'],['',''],['Cancelar','back']]
+  const allowed=()=>{
+    const lab=game.multiplayer
+    return !!(lab?.identity&&lab.admin?.canRestore(lab.identity.account))
+  }
+  let restoring=false,revision=0
+  async function restoreAll(){
+    const lab=game.multiplayer,life=lab?.lifecycle,owner=lab?.identity
+    if(restoring||!allowed()||life?.closed){status='Sin permiso para restablecer objetos';return}
+    restoring=true
+    status='Confirmá con la cuenta autorizada'
+    const current=++revision
+    try{
+      const ok=await lab.admin.act('objects')
+      if(current===revision&&!life?.closed&&lab.identity===owner)
+        status=ok?'Objetos restablecidos':'Revisá los permisos de tu cuenta'
+    }catch{if(current===revision)status='No se pudo firmar el cambio'}
+    finally{
+      if(current===revision){
+        restoring=false
+        access?.cancelApproval?.()
+        buttons=actions
+        previous=''
+      }
+    }
+  }
+  const offsets=[['Acercar','0-'],['Alejar','0+'],['Volver','back'],
+    ['Bajar','1-'],['Subir','1+'],['Restablecer','resetFit'],
+    ['Hacia adentro','2-'],['Hacia afuera','2+'],['Inclinar ↑','3+'],
+    ['Inclinar ↓','3-']]
+  const fit=[0,1,2,3].map(i=>T.MathUtils.clamp(Number(localStorage.getItem('crypta.xr.fit'+i))||0,-8,8))
+  let turnMode=Number(localStorage.getItem('crypta.xr.turn'))||0
+  let open=false,hover=-1,previous='',places,page=0
+  const access=game.multiplayer?.xrAccess
+  const account=[['Nostr · app','byPhone'],['Invitado','guest'],['Volver','back']]
+  let signing=false,status='',buttons=actions
+  function join(){
+    if(!open)toggle()
+    places=null
+    buttons=account
+    status=''
+    if(access?.extension)account[3]=['Nostr · extensión','extension']
+    previous=''
+  }
+  function cancel(){
+    if(signing)access.cancel()
+    if(restoring){revision++;restoring=false;access?.cancelApproval?.()}
+    signing=false
+    status=''
+  }
   function browse(step){
     if(!places)places=state.xrPlaces()
     const pages=Math.ceil(places.length/12)
@@ -122,14 +178,17 @@ export function panel(game){
     previous=''
   }
   function toggle(){
+    cancel()
     open=!open
     places=null
     page=0
     buttons=actions
     hover=-1
+    if(import.meta.env.MODE==='director'&&state.director.active)buttons=state.director.buttons()
     if(open){
       plane.quaternion.setFromEuler(new T.Euler(Math.PI/2-.13,0,-walker.yaw,'ZXY'))
-      plane.position.set(0,0,-1.15).applyQuaternion(plane.quaternion).add(camera.position)
+      plane.scale.setScalar(.74)
+      plane.position.set(0,0,-.66).applyQuaternion(plane.quaternion).add(camera.position)
     }
   }
   function box(x,y,w,h,r,color){
@@ -145,13 +204,16 @@ export function panel(game){
     ctx.font='600 '+size+'px system-ui'
     ctx.fillText(label,x,y,width)
   }
-  function update(pointer,prompt,now,hands){
-    start??=now
+  function update(pointer,target,hands){
     const joined=!!game.multiplayer?.identity
+    if(buttons===restoreSolo&&!solo()){buttons=actions;previous=''}
+    if(buttons===account&&joined){buttons=actions;signing=false;previous=''}
+    const code=(signing||restoring)&&access?.code
     const mic=state.microphone
     const live=!!mic.track?.enabled
     const voice=mic.error?'Revisar micrófono':live?'Micrófono activo':mic.mode==='open'?'Esperando permiso':'Micrófono apagado'
-    const presence=document.getElementById('presence')?.textContent||'Explorando a solas'
+    let presence=document.getElementById('presence')?.textContent||'Explorando a solas'
+    if(import.meta.env.MODE==='director'&&state.director.active)presence=state.director.hint()
     const notice=document.querySelector('#gestures [role=status]:not([hidden])')?.textContent
     hover=-1
     let distance=pointer?.distance??1.45
@@ -162,13 +224,16 @@ export function panel(game){
         distance=-local.origin.z/local.direction.z
         const x=(local.origin.x+local.direction.x*distance+.5)*1024-44
         const y=(.375-local.origin.y-local.direction.y*distance)*1024-175
-        if(x>=0&&x<948&&y>=0&&y<465&&x%316<302&&y%93<81)hover=Math.floor(y/93)*3+Math.floor(x/316)
+        hover=buttonAt(x,y)
+        distance*=plane.scale.x
       }
     }else if(!open){
+      plane.scale.setScalar(1)
       plane.quaternion.copy(camera.quaternion)
       plane.position.set(0,-.128,-1.14).applyQuaternion(camera.quaternion).add(camera.position)
     }
-    cursor.visible=beam.visible=!!pointer
+    beam.visible=!!pointer&&open
+    cursor.visible=!!pointer&&(open||target)
     if(pointer){
       const {ray}=pointer
       distance=Math.min(5.8,distance)
@@ -177,37 +242,87 @@ export function panel(game){
       ray.at((distance+start)*.5,beam.position)
       beam.quaternion.setFromUnitVectors(up,ray.direction)
       beam.scale.y=distance-start
-      const hit=open?hover>=0:!!prompt
+      const hit=open?hover>=0:target
       cursor.material.color.setHex(hit?0x6dffcf:0xffbe75)
       cursor.scale.setScalar(distance*(hit?1.15:.72))
     }
-    const hint=hands?'Pinza derecha para usar · Izquierda para menú o mantené para caminar':
-      'Gatillo para usar · B menú · A salto · X asiento · Y micrófono'
-    const label=notice||prompt||(now-start<9000?hint:'')
-    const bar=joined&&(live||mic.error||now-start<9000||mic.mode==='open')?voice:''
+    let hint=hands?'Pinza derecha para usar · Izquierda para menú o mantené para caminar':
+      'B abre el menú · Gatillo para usar · Mantené el agarre para sostener'
+    let label=notice||''
+    if(import.meta.env.MODE==='director'&&state.director.active)hint='Gatillo para elegir · X para cerrar'
+    if(import.meta.env.MODE==='director'&&!state.director.active)hint='B · Modo Director   /   Y · Menú del juego'
+    if(import.meta.env.MODE==='director'&&state.director.active)label=state.director.hint()
+    const bar=mic.error?voice:''
     plane.visible=!!(open||label||bar)
     const invite=document.querySelector('#gestures button:nth-child(3):not([hidden])')
-    const key=[open,hover,label,bar,presence,hands,walker.seated?.id,walker.crouchLocked,joined,!!invite].join('|')
+    const key=[open,hover,live,signing,restoring,allowed(),solo(),mic.mirror,status,!!code,signing&&access.status,label,bar,presence,hands,walker.seated?.id,walker.crouchLocked,joined,!!invite].join('|')
     if(key===previous)return
     previous=key
     ctx.clearRect(0,0,1024,768)
     if(open){
       box(8,8,1008,752,52,'#151311f5')
-      text(places?'Lugares':'La Crypta',512,65,53)
-      text(places?(page+1)+' / '+Math.ceil(places.length/12):presence,512,126,29,'#f4bc79')
-      actions[1][0]=joined?(live?'Silenciar':'Activar mic.'):'Entrar en grupo'
+      text(buttons===account?'Entrar en grupo':places?'Lugares':'La Crypta',512,65,53)
+      text(buttons===account?'Micrófono apagado al entrar':places?(page+1)+' / '+Math.ceil(places.length/12):presence,512,126,29,'#f4bc79')
+      actions[1][0]=joined?(live?'Silenciar':'Activar mic.'):'Grupo / Nostr'
+      if(import.meta.env.MODE==='director')actions[1]=['Modo Director','director:start']
+      actions.length=15
+      if(!joined)actions[15]=mic.mirror?['Apagar mic. local','mirror']:['Voz en espejo','mirror']
+      else if(allowed())actions[15]=['Restablecer objetos','restore']
+      if(solo())actions[16]=['Restablecer objetos','restoreSolo']
+      if(game.xrMetrics)actions[17]=['Rendimiento','stats']
       actions[3][0]=walker.seated?'Levantarme':'Sentarme'
       actions[4][0]=walker.crouchLocked?'Pararme':'Agacharme'
+      actions[11][0]=['Giro 30°','Giro continuo','Giro apagado'][turnMode]
       actions[7][0]=invite?'Aceptar':'Chocar manos'
       actions[8]=invite?['Ahora no','skipFive']:['Lugares','places']
       buttons.forEach(([name],i)=>{
+        if((signing||restoring)&&i!==2||!name)return
         const x=44+i%3*316,y=175+Math.floor(i/3)*93
         const focused=i===hover
         box(x,y,302,81,22,focused?'#ffcc8e':'#342e28')
         text(name,x+151,y+40,32,focused?'#191410':'#fff4e0',271)
       })
-      text(notice||hint,512,681,27,'#fff4e0')
-      text(hands?'Cerrá la pinza sobre una opción':'Palanca izquierda para caminar · Derecha para girar o regular el tiro',512,720,25,'#e0c5a5')
+      if(buttons===diagnostics){
+        const {appFPS,hz,assumedHz,ms,perEye,world,reflections,scale,gpu,lastGrab}=report
+        const tris=world[1]+reflections.reduce((total,r)=>total+(r.triangles||0),0)
+        text(appFPS+' FPS  ·  '+hz+' Hz'+(assumedHz?' estimados':''),512,323,50,'#ffcc8e')
+        text(perEye.join(' × ')+' por ojo   ·   Escala '+Math.round(scale*100)+' %',512,399,34)
+        text('CPU p95  '+ms.cpu.p95+' ms'+(gpu?'   ·   GPU p95  '+gpu.p95+' ms':''),512,462,32)
+        text((tris/1e6).toFixed(2)+' M de triángulos con reflejos',512,522,32)
+        text('Último agarre  ·  '+(lastGrab?.candidate||'Sin objeto'),512,596,29,'#ffcc8e',910)
+        text('La lectura resume hasta 360 fotogramas recientes.',512,687,27)
+      }else if(buttons===restore||buttons===restoreSolo||buttons===localVoice){
+        if(code){
+          ctx.imageSmoothingEnabled=false
+          ctx.drawImage(code,312,268,400,400)
+          ctx.imageSmoothingEnabled=true
+        }else if(buttons===restore||buttons===restoreSolo){
+          text(buttons===restore?'Afecta a todos los visitantes':'Solo en esta visita local',512,347,42,'#ffcc8e')
+          text('Suelta los objetos en mano, devuelve los demás a su lugar',512,434,30,'#fff4e0',913)
+          text('y repara los rotos. Las puertas y la partida se conservan.',512,488,30,'#fff4e0',913)
+        }else{
+          text('Tu boca acompaña el volumen de tu voz.',512,335,37)
+          text('El micrófono solo se usa en este visor.',512,414,32)
+          text('No se graba ni se transmite tu voz.',512,464,32,'#ffcc8e')
+        }
+        text(status,512,708,28,'#ffcc8e',905)
+      }else if(buttons===offsets){
+        text('Inclinación '+(fit[3]*3)+'°',512,590,34)
+        text('Avance '+fit[0]+' cm     Altura '+fit[1]+' cm     Separación por mano '+fit[2]+' cm',512,655,30,'#ffcc8e')
+      }else if(buttons===account){
+        if(code){
+          ctx.imageSmoothingEnabled=false
+          ctx.drawImage(code,326,268,372,372)
+          ctx.imageSmoothingEnabled=true
+        }
+        text(signing?access.status:status||'Elegí cómo entrar a la casa compartida',512,signing?674:460,30,'#ffcc8e',932)
+        text(signing?'Volver cancela el ingreso':'Con Nostr · app, escaneá el QR desde la vista transmitida del visor.',512,715,25,'#fff4e0',932)
+      }else{
+        if(buttons.length<=15)text(notice||status||hint,512,681,27,'#fff4e0')
+        if(import.meta.env.MODE==='director'&&!state.director.active)text(hint,512,731,25,'#e0c5a5',910)
+        if(import.meta.env.MODE!=='director')
+          text(status||mic.error||(hands?'Tocá con el índice o hacé pinza':'Tocá con el índice · A salto · X asiento · Y grupo o micrófono'),512,buttons.length>15?731:720,25,'#e0c5a5',910)
+      }
     }else{
       if(label){
         box(14,584,996,86,36,'#171410ed')
@@ -220,11 +335,84 @@ export function panel(game){
     }
     map.needsUpdate=true
   }
+  const tip=new T.Vector3()
+  function buttonAt(x,y){
+    if(x<0||x>=948||y<0||y>=558||x%316>=302||y%93>=81)return -1
+    const i=Math.floor(y/93)*3+Math.floor(x/316)
+    return buttons[i]?.[1]&&(!signing&&!restoring||i===2)?i:-1
+  }
+  function touch(left,right){
+    // Require a fresh crossing from in front, including after a page
+    // change. Holding a fingertip against the glass must not repeat.
+    if(!open){left.inFront=right.inFront=false;return}
+    for(const hand of [right,left]){
+      if(!hand.visible){hand.inFront=false;continue}
+      tip.copy(hand.indexTip).applyMatrix4(inverse)
+      if(tip.z>.06)hand.inFront=true
+      if(!hand.inFront||tip.z>.012)continue
+      hand.inFront=false
+      const i=buttonAt((tip.x+.5)*1024-44,(.375-tip.y)*1024-175)
+      if(i>=0&&tip.z>-.09){hover=i;return hand}
+    }
+  }
   function select(){
     const action=buttons[hover]?.[1]
+    hover=-1
+    if(action==='mic'&&!game.multiplayer?.identity)return join()
+    if(action==='stats'&&game.xrMetrics){
+      report=game.xrMetrics.report()
+      buttons=diagnostics
+      previous=''
+      return
+    }
+    if(buttons===account&&action&&action!=='back'){
+      if(!access){status='Visita compartida no disponible en esta sala';return}
+      signing=true
+      access.start(action)?.then(()=>{
+        if(signing&&!access.pending){status=access.status;signing=false}
+      })
+      return
+    }
+    if(action==='mirror'&&!game.multiplayer?.identity){
+      if(state.microphone.mirror)state.microphone.stopMirror()
+      else buttons=localVoice
+      status='';previous=''
+      return
+    }
+    if(action==='enableMirror'){
+      if(!game.multiplayer?.identity)state.microphone.toggleMirror()
+      buttons=actions;previous=''
+      return
+    }
+    if(action==='restoreSolo'&&solo()){buttons=restoreSolo;status='';previous='';return}
+    if(action==='confirmSolo'){
+      status=solo()&&game.resetLocal()!==false?'Objetos restablecidos':'El modo local ya no está disponible'
+      buttons=actions;previous=''
+      return
+    }
+    if(action==='restore'&&allowed()){buttons=restore;status='';previous='';return}
+    if(action==='confirmObjects'){void restoreAll();return}
+    if(action==='fit'){buttons=offsets;previous='';return}
+    if(buttons===offsets&&action&&action!=='back'){
+      if(action==='resetFit')fit.fill(0)
+      else{
+        const i=Number(action[0])
+        fit[i]=T.MathUtils.clamp(fit[i]+(action[1]==='+'?1:-1),-8,8)
+      }
+      fit.forEach((n,i)=>localStorage.setItem('crypta.xr.fit'+i,String(n)))
+      previous=''
+      return
+    }
+    if(action==='turn'){
+      turnMode=(turnMode+1)%3
+      localStorage.setItem('crypta.xr.turn',String(turnMode))
+      previous=''
+      return
+    }
     if(action==='places')return browse(0)
     if(action==='next'||action==='prev')return browse(action==='next'?1:-1)
     if(action==='back'){
+      cancel()
       places=null
       buttons=actions
       previous=''
@@ -232,9 +420,11 @@ export function panel(game){
     }
     return action
   }
-  return {overlay,toggle,update,select,showVisitors:()=>labels.update(open),
-    get open(){return open},
+  return {fit,overlay,toggle,join,update,touch,select,showVisitors:()=>labels.update(open),
+    get turnMode(){return turnMode},get open(){return open},
     dispose(){
+      cancel()
+      state.microphone.stopMirror?.()
       labels.dispose()
       map.dispose()
       for(const mesh of overlay.children){mesh.geometry.dispose();mesh.material.dispose()}

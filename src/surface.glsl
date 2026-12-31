@@ -1,4 +1,5 @@
 uniform sampler2D windowDepth;
+uniform vec2 windowTaps[16];
 uniform bool smoothGrille;
 uniform mat4 windowMatrix;
 uniform mat4 poolInverse;
@@ -9,7 +10,12 @@ uniform vec3 boxes[60],sunDir,stageLamp;
 uniform vec4 firePoint,gravelCover;
 uniform vec3 candleCenters[5];
 uniform sampler2D tiles,flag;
-uniform float rowCut,night,party,neon,fireHeat;
+uniform float rowCut,party,neon,fireHeat;
+#ifdef XR_DAYLIGHT
+const float night=0.;
+#else
+uniform float night;
+#endif
 uniform float openings[3];
 varying vec3 restP;
 flat varying vec2 rot;
@@ -63,12 +69,11 @@ float windowLight(vec3 p,vec3 n){
   if(any(greaterThan(abs(q.xy-.5),vec2(.49))))return 0.;
   float sum=0.;
   float spread=.00024+.00095*p.y;
-  vec2 off=vec2(1,0);
+  #pragma unroll_loop_start
   for(int i=0;i<16;i++){
-    float radius=sqrt((float(i)+.1)/16.)*spread;
-    sum+=step(q.z-.00042,textureLod(windowDepth,q.xy+off*radius,0.).r);
-    off=mat2(-.737,.676,-.676,-.737)*off;
+    sum+=step(q.z-.00042,textureLod(windowDepth,q.xy+windowTaps[i]*spread,0.).r);
   }
+  #pragma unroll_loop_end
   return sum/16.*smoothstep(.22,.46,p.y)*(1.-smoothstep(7.,9.,p.y));
 }
 void main(){
@@ -180,6 +185,18 @@ void main(){
     gi=12.*enc*enc*enc;
   }
   if(b.w>.5)gi=max(gi,vec3(.23,.29,.21));
+  // Neither room receives spill from the service rooms, cellar or landing.
+  // Stay within the kitchen window trim and clear of the west wall wash.
+  // Keep parquet, movable table, mantel and dynamic lighting shared.
+  float office=0.,wash=0.;
+  bool lounge=p.x>.38&&p.x<6.1&&p.y>3.46&&p.y<13.09&&p.z<6.;
+  bool kitchen=p.x>6.5&&p.x<10.2&&p.y>13.13&&p.y<17.29&&p.z<5.94;
+  bool central=!movingSurface&&!stageSurface&&p.z>3.02&&mat!=72&&(lounge||kitchen);
+#if !defined(FOLIAGE)
+  if(mat==162)emission*=2.;
+  if(mat==83||mat==6)rough=.21;
+#endif
+  if(!central){
   if(!insideOnly){
     if(mat>=29&&mat<=36&&p.y>18.3){
       float blade=smoothstep(1.341,1.39,p.z);
@@ -217,9 +234,9 @@ void main(){
   // Rebalance the artificial fill in the two rear rooms against the video.
   // Keep incident daylight at the opening and the cold reflection on the floor.
   float rear=smoothstep(6.32,6.65,p.x)*(1.-smoothstep(10.05,10.5,p.x));
-  float office=rear*smoothstep(10.7,11.5,p.y)*(1.-smoothstep(14.40,14.92,p.y))
+  office=rear*smoothstep(10.7,11.5,p.y)*(1.-smoothstep(14.40,14.92,p.y))
                *smoothstep(5.95,6.08,p.z)*(1.-smoothstep(8.22,8.8,p.z));
-  float wash=rear*smoothstep(11.7,13.,p.y)*(1.-smoothstep(16.4,17.34,p.y))
+  wash=rear*smoothstep(11.7,13.,p.y)*(1.-smoothstep(16.4,17.34,p.y))
              *(1.-smoothstep(2.54,3.,p.z));
   float service=smoothstep(7.85,8.45,p.x)*smoothstep(10.4,11.24,p.y)
                 *(1.-smoothstep(12.25,13.12,p.y))*smoothstep(.8,2.,p.z)*(1.-smoothstep(5.5,6.,p.z));
@@ -229,7 +246,6 @@ void main(){
   gi*=mix(vec3(1.),vec3(.24,.32,.44),wash);
   gi*=mix(vec3(1.),vec3(.33,.39,.49),office);
   if(mat==158&&office>.95)emission=vec3(.048,.052,.06);
-  if(mat==162)emission*=2.;
   // The soot layer absorbs most of the spill from the laundry room.
   if(mat==72){
     vec3 delta=vec3(9.11,13.55,2.26)-p;
@@ -240,7 +256,6 @@ void main(){
   }
   if((mat==9||mat==83)&&p.z>3.56&&p.z<3.9&&p.y>7.3&&p.y<7.73&&p.x>9.34&&p.x<9.95)
     gi=max(gi,vec3(.16,.115,.079));
-  if(mat==83||mat==6)rough=.21;
   // The outer corner was formerly shaded by the tall return. Restore
   // diffuse daylight, tapering under the projecting stone course.
   if(mat==73 && p.x>6.42 && p.x<6.84 && p.y>14.65 && p.y<15.15 && p.z>6.47 && p.z<8.49){
@@ -378,6 +393,7 @@ void main(){
       base=vec3(.886,.862,.821);
     }
   }
+  }
 #if !defined(FOLIAGE)
   // Diagonal basket parquet in the vestibule and continuous oak chevrons after the sill.
   if(mat>=126&&mat<=132&&p.z>3.06&&p.z<8.){
@@ -460,6 +476,7 @@ void main(){
   }
 #endif
   bool lateral=false;
+  if(!central){
   if(movingSurface){
     bool portal=restP.x>8.73&&restP.x<8.86&&restP.y<1.78&&restP.z>3.38;
     lateral=restP.x>2.99&&restP.x<3.11&&restP.y>1.68&&restP.y<2.62&&restP.z<2.1;
@@ -617,6 +634,7 @@ void main(){
       }
     }
   }
+  }
   #ifndef PANE
   // Replace the baked planter footprints on the tiles under the grill.
   if(mat>=153&&mat<=157&&abs(p.z-1.37)<.012&&p.x>5.12&&p.x<6.26&&p.y>15.7&&p.y<18.3){
@@ -658,16 +676,22 @@ void main(){
   vec3 spec=F*env*(1.-rough*.72)*sqrt(ao)*1.35;
   vec3 color=base*(1.-metal)*(1.-F)*(gi+.003)+spec+emission;
   // GGX highlight gated by the irradiance of the sunlit surface
-  vec3 H=normalize(V+sunDir);
-  float nh=max(dot(n,H),0.),nl=max(dot(n,sunDir),0.);
-  float a2=pow(rough,4.),den=1.+nh*nh*(a2-1.);
-  float k=(rough+1.)*(rough+1.)*.125;
-  float vis=.25/((nv*(1.-k)+k)*(nl*(1.-k)+k));
-  float shaft=!outsideOnly&&nl>0.&&night<1.?windowLight(p,n):0.;
-  vec3 key=vec3(15.,10.,5.9)*(1.-night);
-  color+=key*shaft*base*nl*(1.-metal)/PI;
-  color+=key*max(shaft,smoothstep(1.65,4.,gi.r))*nl*F*vis*a2/(PI*den*den);
-  if(!insideOnly){
+  float nl=max(dot(n,sunDir),0.);
+  if(nl>0.&&night<1.){
+    float shaft=outsideOnly?0.:windowLight(p,n);
+    float highlight=max(shaft,smoothstep(1.65,4.,gi.r));
+    if(highlight>0.){
+      vec3 H=normalize(V+sunDir);
+      float nh=max(dot(n,H),0.);
+      float a2=pow(rough,4.),den=1.+nh*nh*(a2-1.);
+      float k=(rough+1.)*(rough+1.)*.125;
+      float vis=.25/((nv*(1.-k)+k)*(nl*(1.-k)+k));
+      vec3 key=vec3(15.,10.,5.9)*(1.-night);
+      color+=key*shaft*base*nl*(1.-metal)/PI;
+      color+=key*highlight*nl*F*vis*a2/(PI*den*den);
+    }
+  }
+  if(!central&&!insideOnly){
     // Sunlit courtyard seen through the kitchen glass. The original bake
     // had a solid side wall and closed shutters, including on the inner trim.
     if((p.x<6.43&&p.y>13.18)||p.y>17.34){
@@ -690,7 +714,7 @@ void main(){
     }
 #endif
   }
-  if(!outsideOnly){
+  if(!central&&!outsideOnly){
     if(p.z>3.362&&p.z<5.94&&p.x>6.135&&p.x<10.039&&p.y>6.74&&p.y<12.978){
       float hall=smoothstep(6.74,7.554,p.y)*(1.-smoothstep(11.996,12.98,p.y));
       float stair=smoothstep(8.4,10.06,p.y)*smoothstep(7.463,8.413,p.x);
@@ -738,7 +762,7 @@ void main(){
       color=vec3(.56,.514,.443)*(.64+.25*n.y+.16*n.z+.11*base.r);
     }
   }
-  if(!insideOnly){
+  if(!central&&!insideOnly){
     if(p.y>=17.42&&p.y<22.57&&p.x>6.401&&p.x<10.423&&p.z<3.22){
       float sun=smoothstep(17.61,20.7,p.y)*(.26+.51*n.z);
       if(mat==106&&p.x>8.25&&p.z<1.44){
@@ -934,6 +958,16 @@ void main(){
     if(lateral)gl_FragColor=vec4(.881,.886,.781,1.);
   #else
     if(n.z>.65&&distance(cameraPosition,p)<7.)color*=chairShade(p);
+    // Frosted entrance panes. Sample the garden probe through the rippled glass.
+    if((mat==114||mat==115||mat==45)&&p.x>8.77&&p.x<9.74&&p.y>3.29&&p.y<3.32&&p.z>4.70&&p.z<5.57){
+      vec3 through=normalize(vec3(-V.x,max(.2,-V.y),-V.z*.65+.1));
+      vec2 uv=vec2(.5+atan(through.x,through.y)/(2.*PI),.5-asin(through.z)/PI);
+      float ripple=texture(map1,p.xz*3.).r;
+      uv=clamp(uv+.018*(ripple-.5),.02,.98);
+      vec3 garden=textureLod(panos,(vec2(0.,4.)+uv)/vec2(4.,5.),3.3).rgb;
+      color=mix(vec3(.18,.24,.24),min(garden*garden*garden*garden*32.,vec3(1.5)),.66)*mix(1.,.17,night)+.07*env;
+      rough=.44;
+    }
     gl_FragColor=vec4(max(color,vec3(0.)),1.);
     properties=vec4(mat3(viewMatrix)*n,rough);
   #endif

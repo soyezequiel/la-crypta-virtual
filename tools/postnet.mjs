@@ -213,6 +213,16 @@ try{
  await p.waitForSelector('dialog img.board')
  await p.screenshot({path:'review/rankings.jpg'})
  await p.keyboard.press('Escape')
+ // The physical display never opens the browser dialog. Only use our
+ // intercepted LNURL endpoint and locally signed test receipts above.
+ await p.evaluate(()=>{for(const row of [0,0,0,1])crypta.pay.select(row)})
+ await p.waitForFunction(()=>crypta.pay.xrStep==='qr')
+ assert(!await p.evaluate(()=>crypta.pay.active))
+ const receipt=events.at(-1)
+ assert(JSON.parse(receipt.tags[1][1]).tags.some(t=>t[0]==='anon'))
+ broadcast(receipt)
+ await p.waitForFunction(()=>crypta.pay.xrStep==='paid')
+ console.log('Pantalla del postnet, QR y recibo simulado OK')
  assert.deepEqual(errors,[])
  console.log('OK · Alby mock, receipt, duplicate, wrong preimage, cancel, two rankings, serving, pickup, three sips, put down, queue')
  }

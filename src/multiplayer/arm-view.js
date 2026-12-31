@@ -2,10 +2,11 @@ import {BufferGeometry,BufferAttribute} from 'three'
 
 // Extract the two sleeves and hands once. The full skeleton and textures
 // stay shared with the avatar; the index and compact attributes are local.
-export function armView(mesh,skeleton){
+export function armView(mesh,skeleton,sleevesOnly=false){
   const original=mesh.geometry
   const {skinIndex}=original.attributes
-  const arms=skeleton.bones.map(b=>/^(Arm|Elbow|Forearm|Hand|Fingers)[LR]$/.test(b.name)?
+  const joints=sleevesOnly?/^(Arm|Elbow|Forearm)[LR]$/:/^(Arm|Elbow|Forearm|Hand|Fingers)[LR]$/
+  const arms=skeleton.bones.map(b=>joints.test(b.name)?
     (b.name.endsWith('L')?1:0):-1)
   const source=original.index
   const indices=[[],[]],vertices=[],remap=new Map()

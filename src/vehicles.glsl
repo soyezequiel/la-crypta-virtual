@@ -38,6 +38,10 @@ void main(){
   day+=clearcoat*vec3(1.2,1.07,.88)*pow(light,108.);
   day*=mix(vec3(1.),vec3(.48,.56,.67),shadow);
   vec3 col=mix(day,dusk,night)*mix(.31,1.,smoothstep(-.088,.51,wp.z));
+  #ifdef CABIN
+    // Warm overhead courtesy light reveals the seat bolsters and controls.
+    col+=vec3(1.,.82,.62)*(.055+.26*base)*(.55+.45*N.z);
+  #endif
   #ifdef DRIVING
     if(surface==5.)col+=night*vec3(3.2,3.1,2.79);
     if(surface==4.)col+=night*vec3(.7,.012,.008);

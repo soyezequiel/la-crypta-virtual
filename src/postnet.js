@@ -57,7 +57,7 @@ function face(scene,texture,w,h,position,z,tilt){
  scene.add(mesh)
  return mesh
 }
-export function postnet(scene,home,camera,invalidate,onPaid,onZap){
+export function postnet(scene,home,camera,invalidate,onPaid,onZap,sound){
  const base=new T.Vector3(3.338,13.772,4.485),angle=.14,tilt=.48
  const graphite=0x21272c,trim=0x464e57
  const make=(name,p,rot)=>fixture(scene,home,name,p.toArray(),rot,2,[.93,.86,.79],[.49,.39,.3])
@@ -120,15 +120,182 @@ export function postnet(scene,home,camera,invalidate,onPaid,onZap){
   if(nearPos&&ray.ray.distanceToPoint(screen.position)<(event ? .146 : .215))return 'pos'
   if(nearTV&&ray.intersectObject(panel).length)return 'tv'
  }
- import('./zaps').then(({listen})=>listen((rows,live)=>{
+ if(import.meta.env.MODE!=='director')import('./zaps').then(({listen})=>listen((rows,live)=>{
    tops=rows;online=live
    redraw()
- },dialog.confirm,onZap))
+ },item=>{
+   const current=bill
+   dialog.confirm(item)
+   if(current&&current.payment===item.payment&&current.requestId===item.requestId&&current.recipient===item.recipient){
+     reset();step='paid';paint('Zap recibido',['Gracias'])
+     expiry=setTimeout(reset,3200)
+   }
+ },onZap))
  const rest=screen.position.clone(),rotationAtRest=screen.quaternion.clone()
  function move(matrix,angle,hidden=false){
    screen.visible=!hidden
    screen.position.copy(rest).applyMatrix4(matrix)
    screen.quaternion.setFromRotationMatrix(matrix).multiply(rotationAtRest)
  }
- return {move,target,open:dialog.open,get active(){return dialog.active}}
+ // The LCD itself is the XR touch surface. Invoices use the same verified
+ // payment notifications as the desktop terminal, without opening a wallet.
+ const point=new T.Vector3(),contactPoint=new T.Vector3(),normal=new T.Vector3(),plane=new T.Plane()
+ const idle=lcd.image,ctx=idle.getContext('2d'),original=ctx.getImageData(0,0,512,480)
+ let step='idle',person,amount,bill,generation=0,expiry
+ let highlighted=-1,pressedUntil=0,wasDown=false,title='',labels=[]
+ const pointingHands=new Set(),previous=new WeakMap()
+ function draw(contact=false){
+   // Keep the pressed key visible briefly, even after advancing the form.
+   if(!contact&&wasDown&&performance.now()<pressedUntil)return
+   if(step==='idle'){
+     ctx.putImageData(original,0,0)
+     if(highlighted===0){
+       if(wasDown){
+         ctx.fillStyle='#0a2427';ctx.fillRect(30,333,452,112)
+         ctx.fillStyle='#6cd4ac';ctx.fillRect(30,340,452,105)
+         text(ctx,'CONTACTOS   ›',255,412,47,'#103036','center')
+       }
+       ctx.strokeStyle='#fff7cf';ctx.lineWidth=10;ctx.strokeRect(30,wasDown?340:333,452,wasDown?105:112)
+     }
+   }else if(step!=='qr'){
+     ctx.fillStyle='#092528';ctx.fillRect(0,0,512,480)
+     text(ctx,title,256,75,46,mint,'center',490)
+     labels.forEach((row,i)=>{
+       const shift=wasDown&&i===highlighted?7:0
+       ctx.fillStyle=i===highlighted?'#248578':'#174649'
+       ctx.fillRect(6,126+120*i+shift,500,108-shift)
+       text(ctx,row,256,196+i*120+shift,43,paper,'center',480)
+     })
+   }
+   lcd.needsUpdate=true
+ }
+ function paint(heading,keys=[]){
+   title=heading
+   labels=keys
+   highlighted=-1
+   draw()
+ }
+ function reset(){
+   clearTimeout(expiry)
+   generation++
+   step='idle';bill=null;highlighted=-1;pressedUntil=0;wasDown=false
+   ctx.putImageData(original,0,0)
+   lcd.needsUpdate=true
+ }
+ function select(row){
+   if(step==='idle'){
+     step='contacts'
+     paint('Zap anónimo',[contacts[0].name,contacts[1].name,'Cancelar'])
+   }else if(step==='contacts'&&row<2){
+     person=contacts[row]
+     step='amount'
+     paint(person.name,['21 sats','210 sats','1.000 sats'])
+   }else if(step==='amount'&&row<3){
+     amount=[21,210,1000][row]
+     step='confirm'
+     paint(person.name,[amount+' sats','Generar QR','Cancelar'])
+   }else if(step==='confirm'&&row===1){
+     step='wait'
+     paint('Generando QR…')
+     void request(++generation)
+   }else reset()
+ }
+ async function request(id){
+   try{
+     const [{invoice},qr]=await Promise.all([import('./zaps'),import('qrcode')])
+     if(id!==generation)return
+     const next=await invoice(person,amount,null,false)
+     if(id!==generation)return
+     const code=await qr.default.toCanvas(next.pr.toUpperCase(),{margin:4,width:408,errorCorrectionLevel:'M'})
+     if(id!==generation)return
+     bill=next
+     dialog.track(bill)
+     step='qr'
+     ctx.fillStyle='#fff';ctx.fillRect(0,0,512,480)
+     ctx.drawImage(code,52,0)
+     text(ctx,amount+' sats · Cerrar',256,456,36,'#092528','center')
+     lcd.needsUpdate=true
+     expiry=setTimeout(reset,Math.max(0,bill.expires*1000-Date.now()))
+   }catch{
+     if(id===generation){paint('Sin factura',['Volver']);step='error'}
+   }
+ }
+ function rowAt(p,margin=0){
+   const x=p.x/.13*512+256,y=240-p.y/.12*480,extra=margin*4000
+   if(x<6-extra||x>506+extra)return
+   if(step==='idle')return y>=333-extra&&y<=445+extra&&x>=30-extra&&x<=482+extra?0:undefined
+   if(step==='qr')return y>=408-extra&&y<=480+extra?0:undefined
+   if(step==='wait')return
+   for(let i=0;i<labels.length;i++){
+     if(step==='confirm'&&i===0)continue
+     const top=126+120*i
+     if(y>=top-extra&&y<=top+108+extra)return i
+   }
+ }
+ function key(tip,margin=0){
+   if(!screen.visible||tip.distanceToSquared(screen.position)>.04)return
+   screen.worldToLocal(point.copy(tip))
+   if(point.z<-.0001||point.z>.015+margin)return
+   return rowAt(point,margin)
+ }
+ function hover(left,right,disabled){
+   pointingHands.clear()
+   let next=-1,distance=.1
+   for(const hand of [left,right]){
+     if(!hand)continue
+     if(disabled||!screen.visible||!hand.visible||hand.position.distanceToSquared(screen.position)>.13){
+       previous.delete(hand)
+       continue
+     }
+     screen.worldToLocal(point.copy(hand.indexTip))
+     if(point.z<0||point.z>.23||Math.abs(point.x)>.14||Math.abs(point.y)>.14)continue
+     if(!hand.source?.hand)pointingHands.add(hand)
+     const row=rowAt(point)
+     if(row!==undefined&&point.z<distance){distance=point.z;next=row}
+   }
+   if(performance.now()<pressedUntil)return
+   if(highlighted!==next||wasDown){
+     highlighted=next
+     wasDown=false
+     draw()
+   }
+ }
+ function feedback(row,position){
+   sound?.contact('switch',position,.4)
+   pressedUntil=performance.now()+135
+   highlighted=row
+   wasDown=true
+   draw(true)
+ }
+ const crossing=new T.Vector3()
+ function press(hand,margin=0){
+   if(!screen.visible||hand.indexTip.distanceToSquared(screen.position)>.09){previous.delete(hand);return}
+   screen.worldToLocal(point.copy(hand.indexTip))
+   const prev=previous.get(hand)
+   if(!prev){previous.set(hand,point.clone());return}
+   let row
+   if(margin&&Math.abs(point.z)<.015+margin&&Math.abs(point.x)<.065+margin&&Math.abs(point.y)<.06+margin)row=0
+   else if(!margin&&prev.z>.015&&point.z<=.015&&point.z>-.065){
+     crossing.lerpVectors(prev,point,(prev.z-.015)/(prev.z-point.z))
+     row=rowAt(crossing)
+   }
+   prev.copy(point)
+   if(row!==undefined&&!margin){
+     if(performance.now()<pressedUntil)return
+     feedback(row,hand.indexTip)
+   }
+   return row
+ }
+ function xr(target,pointer){
+   if(target!=='pos')return true
+   screen.getWorldDirection(normal)
+   plane.setFromNormalAndCoplanarPoint(normal,screen.position)
+   if(pointer.ray.direction.dot(normal)>=0||performance.now()<pressedUntil)return false
+   const row=pointer.ray.intersectPlane(plane,contactPoint)?key(contactPoint):undefined
+   if(row===undefined)return false
+   feedback(row,contactPoint)
+   select(row)
+   return true
+ }
+ return {move,target,xr,key,select,reset,screens:[screen,panel],pointing:hand=>pointingHands.has(hand),hover,press,get xrStep(){return step},open:dialog.open,get active(){return dialog.active}}
 }

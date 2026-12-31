@@ -1,5 +1,6 @@
 import {createDaylight,sunDirection} from './daylight.js'
 import {clearArchive,clearDepot} from './clear-archive'
+import {cupboardDepth,refitEntrance} from './vestibule.js'
 import {clearBathrooms} from './rear-bathroom'
 import {clearPantry} from './lower-passage'
 import {openLanding} from './stair-opening.js'
@@ -21,6 +22,7 @@ import climbersURL from './climbers.webp'
 import {maps,surfaceFiles,trimPlants} from './house-data'
 import poufs from './patio-poufs.json'
 import {appendDetail} from './motion-detail.js'
+import {bakeHouseLight} from './xr/static-light.js'
 import {MapLoader} from './texture-upload.js'
 import motionURL from './compact/motion.bin?url'
 
@@ -29,6 +31,9 @@ import motionURL from './compact/motion.bin?url'
 const modes=`
 #ifdef FOLIAGE
 const bool insideOnly=false,outsideOnly=true,movingSurface=false,gardenSurface=true,stageSurface=false,onlyLeaves=true;
+#elif defined(STATIC_INTERIOR)
+const bool insideOnly=STATIC_INTERIOR==1,outsideOnly=!insideOnly,gardenSurface=!insideOnly;
+const bool movingSurface=false,stageSurface=false,onlyLeaves=false;
 #else
 uniform bool insideOnly,outsideOnly,movingSurface,gardenSurface,stageSurface;
 const bool onlyLeaves=false;
@@ -88,12 +93,27 @@ function lookup(materials){
 export async function loadHouse(scene,report,quality){
   const loader=new MapLoader()
   const metadata=get('house.json').then(r=>r.json()).then(meta=>({...meta,...houseFiles(meta)}))
+  const headset=/OculusBrowser|Quest/i.test(navigator.userAgent)
   const compactStart=quality==='performance'
   const texture=async (name,compact=compactStart)=>{
     const small=compact&&compactMaps['./compact/'+name.replace(/\.jpg$/,'.webp')]
     const tiled=name.endsWith('.jpg') && name!=='probes.jpg'
     const cached=small?null:(await metadata).images.get(name)
-    const t=await loader.loadAsync(small||asset(name),tiled,cached)
+    // Keep the floor and wall colours at 2K on Quest. Decode at upload
+    // size and keep normal maps compact to limit GPU memory use.
+    let t
+    if(small&&headset&&['dark_wood.jpg','dirty_concrete.jpg','brick_wall_006.jpg'].includes(name)&&globalThis.createImageBitmap){
+      try{
+        const response=await fetch(asset(name))
+        if(response.ok){
+          const bitmap=await createImageBitmap(await response.blob(),{imageOrientation:'flipY',
+            resizeWidth:2048,resizeHeight:2048,resizeQuality:'high',colorSpaceConversion:'none'})
+          t=new T.Texture(bitmap)
+          t.needsUpdate=true
+        }
+      }catch{ /* The compact texture remains available offline. */ }
+    }
+    t??=await loader.loadAsync(small||asset(name),tiled,cached)
     if(tiled){
       t.wrapS=t.wrapT=T.RepeatWrapping
       t.anisotropy=8
@@ -166,7 +186,7 @@ export async function loadHouse(scene,report,quality){
         d.compact.colorSpace=original.colorSpace
       }
       const next=compact?d.compact:original
-      if(compact)next.anisotropy=2
+      if(compact)next.anisotropy=headset?8:4
       if(slot.value===next)continue
       slot.value.dispose()
       slot.value=next
@@ -178,6 +198,7 @@ export async function loadHouse(scene,report,quality){
   }
   const home={daylight:createDaylight(),firePoint:u.firePoint,stageLamp:u.stageLamp.value,gravelCover:u.gravelCover.value,fireHeat:u.fireHeat,breeze:u.breeze,clusters,walls,shrubTips,setTextureQuality,loadOriginals,loadMotion,materials:meta.materials,probes:boxes,night:u.night,party:u.party,neon:u.neon,weathering:u.map1,houseBrick:u.map2,brick:u.map4,grass:u.map3,panoramas:u.panos,openings:meta.openings,sky,sun:u.sunDir.value,chairs:[]}
   chairs.build(scene,home)
+  if(headset)home.bakedSamples=await bakeHouseLight(clusters,u.lm.value,meta)
   home.indexJobs=indexJobs
   home.poolInverse=u.poolInverse.value
   home.poolVisible=u.poolVisible
@@ -215,9 +236,12 @@ async function buildHouse(scene,meta,boxes,slots,gardenMaps,report){
     mat.userData.surfaceOrder=base.id
     return mat
   }
+  // Specialize the two large static programs on the headset. In particular
+  // the exterior vertex shader never needs the moving-door transforms.
+  const headset=/OculusBrowser|Quest/i.test(navigator.userAgent)
   const variants={
-    interior:variant(materials[0],'insideOnly'),
-    exterior:variant(garden,'outsideOnly'),
+    interior:variant(materials[0],'insideOnly',headset?{STATIC_INTERIOR:1}:{}),
+    exterior:variant(garden,'outsideOnly',headset?{STATIC_INTERIOR:0}:{}),
     foliage:variant(garden,'outsideOnly',{FOLIAGE:1})
   }
   const clusters=[],walls=[],shrubTips=[],indexJobs=[]
@@ -282,7 +306,7 @@ async function buildHouse(scene,meta,boxes,slots,gardenMaps,report){
     const chairFilter=chairs.detach(id,c,short.array,index)
     const opaque=usesGardenMaps(c)?garden:materials[0]
     const partsFilter=detachFurniture(id,c,index,scene,clusters,c.glass?materials[1]:opaque,g)
-    const filters=[clearArchive(c,hi,short.array),clearDepot(c,hi,short.array),clearBathrooms(c,hi,short.array),
+    const filters=[refitEntrance(c,hi,short.array),clearArchive(c,hi,short.array),clearDepot(c,hi,short.array),clearBathrooms(c,hi,short.array),
       clearPantry(c,hi,short.array),stairFilter,chairFilter,partsFilter].filter(Boolean)
     const filter=filters.length>1?ix=>filters.reduce((indices,apply)=>apply(indices),ix):filters[0]
     if(filter)index=filter(index)
@@ -297,6 +321,10 @@ async function buildHouse(scene,meta,boxes,slots,gardenMaps,report){
     }):c.glass?materials[1]:variants[surfaceProfile(c,short.array,meta.materials)]??opaque
     const m=new T.Mesh(g,material)
     if(c.event)m.userData.garden='event'
+    if(c.leaf==='cupboard'){
+      c.lo[1]+=cupboardDepth
+      hi[1]+=cupboardDepth
+    }
     m.position.fromArray(c.lo);m.scale.fromArray(c.size)
     m.updateMatrix();m.matrixAutoUpdate=false
     const center=m.scale.clone().multiplyScalar(.5).add(m.position)

@@ -27,7 +27,16 @@ export function spatialIndex(position,index,start,count,chunk){
   let previous=-1
   for(let i=start;i<start+count;i+=3){
     const p=(index?index[i]:i)*stride
-    const key=Math.floor(position[p]*dx)+Math.floor(position[p+1]*dy)*1024+Math.floor(position[p+2]*dz)*1048576
+    let key=Math.floor(position[p]*dx)+Math.floor(position[p+1]*dy)*1024+Math.floor(position[p+2]*dz)*1048576
+    if(chunk){
+      // Slabs and wall panels often share their first corner with small
+      // fittings. Never let a room-wide triangle keep all those details
+      // visible. Separate the spans along each of the three axes.
+      const b=(index?index[i+1]:i+1)*stride,c=(index?index[i+2]:i+2)*stride
+      if((Math.max(position[p],position[b],position[c])-Math.min(position[p],position[b],position[c]))*dx>1)key+=1073741824
+      if((Math.max(position[p+1],position[b+1],position[c+1])-Math.min(position[p+1],position[b+1],position[c+1]))*dy>1)key+=2147483648
+      if((Math.max(position[p+2],position[b+2],position[c+2])-Math.min(position[p+2],position[b+2],position[c+2]))*dz>1)key+=4294967296
+    }
     let cell=lookup.get(key)
     if(!cell){
       cell={id:cells.length,first:ids.length,box:new Box3(),count:0,grass:false,path:false,flag:false,occlusionRevision:-1,blocker:false}
@@ -71,7 +80,32 @@ export function spatialIndex(position,index,start,count,chunk){
   // the fallback threshold after only a few tests. Span ids stay in
   // export order and refer to the original mask slots.
   cells.sort((a,b)=>b.count-a.count)
-  return {cells,start,count,ends:Uint32Array.from(ends),ids:Uint16Array.from(ids),mask:new Uint8Array(cells.length)}
+  const regions=groupCells(cells)
+  return {cells,regions,start,count,ends:Uint32Array.from(ends),ids:Uint16Array.from(ids),mask:new Uint8Array(cells.length)}
+}
+
+// Group the 50 cm cells by floor and by roughly room-sized areas. This
+// reorders visibility tests, never triangles or the original pick indices.
+// A long face crossing a boundary extends the bounds of its entire region.
+export function groupCells(cells){
+  if(cells.length<48)return
+  const lookup=new Map()
+  for(const c of cells){
+    const [x,y,z]=c.lo
+    const key=Math.floor(x/2)+1024*Math.floor(y/2)+1048576*Math.floor((z+.04)/3)
+    let region=lookup.get(key)
+    if(!region)lookup.set(key,region={box:new Box3(),cells:[],count:0})
+    region.cells.push(c)
+    region.count+=c.count
+    region.box.union(c.box)
+  }
+  if(lookup.size>cells.length/4)return
+  const regions=[...lookup.values()].sort((a,b)=>b.count-a.count)
+  for(const r of regions){
+    r.lo=r.box.min.toArray()
+    r.hi=r.box.max.toArray()
+  }
+  return regions
 }
 
 // Each bit describes a consecutive run of triangles in export order.
@@ -90,26 +124,35 @@ function visibleSpans(ids,mask){
   return {next,words}
 }
 
-export function filterIndices(plan,geometry,frustum,hidden){
+export function filterIndices(plan,geometry,frustum,hidden,stereo=false){
   const {cells,mask,ids,ends,count,start}=plan
   let firstChange=plan.valid?ids.length:0,visible=0
-  const limit=count*.55
-  for(let i=0;i<cells.length;i++){
-    const c=cells[i]
-    const on=frustum.intersectsBox(c.box)&&!hidden(c,c.lo,c.hi)?1:0
-    if(mask[c.id]!==on){
-      firstChange=Math.min(firstChange,c.first)
-      mask[c.id]=on
-      if(plan.spans){
-        const {words,next}=plan.spans
-        for(let j=c.first;j>=0;j=next[j])words[j>>>5]^=1<<(j&31)
+  const capacity=Math.ceil(count*.85)
+  const limit=stereo?capacity:count*.55
+  const regions=plan.regions
+  for(let j=0;j<(regions?regions.length:1);j++){
+    const region=regions?.[j]
+    const group=region?region.cells:cells
+    const outside=region&&(!frustum.intersectsBox(region.box)||hidden(region,region.lo,region.hi))
+    if(outside&&region.empty)continue
+    if(region)region.empty=outside
+    for(let i=0;i<group.length;i++){
+      const c=group[i]
+      const on=!outside&&frustum.intersectsBox(c.box)&&!hidden(c,c.lo,c.hi)?1:0
+      if(mask[c.id]!==on){
+        firstChange=Math.min(firstChange,c.first)
+        mask[c.id]=on
+        if(plan.spans){
+          const {words,next}=plan.spans
+          for(let j=c.first;j>=0;j=next[j])words[j>>>5]^=1<<(j&31)
+        }
       }
-    }
-    if(on){
-      visible+=c.count
-      if(visible>limit){
-        if(firstChange<ids.length)plan.valid=false
-        return false
+      if(on){
+        visible+=c.count
+        if(visible>limit){
+          if(firstChange<ids.length)plan.valid=false
+          return false
+        }
       }
     }
   }
@@ -122,7 +165,9 @@ export function filterIndices(plan,geometry,frustum,hidden){
   const source=geometry.index?.array
   if(!plan.buffer){
     const Type=source?source.constructor:geometry.attributes.position.count>=65535?Uint32Array:Uint16Array
-    plan.buffer=new BufferAttribute(new Type(Math.ceil(limit)),1).setUsage(DynamicDrawUsage)
+    // The same index can go from a flat camera to VR and back. Allocate
+    // once for the larger limit so we never replace a live GL buffer.
+    plan.buffer=new BufferAttribute(new Type(capacity),1).setUsage(DynamicDrawUsage)
   }
   const buffer=plan.buffer
   if(!plan.valid){

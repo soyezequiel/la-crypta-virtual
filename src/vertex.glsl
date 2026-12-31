@@ -71,10 +71,19 @@ void main(){
   vWood=wood*4.-1.;
   detail=vec3(0.);
   if(atlas.y<rowCut){
-    vec3 s=texelFetch(lm,ivec2(atlas*vec2(textureSize(lm,0))),0).rgb;
+    vec3 s;
+    if(direction.y>=256.){
+      vec2 code=floor(wood*65535.+.5);
+      s=vec3(mod(code.x,256.),floor(code.x/256.),code.y)*(1./255.);
+      vWood=vec2(-1.);
+    }else s=texelFetch(lm,ivec2(atlas*vec2(textureSize(lm,0))),0).rgb;
     detail=12.*s*s*s;
   }
+#ifdef XR_STEREO_VIEWS
+  gl_Position=xrViewProjection[gl_ViewID_OVR]*vec4(worldP,1.);
+#else
   gl_Position=projectionMatrix*viewMatrix*vec4(worldP,1.);
+#endif
 #ifndef PANE
   // In Balanced the five glass panes carry the dining room grille.
   if(!movingSurface&&smoothGrille&&mat==43&&abs(worldP.x-3.53)<1.57&&abs(worldP.y-14.)<.83&&abs(worldP.z-4.73)<.79)

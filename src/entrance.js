@@ -1,11 +1,13 @@
 import * as T from 'three'
 import {canvas} from './fittings'
+import {archHeight} from './vestibule.js'
 function crown(main,x){
- const span=main?1.46:.92,count=main?6:4
+ if(main)return archHeight(x)
+ const span=.92,count=4
  const s=x/span*count,i=Math.floor(s)
  const top=j=>{
    const q=Math.abs(2*j/count-1)
-   return (main?1.701:1.856)+(main?.546:.174)*Math.sqrt(Math.max(0,1-q))*(1-.11*q)
+   return 1.856+.174*Math.sqrt(Math.max(0,1-q))*(1-.11*q)
  }
  return top(i)+(top(i+1)-top(i))*(s-i)
 }
@@ -39,9 +41,10 @@ export function entrance({add,attach,rod,box,bead,line,face}){
        bead(p(L-.117,h+.146*k,.013),[.014,.032,.042],black)
        stud(L-.117,h+.143*k,.012)
      }
-     rod(p(L-.117,h),p(L-.117,h,.092),.019,black)
-     if(main)rod(p(L-.117,h,.092),p(L-.274,h,.092),.016,black)
-     else bead(p(L-.117,h,.084),.039,bronze)
+     if(!main){
+       rod(p(L-.117,h),p(L-.117,h,.092),.019,black)
+       bead(p(L-.117,h,.084),.039,bronze)
+     }
      if(!main){
        for(let j=0;j<4;j++){
          const u=.284+.117*j,v=1.015+j*.156
@@ -113,10 +116,14 @@ export function entrance({add,attach,rod,box,bead,line,face}){
  // Solid oak stop behind the arch. Follow the cut of each individual plank.
  const stop=new T.Shape()
  stop.moveTo(7.297,5.829);stop.lineTo(8.872,5.829)
- for(let j=0;j<=6;j++){
-   const s=1.46*j/6
-   stop.lineTo(8.793-s,3.376+crown(true,s))
+ const reveal=[]
+ for(let j=0;j<=48;j++){
+   const s=.73*(1-Math.cos(pi*j/48))
+   stop.lineTo(8.793-s,3.376+archHeight(s))
+   reveal.push([8.793-s,.292,3.396+archHeight(s)])
  }
+ line(reveal,.028,0x5a2c19,0,48)
+ for(const x of [7.333,8.793])rod([x,.292,3.39],[x,.292,5.1],.028,0x5a2c19)
  stop.closePath()
  add(new T.ExtrudeGeometry(stop,{depth:.054,bevelEnabled:false}).rotateX(pi/2),[0,.25,0],0x4e2614)
  // Pale, carved recessed archivolt, corner quatrefoils and moulding.
@@ -153,7 +160,23 @@ export function entrance({add,attach,rod,box,bead,line,face}){
  // Mantel trim and doormat. The six works on the shelf have individual frames.
  for(const z of [4.439,4.468,4.497,4.527])box([9.613,2.085,z],[.061,1.603,.022],0xf4ead9,0,.009)
  box([8.066,-.467,3.397],[.746,.419,.012],0x453327)
- box([8.066,-.467,3.405],[.706,.38,.007],0x9c7346)
+ const welcome=canvas(768,416,g=>{
+   g.fillStyle='#bf915b';g.fillRect(0,0,768,416)
+   const ink='#30221b'
+   g.strokeStyle=ink;g.lineWidth=8;g.strokeRect(17,17,734,382)
+   g.lineWidth=3;g.strokeRect(30,30,708,356)
+   emblem(g,319,52,130,ink)
+   g.fillStyle=ink
+   g.textAlign='center';g.font='bold 46px Arial'
+   g.fillText('BIENVENIDO A',384,248)
+   g.font='900 88px Arial';g.fillText('LA CRYPTA',384,343)
+   // Short jute fibres break up the printed ink as well as the backing.
+   for(let i=1;i<=23000;i++){
+     g.fillStyle=i%2?'#ffe0a638':'#3e231728'
+     g.fillRect(i*379%768,(i*73+Math.floor(i/768)*11)%416,1+i%3,2+i%5)
+   }
+ })
+ add(new T.PlaneGeometry(.706,.38),[8.066,-.467,3.405],0xffffff,0,welcome)
  // Luminous façade device with a metal return.
  const shape=new T.Shape()
  shape.moveTo(-.426,0);shape.absarc(0,0,.426,pi,0,true)

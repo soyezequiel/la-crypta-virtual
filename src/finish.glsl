@@ -1,7 +1,16 @@
 #include <tonemapping_pars_fragment>
 varying vec2 st;
 uniform float night,farPlane;
-uniform sampler2D imageTex, attrs, depth, lightDepth, sky, meter;
+uniform sampler2D attrs, lightDepth, sky, meter;
+#ifdef XR_ARRAY
+uniform highp sampler2DArray imageTex,depth;
+uniform float viewLayer;
+#define TEXCOORD(uv) vec3(uv,viewLayer)
+#else
+uniform sampler2D imageTex,depth;
+#define TEXCOORD(uv) uv
+#endif
+vec3 imageAt(vec2 uv){return textureLod(imageTex,TEXCOORD(uv),0.).rgb;}
 uniform mat4 lightMatrix, world, windowMatrix;
 uniform sampler2D windowDepth;
 uniform vec2 lens, size;
@@ -11,16 +20,40 @@ uniform float bias,frame;
 uniform sampler2D historyTex;
 float noise(vec2 v){return fract(52.982*fract(dot(v,vec2(.06711056,.00583715))));}
 float distanceZ(vec2 uv){
-  return (.03*farPlane)/(farPlane-texture(depth,uv).r*(farPlane-.03));
+  return (.03*farPlane)/(farPlane-texture(depth,TEXCOORD(uv)).r*(farPlane-.03));
 }
 #ifdef IMMERSIVE
 uniform vec2 projectionOffset;
 uniform vec4 eyeRegion;
 vec2 atlasUV(vec2 uv){
-  vec2 halfPixel=.5/vec2(textureSize(imageTex,0));
+  vec2 halfPixel=.5/vec2(textureSize(imageTex,0).xy);
   return eyeRegion.xy+clamp(uv*eyeRegion.zw,halfPixel,eyeRegion.zw-halfPixel);
 }
 vec3 positionAt(vec2 uv){return vec3((uv*2.-1.+projectionOffset)*lens,-1.)*distanceZ(atlasUV(uv));}
+// Recover fine contrast lost to bilinear upscaling. Bound the correction
+// at bright silhouettes and keep every tap inside its own eye.
+vec3 detailXR(vec2 uv,vec3 center){
+  vec2 pixel=1./vec2(textureSize(imageTex,0).xy);
+  vec2 lo=eyeRegion.xy+.5*pixel,hi=eyeRegion.xy+eyeRegion.zw-.5*pixel;
+  vec3 a=imageAt(clamp(uv-vec2(pixel.x,0.),lo,hi));
+  vec3 b=imageAt(clamp(uv+vec2(pixel.x,0.),lo,hi));
+  vec3 c=imageAt(clamp(uv-vec2(0.,pixel.y),lo,hi));
+  vec3 d=imageAt(clamp(uv+vec2(0.,pixel.y),lo,hi));
+  vec3 low=min(center,min(min(a,b),min(c,d))),high=max(center,max(max(a,b),max(c,d)));
+  vec3 mean=.25*(a+b+c+d);
+  // Use the same taps for edge smoothing and texture contrast. Filter
+  // across stair steps along the edge, preserving axis-aligned lettering.
+  const vec3 luma=vec3(.25,.64,.11);
+  float span=dot(high-low,luma);
+  float edge=smoothstep(.12,.54,span/(.042+dot(high,luma)));
+  vec2 gradient=abs(vec2(dot(a-b,luma),dot(c-d,luma)));
+  float slope=min(gradient.x,gradient.y)/(.002+max(gradient.x,gradient.y));
+  vec3 tangent=gradient.x>gradient.y?.5*(c+d):.5*(a+b);
+  float subpixel=smoothstep(.26,.87,abs(dot(center-mean,luma))/(span+.003));
+  vec3 crisp=clamp(center+.27*(center-mean),low,high);
+  vec3 filtered=mix(center,tangent,.44*slope);
+  return mix(crisp,mix(filtered,mean,.26*subpixel),edge);
+}
 #else
 vec3 positionAt(vec2 uv){return vec3((uv*2.-1.)*lens,-1.)*distanceZ(uv);}
 #endif
@@ -82,8 +115,19 @@ void main(){
   #else
   float exposure=texelFetch(meter,ivec2(0),0).r*exp2(bias);
   #endif
-  vec3 rgb=textureLod(imageTex,sampleUV,0.).rgb;
+  vec3 rgb=imageAt(sampleUV);
+  #ifdef IMMERSIVE
+  rgb=detailXR(sampleUV,rgb);
+  // Use the visible surface for transient meteor highlights, without
+  // storing a second full-resolution attachment for the entire frame.
+  vec4 props=vec4(0.);
+  if(night>.5&&meteorCount>0){
+    vec3 n=cross(dFdx(p),dFdy(p));
+    props.xyz=n*inversesqrt(max(dot(n,n),1.e-16));
+  }
+  #else
   vec4 props=texture(attrs,sampleUV);
+  #endif
   // Composite the grille after tone mapping, including pixels backed by sky.
   float grille=props.z< -1.5?props.x:0.;
   if(p.z<2.-farPlane) rgb=mix(sampleSky(ray),vec3(.009,.017,.042),night);

@@ -5,7 +5,7 @@ const iron=0x363d42,band=0x73797c,black=0x171b1f
 const lamp=7,wood=9,metal=25,pi=Math.PI
 
 // Hardware on Villanueva shares the block's instancing and visibility passes.
-export function streetHardware({box,add,pole,flush}){
+export function streetHardware({box,add,pole,flush,scene,actions}){
   const upright=new T.Quaternion().setFromAxisAngle(new T.Vector3(1,0,0),pi/2)
   const barrel=new T.CylinderGeometry(1,1,1,8)
   const post=(x,y,z,h,r,c,k=metal)=>add(barrel,[x,y,z+h/2],[r,h,r],c,k,upright)
@@ -94,22 +94,27 @@ export function streetHardware({box,add,pole,flush}){
 
   function container(){
     const x=binX,y=binY,shell=0x40464a
-    const arch=new T.CylinderGeometry(1,1,1,18,1,false,-pi/2,pi)
     const stripe=new T.BoxGeometry().applyMatrix4(new T.Matrix4().makeShear(0,.69,0,0,0,0))
     const mirror=new T.Quaternion().setFromAxisAngle(new T.Vector3(0,0,1),pi)
     const panel=(u,v,z,w,d,h,c,k)=>box(x+u,y+v,z,w,d,h,c,k)
     panel(0,0,.075,1.85,1.095,.155,black)
-    panel(0,0,.71,2.094,1.24,1.18,shell)
-    panel(0,0,.17,2.123,1.27,.072,0x22272a)
-    panel(0,0,1.298,2.213,1.322,.082,black)
-    panel(.64,.632,.51,.532,.03,.246,0x272c30)
-    add(arch,[x,y,1.336],[1.096,1.283,.391],0x30373e)
+    // Open shell, rolled rim and bags below the two independently hinged lids.
     for(const s of [-1,1]){
-      add(arch,[x,y+s*.648,1.334],[1.118,.043,.415],0x252b30)
+      panel(s*1.022,0,.71,.05,1.24,1.18,shell)
+      panel(0,s*.596,.71,2,.048,1.18,shell)
+      panel(s*1.066,0,1.298,.081,1.322,.082,black)
+      panel(0,s*.623,1.298,2.052,.076,.082,black)
+    }
+    const sack=new T.IcosahedronGeometry(1,1)
+    for(const [a,b,z,r] of [[-.55,0,.65,.5],[.54,.11,.55,.44],[0,-.22,.72,.36],[.34,.26,.86,.27]]){
+      add(sack,[x+a,y+b,z],[r,r*.88,r],0x24282b)
+      panel(a,b,z+r,.11,.075,.068,0x353a3e)
+    }
+    panel(0,0,.17,2.123,1.27,.072,0x22272a)
+    panel(.64,.632,.51,.532,.03,.246,0x272c30)
+    for(const s of [-1,1]){
       panel(s*1.055,0,.674,.03,.946,.756,0x353b40)
-      panel(s*1.087,0,1.152,.052,.667,.052,band,metal)
       for(const t of [-1,1]){
-        panel(s*1.064,t*.291,1.192,.057,.056,.122,iron,metal)
         panel(s*.821,t*.437,.007,.244,.198,.168,black)
         // Leave the small municipal ID plate clear on the street-facing side.
         if(s===1&&t===1){
@@ -131,5 +136,18 @@ export function streetHardware({box,add,pole,flush}){
     // Hinge over the two vaulted lids and short reinforcing sleeves.
     pole([x,y-.685,1.712],[x,y+.685,1.712],.046,iron)
     for(const s of [-1,1])pole([x,y+s*.49,1.712],[x,y+s*.642,1.712],.063,band)
+    flush('Contenedor')
+    for(const s of [-1,1]){
+      const lid=actions.lid(scene,new T.Vector3(x,y,1.712),s)
+      const arch=new T.CylinderGeometry(1,1,1,12,1,true,s<0?-pi/2:0,pi/2)
+      add(arch,[0,0,-.376],[1.096,1.283,.391],0x30373e)
+      box(s*1.096,0,-.39,.058,1.31,.072,black)
+      box(s*1.136,0,-.56,.052,.667,.052,band,metal)
+      for(const t of [-1,1]){
+        box(s*1.121,t*.291,-.474,.057,.056,.178,iron,metal)
+        add(arch,[0,t*.648,-.378],[1.118,.043,.415],0x252b30)
+      }
+      flush('Tapa del contenedor',lid)
+    }
   }
 }

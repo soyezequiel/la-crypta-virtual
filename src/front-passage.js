@@ -1,4 +1,7 @@
+import {WorldMaterial} from './world-material.js'
 import * as T from 'three'
+import {pane} from './window-panes.js'
+import {faucet} from './plumbing.js'
 import {fixture,steel,alloy,walnut,fabric,led} from './pieces'
 import {crossTap} from './rear-bathroom'
 import {porcelain} from './powder-room'
@@ -134,15 +137,22 @@ function lining(f){
     box([x,y,(3.098+h+.044)/2],[w,d,3.098-h-.044],white,0,wall)
   }
   tiled(6.292,1.897,.034,3.04)
-  tiled(3.172,1.904,.033,3.013)
-  // The old stone sill projects to Y=.541 behind the new painted lining.
-  tiled(4.73,.53,3.147,.033)
+  // Stop the tile lining at the two reveals. The tall window heads
+  // retain a solid transom and the low lights keep their privacy glass.
+  tiled(3.172,.834,.033,.873)
+  tiled(3.172,2.934,.033,.953)
+  tiled(3.659,.53,1.005,.033)
+  tiled(6.065,.53,.477,.033)
+  for(const [z,h,c,k] of [[.426,.852,cream,tile],[2.763,.675,white,wall]]){
+    box([3.172,1.865,z],[.033,1.188,h],c,0,k)
+    box([4.994,.53,z],[1.665,.033,h],c,0,k)
+  }
   tiled(4.09,3.394,1.857,.036)
   tiled(6.18,3.394,.2,.036)
   box([5.549,3.4,2.575],[1.123,.03,1.031],white,0,wall)
   box([5.547,3.511,.009],[.925,.171,.018],0x67422c,.004,walnut)
   // Polish is interrupted by the metal drain and the exposed supply line.
-  box([4.52,1.696,.006],[.135,.135,.008],nickel,.002,steel)
+  box([4.52,1.696,.0065],[.135,.135,.006],nickel,.002,steel)
   rod([4.52,1.696,.01],[4.52,1.696,.011],.057,black,0,24)
   for(let i=-4;i<=4;i++)box([4.52,1.696+.012*i,.012],[.118,.005,.003],nickel,0,steel)
   rod([6.251,.55,.176],[6.251,3.346,.176],.011,nickel,steel)
@@ -150,7 +160,7 @@ function lining(f){
   f.build()
 }
 
-function windows(f){
+function windows(f,scene,home){
   const {add,rod,box,oval}=f
   // The front window has separate arched transoms. The side casements
   // continue all the way to their pointed heads in a single pane.
@@ -158,7 +168,7 @@ function windows(f){
     const count=side?2:3,w=side?.593:.553,span=w*count
     const {point,board,frame}=panels(f,side?[3.208,1.865]:[4.994,.567],side?-PI/2:0)
     const bottom=.899,top=2.616,rise=.135,r=w/2-.061
-    board(0,-.019,1.85,span+.16,.035,1.998,white)
+    board(0,-.019,2.637,span+.16,.035,.424,white)
     for(const s of [-1,1]){
       board(s*(span/2+.047),.021,1.835,.104,.131,1.932,white)
       for(let j=-1;j<=1;j++)board(s*(span/2+.047)+.026*j,.098,1.835,.011,.026,1.928,trim)
@@ -177,11 +187,16 @@ function windows(f){
       const u=(i+.5-count/2)*w
       const arch=t=>top-.042-rise*(1-Math.sqrt(Math.max(0,1-Math.abs(t))))
       const shape=new T.Shape()
-      shape.moveTo(-r,bottom);shape.lineTo(r,bottom)
+      shape.moveTo(-r,2.425);shape.lineTo(r,2.425)
       for(let j=12;j>=-12;j--)shape.lineTo(j*r/12,arch(j/12))
-      const pane=new T.ShapeGeometry(shape).rotateX(PI/2)
-      if(side)pane.rotateZ(-PI/2)
-      add(pane,point(u,.012,0),0xffffff,frost)
+      const transom=new T.ShapeGeometry(shape).rotateX(PI/2)
+      if(side)transom.rotateZ(-PI/2)
+      add(transom,point(u,.012,0),0xffffff,frost)
+      const lower=new T.PlaneGeometry(2*r,.348).rotateX(PI/2)
+      if(side)lower.rotateZ(-PI/2)
+      add(lower,point(u,.012,1.073),0xffffff,frost)
+      const center=point(u,.012,6.096+1.836)
+      pane(scene,home,fixture,'front-'+Number(side)+'-'+i,center,side,2*r,1.178,9)
       for(const s of [-1,1]){
         board(u+s*(r+.007),.049,1.665,.021,.059,1.555,white)
         board(u+s*r,.033,1.666,.008,.019,1.548,black)
@@ -233,11 +248,11 @@ function windows(f){
   add(cloth,[0,0,0],0xc87539,fabric)
   box([4.462,.574,.622],[.162,.043,.138],trim,.005)
   box([4.462,.599,.622],[.143,.009,.119],0x6c655f)
-  rod([4.398,.627,.622],[4.526,.627,.622],.051,white,fabric,24)
+  rod([4.398,.646,.622],[4.526,.646,.622],.011,iron,alloy)
   f.build()
 }
 
-function basin(f){
+function basin(f,scene,home){
   const {add,rod,oval,lathe,box,tube}=f
   const x=6.012,y=1.42
   // Square pedestal, deep rounded apron and a round bowl set into its flat top.
@@ -254,12 +269,13 @@ function basin(f){
   for(const s of [-1,1]){
     const v=y+s*.151
     crossTap(f,6.205,v,.834)
+    faucet(scene,home,s<0?'front-left':'front-right',[[6.205,v,6.988]],[6.099,v-s*.022,6.951],6.843)
     tube([[6.205,v,.877],[6.144,v,.883],[6.101,v-s*.022,.871],[6.099,v-s*.022,.855]],.011,nickel,steel,12,10)
     tube([[6.197,v,.704],[6.196,v,.54],[6.251,v,.496],[6.278,v,.509]],.009,nickel,steel)
   }
   tube([[6.09,y,.661],[6.117,y,.505],[6.169,y,.44],[6.215,y,.462],[6.246,y,.539],[6.289,y,.54]],.021,nickel,steel)
   // Leave a millimetre between the live pane and the backing.
-  box([6.258,y,1.566],[.035,.775,.891],0x66665e,.005,steel)
+  box([6.258,y,1.566],[.032,.775,.891],0x66665e,.005,steel)
   box([6.239,y,1.566],[.003,.759,.879],0x8c9c96)
   box([6.17,1.996,1.425],[.195,.242,.292],0x989b99,.019,steel)
   box([6.067,1.996,1.427],[.018,.234,.279],0xc8c9c4,.006)
@@ -291,7 +307,7 @@ function basin(f){
   f.build()
 }
 
-function sanitary(f){
+function sanitary(f,scene,home){
   const {add,rod,oval,lathe,box,tube}=f
   for(const [x,y] of [[3.663,.884],[3.564,1.58]]){
     add(porcelain([[x,y,.151,.133,.005,.51],[x,y,.157,.134,.031,.52],
@@ -303,14 +319,28 @@ function sanitary(f){
   add(porcelain([[x,y,.064,.061,.17],[x,y,.139,.124,.21],[x,y,.186,.151,.256],
     [x,y,.216,.178,.329],[x,y,.224,.181,.34],[x,y,.22,.178,.381],[x,y,.215,.173,.393],
     [x,y,.14,.126,.393],[x,y,.117,.108,.316],[x,y,.033,.034,.23]]),[0,0,0],china)
+  const lid=fixture(scene,home,'Tapa del frente',[-3.44,-y,-.439],0,9,[1,1,1],[1,1,1],shader)
   for(const h of [.406,.439]){
-    add(porcelain([[x,y,.20,.169,h-.013],[x,y,.228,.184,h-.012,.86],
-      [x,y,.229,.186,h+.006,.86],[x,y,.219,.177,h+.016,.86],[x,y,.001,.001,h+.017]]),[0,0,0],white)
+    const part=h===.439?lid.add:add
+    const inner=h===.439?[[x,y,.001,.001,h+.017]]:[
+      [x,y,.154,.124,h+.014],[x,y,.147,.119,h+.005],[x,y,.147,.119,h-.011],[x,y,.20,.169,h-.013]]
+    part(porcelain([[x,y,.20,.169,h-.013],[x,y,.228,.184,h-.012,.86],
+      [x,y,.229,.186,h+.006,.86],[x,y,.219,.177,h+.016,.86],...inner]),[0,0,0],white)
   }
   box([3.309,y,.719],[.178,.425,.309],china,.043)
   box([3.309,y,.877],[.196,.448,.044],white,.017)
   rod([3.405,y-.154,.811],[3.418,y-.154,.811],.016,white)
-  rod([3.418,y-.154,.811],[3.418,y-.091,.793],.01,white)
+  const cover=new T.Group(),lever=new T.Group()
+  lid.build(cover)
+  cover.position.set(3.44,y,6.535)
+  lever.position.set(3.418,y-.154,6.907)
+  const bar=new T.Mesh(new T.CylinderGeometry(.01,.01,.066,12),new WorldMaterial({color:white}))
+  bar.position.set(0,.0315,-.009)
+  bar.rotation.x=-.278
+  lever.add(bar)
+  scene.add(lever,cover)
+  home.wcs.push({cover,lever,axis:'y',angle:-1.49,offset:new T.Vector3(.223,0,.007),
+    flush:new T.Vector3(3.418,y-.091,6.889),open:false,progress:0})
   tube([[3.307,y,.624],[3.31,y,.34],[3.388,y,.309],[3.563,y,.308]],.042,white)
   tube([[3.248,.582,.282],[3.248,1.301,.282],[3.287,1.436,.233],[3.54,1.57,.218]],.012,nickel,steel)
   rod([3.195,.824,1.259],[3.283,.824,1.259],.015,black)
@@ -326,6 +356,8 @@ function sanitary(f){
     [3.589,v,.001,.001,.283]]),[0,0,0],china)
   for(const s of [-1,1])crossTap(f,3.364,v+s*.105,.402)
   lathe([3.365,v,.402],[[.031,0],[.027,.017],[.014,.029],[.014,.069],[.019,.074],[.019,.081],[0,.081]],nickel,steel,20)
+  faucet(scene,home,'front-bidet',[-1,1].map(s=>[3.364,v+s*.105,6.556]),[3.449,v,6.556],6.4)
+  tube([[3.365,v,.453],[3.424,v,.494],[3.449,v,.46]],.009,nickel,steel)
   oval([3.498,v,.298],[.023,.025,.009],iron)
   oval([3.716,v,.319],[.017,.017,.013],nickel,steel)
   rod([3.302,1.34,.89],[3.302,1.34,1.078],.033,0xf1dfdc)
@@ -380,5 +412,5 @@ export function frontPassage(scene,home){
   leaf(make('Pasillo del frente · puerta del estudio',[2.929,3.725,6.084]),false)
   leaf(make('Baño del frente · puerta',[5.09,3.495,6.084]),true)
   for(const [name,model] of [['revestimiento',lining],['ventanas y radiador',windows],
-    ['lavatorio',basin],['sanitarios',sanitary],['bañera',bathtub]])model(make('Baño del frente · '+name))
+    ['lavatorio',basin],['sanitarios',sanitary],['bañera',bathtub]])model(make('Baño del frente · '+name),scene,home)
 }

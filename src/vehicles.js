@@ -65,7 +65,7 @@ export function reflection(renderer,scene,target,clusters,daylight){
   }
 }
 
-export function vehicles(models,scene,env,night,passing,shadow,treeShadows,sun){
+export function vehicles(models,scene,env,night,passing,shadow,treeShadows,sun,actions){
   const paints=[0x212529,0x92343c,0x989a9d,0x3f5062,0x697076,0xd6d7d4]
   const secondary=[0xe6e6dd,0x323436,0xb4b8b8,0x888787,0x40484d,0xbdbebc]
   const spin={value:0}
@@ -130,6 +130,7 @@ export function vehicles(models,scene,env,night,passing,shadow,treeShadows,sun){
     mesh.position.set(x,y,-.088)
     const parent=moving?passing:scene
     parent.add(mesh)
+    if(!moving&&x<148)actions?.car(mesh,pane,models[id])
     if(!moving&&x<148)shadow(x,y,(boundingBox.x[1]-boundingBox.x[0])*scale,
       (boundingBox.y[1]-boundingBox.y[0])*scale,angle)
   }

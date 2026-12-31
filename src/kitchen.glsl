@@ -51,7 +51,9 @@ void main(){
    vec2 reed=p*vec2(46.,80.);
    float over=mod(floor(reed.x)+floor(reed.y),2.);
    float face=mix(fract(reed.x),fract(reed.y),over);
-   base*=(.68+.36*sin(3.14159*face)+.15*grain2)*(1.-.41*joint(reed,.052));
+   float weave=1.-smoothstep(.24,.81,max(fwidth(reed.x),fwidth(reed.y)));
+   base*=mix(.91,.68+.36*sin(3.14159*face),weave)+.15*grain2;
+   base*=1.-.41*joint(reed,.052)*weave;
  }else if(k==9){
    base*=.62+.88*texture(grain,p*vec2(.55,9.)).g+.09*grain2;
  }else if(k==26){
@@ -121,7 +123,9 @@ void main(){
    ao*=.42+.58*smoothstep(.028,.091,contact);
  }
  float fres=pow(1.-clamp(dot(e,n),0.,1.),4.);
- float blur=rough*(k==1?.27:1.42);
+ float variance=smoothstep(.028,.49,length(fwidth(r)));
+ rough=mix(rough,max(.48,rough),variance);
+ float blur=rough*(k==1?.27:1.42)+.23*variance;
  float windows=pane(r,vec3(6.62,mix(14.055,16.19,rear),5.04),vec3(-1,0,0),vec3(0,1,0),vec2(.62,.48),blur)
     +rear*pane(r,vec3(8.42,17.23,4.98),vec3(0,1,0),vec3(1,0,0),vec2(.69,.48),blur);
  vec2 uv=vec2(.5+atan(r.x,r.y)/6.283185,.5-asin(clamp(r.z,-1.,1.))/3.14159);
@@ -134,7 +138,7 @@ void main(){
    float sheen=pow(max(dot(r,normalize(side)),0.),5.);
    col=base*(light*(k==1?.35:.57)+env*(k==1?1.36:.25)+.045+.035*n.z+(.48*strip+.28*sheen)*(1.-night*.7));
  }
- if(k==1)col+=base*daylight*(.13+2.7*pow(max(0.,r.z),12.)+.9*smoothstep(.93,1.,abs(r.x)));
+ if(k==1)col+=base*daylight*(.13+(1.-variance*.69)*(2.7*pow(max(0.,r.z),12.)+.9*smoothstep(.93,1.,abs(r.x))));
  if(k==6)col+=base*(.11+night*1.1);
  if(wp.y>13.095&&wp.y<14.94){
    float shade=(1.-smoothstep(7.16,7.63,wp.x))*(1.-smoothstep(14.54,14.94,wp.y));

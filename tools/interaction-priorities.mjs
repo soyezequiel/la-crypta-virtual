@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import {PerspectiveCamera,Vector3} from 'three'
+import {BoxGeometry,Matrix3,Mesh,PerspectiveCamera,Quaternion,Ray,Vector3} from 'three'
+import {Doors} from '../src/doors.js'
+import {handMotion} from '../src/xr/tracking.js'
 import {playthings} from '../src/playthings.js'
 import {registry} from '../src/interactions/registry.js'
 import {resolver} from '../src/interactions/resolver.js'
@@ -25,7 +27,7 @@ function fixture(){
  const pay={target:hit('postnet'),open:record('postnet')}
  const play={target:hit('play'),execute:record('play')}
  const pc={nearby:hit('laptop'),hit:hit('laptop'),toggle:record('laptop')}
- const world={pay,play,pc,bottles,travel:{enabled:true,button:{hidden:false},leave:record('travel')},walker:{doors},viewer:{resetView(){}},tip(){},pause(){},close(){},
+ const world={house:{target:()=>false},state:{immersive:null},pay,play,pc,bottles,travel:{enabled:true,button:{hidden:false},leave:record('travel')},walker:{doors},viewer:{resetView(){}},tip(){},pause(){},close(){},
   wall:{target:hit('wall'),open:record('wall')},
   ideas:{target:hit('ideas'),open:record('ideas')},pauseForWall(){},
   asados:{target:hit('asados'),open:record('asados')},
@@ -37,6 +39,61 @@ function fixture(){
  list.group([...sceneActions(world),...handActions(bottles),...coffeeActions(cafe)])
  return {world,cafe,bottles,targets,calls,...resolver(list)}
 }
+
+test('the pool board opens the immersive group menu from a controller',()=>{
+ const {world,calls,dispatch}=fixture()
+ world.state.immersive={join:()=>calls.push('join-xr')}
+ world.board.target=()=>({op:'login'})
+ assert.equal(dispatch(context('interact','xr',true,false,{})),'executed')
+ assert.deepEqual(calls,['join-xr'])
+})
+
+test('VR keeps the postnet and grill in world and blocks Sky even with a keyboard',()=>{
+ const {world,targets,calls,dispatch}=fixture()
+ world.state.immersive={visible:false}
+ world.pay.xr=()=>calls.push('screen')
+ world.asados.toggle=()=>calls.push('grill')
+ targets.add('obelisk')
+ for(const input of ['keyboard','xr','ui'])assert.equal(dispatch(context('travel',input,true,false)),'none')
+ for(const id of ['postnet','asados']){
+   targets.add(id)
+   assert.equal(dispatch(context('interact','xr',true,false,{})),'executed')
+   targets.delete(id)
+ }
+ assert.deepEqual(calls,['screen','grill'])
+})
+
+test('El cuaderno 3D recibe los toques antes que el mueble sin pausar la visita',()=>{
+ const {world,targets,calls,dispatch}=fixture()
+ world.state.immersive={}
+ world.ideas.openXR=()=>calls.push('book')
+ world.ideas.pageXR=()=>targets.has('page')
+ world.ideas.actXR=()=>calls.push('turn')
+ targets.add('ideas')
+ const pointer=context('interact','xr',true,false,{})
+ assert.equal(dispatch(pointer),'executed')
+ targets.add('page')
+ targets.add('pickup')
+ assert.equal(dispatch(pointer),'executed')
+ targets.delete('pickup')
+ assert.equal(dispatch(context('interact','keyboard',true,false)),'executed')
+ world.state.immersive=null
+ assert.equal(dispatch(context('interact','keyboard',true,false)),'executed')
+ assert.deepEqual(calls,['book','turn','book','ideas'])
+})
+
+test('house fixtures give priority to pickup and precede the obelisk',()=>{
+ const {world,targets,calls,dispatch}=fixture()
+ world.house.target=()=>({label:'Tirar la cadena'})
+ world.house.use=item=>calls.push(item.label)
+ targets.add('obelisk')
+ targets.add('pickup')
+ const ctx=context('interact','keyboard',true,false)
+ assert.equal(dispatch(ctx),'executed')
+ targets.delete('pickup')
+ assert.equal(dispatch(ctx),'executed')
+ assert.deepEqual(calls,['pickup','Tirar la cadena'])
+})
 
 test('the personal portal rechecks the miniature, hand and modal without touching the shared switch',()=>{
  const {world,targets,calls,resolve,dispatch}=fixture()
@@ -212,4 +269,86 @@ test('Shared sky is removed without rebuilding play or retaining its action',()=
  delete play.sky
  assert.equal(play.use(),false)
  assert.equal(hits,1)
+})
+
+test('XR grip prioritizes loose props, then the cup, then a door and respects modal UI',()=>{
+  const {world,targets,calls,dispatch,cafe}=fixture()
+  world.walker.doors.grasp=()=>{calls.push('drag')}
+  cafe.target=()=>targets.has('cup')&&'grab'
+  const ctx=context('pickup','xr',true,false,{ray:new Ray()})
+  for(const name of ['cup','pickup','doors'])targets.add(name)
+  assert.equal(dispatch({...ctx,modal:true}),'blocked')
+  dispatch(ctx)
+  targets.delete('pickup')
+  dispatch(ctx)
+  targets.delete('cup')
+  dispatch(ctx)
+  assert.deepEqual(calls,['pickup','grab','drag'])
+})
+
+test('XR door follows its hinge, parks halfway and can be pulled closed',()=>{
+  const doors=new Doors()
+  const door=doors.list[1],part=door.parts[0]
+  const mesh=new Mesh(new BoxGeometry(.926,.04,2))
+  mesh.position.set(part.x+.463,part.y,1)
+  mesh.updateMatrixWorld()
+  part.meshes=[{m:mesh,lo:mesh.position.toArray()}]
+  const camera=new PerspectiveCamera()
+  camera.position.set(part.x+.6,part.y-.9,1.56)
+  const pointer={position:camera.position.clone(),ray:new Ray(camera.position,new Vector3(0,1,0))}
+  assert(doors.grasp(camera,pointer))
+  const move=(x,y)=>{
+    pointer.position.copy(camera.position).add(new Vector3(x,y,0))
+    doors.drag.move()
+    doors.step(1/72,camera.position)
+  }
+  move(0,0)
+  assert.equal(door.t,0)
+  move(-.19,.43)
+  assert(Math.abs(door.t-.5)<.02)
+  doors.releaseGrip()
+  const stop=door.t
+  doors.step(2,camera.position)
+  assert.equal(door.t,stop)
+  mesh.updateMatrixWorld()
+  pointer.ray.direction.subVectors(mesh.position,camera.position).normalize()
+  assert(doors.grasp(camera,pointer))
+  move(.1,-.1)
+  doors.releaseGrip()
+  assert.equal(door.t,0)
+  doors.operate(door)
+  doors.step(2,camera.position)
+  assert.equal(door.t,1)
+})
+
+test('XR wrist transfers linear and angular speed and rejects tracking gaps',()=>{
+  const hand=handMotion(),p=new Vector3(),q=new Quaternion(),axis=new Vector3(0,0,1)
+  for(let i=0;i<=20;i++){
+    p.set(i*.03,0,i*.01)
+    q.setFromAxisAngle(axis,i*.08)
+    if(i%2)q.set(-q.x,-q.y,-q.z,-q.w)
+    hand.sample(p,q,10*i)
+  }
+  assert(hand.velocity.distanceTo(new Vector3(3,0,1))<.01)
+  assert(Math.abs(hand.spin.z-8)<.02)
+  hand.sample(p,q,500)
+  assert.equal(hand.velocity.length()+hand.spin.length(),0)
+  const basis=new Matrix3().set(1,0,0,0,0,-1,0,1,0)
+  for(let i=1;i<=15;i++)hand.sample(p,q,500+i*16,{linearVelocity:new Vector3(0,1,-4),angularVelocity:axis},basis)
+  assert(hand.velocity.distanceTo(new Vector3(0,4,1))<.01)
+  assert(hand.spin.distanceTo(new Vector3(0,-1,0))<.01)
+})
+
+test('XR fingertip presses the neon and washer controls only within reach',()=>{
+  const camera=new PerspectiveCamera(),home={neon:{value:0}}
+  const sound={enable(){},contact(){},laundry(){this.started=true}}
+  const play=playthings(camera,{}, {},home,{},sound,{resetView(){}},()=>{},{})
+  const socket=new Vector3(9.92,28.136,3.045)
+  assert.equal(play.touch(socket),undefined)
+  camera.position.copy(socket).addScalar(-.4)
+  play.execute(play.touch(socket))
+  assert.equal(home.neon.value,1)
+  camera.position.set(7.55,13.64,1.56)
+  play.execute(play.touch(new Vector3(6.85,13.625,.92)))
+  assert.equal(sound.started,true)
 })

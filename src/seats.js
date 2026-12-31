@@ -31,6 +31,23 @@ export function furnitureSeats(items){
     })
     groups.set(id,{piece,places,angle,shift,bounds:new Box3()})
   }
+  // The studio chairs are baked into two larger meshes. Only accept hits
+  // on the actual seats or backs, never through a desk in front of them.
+  const studio=[
+    ['interview','mesa de entrevistas',.675,11.177,.496,half,.245,.242,.98],
+    ['operator','puesto de operación',3.524,11.90,.509,-half,.26,.294,1.055]
+  ].map(([id,name,x,y,seat,angle,w,d,top])=>{
+    const floor=6.084
+    const piece={floor,pose:[x,y,0,floor],radius:.46}
+    const body={place:'seat/stream-'+id+'/0',piece,seat,h:0,mode:'home',group:new Object3D()}
+    body.group.position.set(x,y,floor)
+    body.group.rotation.z=angle
+    all.set(body.place,body)
+    const bounds=new Box3()
+    bounds.min.set(x-w,y-d,floor+.36)
+    bounds.max.set(x+w,y+d,floor+top)
+    return {name:'Streaming · '+name,body,bounds}
+  })
   function update(){
     for(const group of groups.values()){
       const {piece,places,angle,shift}=group
@@ -49,6 +66,13 @@ export function furnitureSeats(items){
   function aim(camera,objects,floor,pointer){
     const eye=camera.position
     let ready=false
+    for(const {body,name,bounds} of studio){
+      if(Math.abs(body.piece.floor-floor)>.13||bounds.distanceToPoint(eye)>ray.far)continue
+      if(!ready){camera.updateMatrixWorld();aimRay(ray,camera,pointer);ready=true}
+      if(!ray.ray.intersectsBox(bounds))continue
+      const hit=firstHit(ray,objects)
+      if(hit?.object.name===name&&bounds.containsPoint(hit.point)&&eye.distanceToSquared(body.group.position)<2.65**2)return body
+    }
     for(const {piece,bounds} of groups.values()){
       if(piece.hidden||piece.stored||Math.abs(piece.floor-floor)>.13||bounds.distanceToPoint(eye)>ray.far)continue
       if(!ready){

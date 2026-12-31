@@ -19,10 +19,35 @@ export function grip(walker,nearby,impact){
  const previous=new T.Vector3(),eye=new T.Vector3(),oldRotation=new T.Quaternion(),startRotation=new T.Quaternion()
  const orientation=new T.Quaternion(),inspection=new T.Quaternion(),delta=new T.Quaternion()
  const euler=new T.Euler(),axis=new T.Vector3()
+ const anchor=new T.Vector3(),relative=new T.Quaternion()
+ let pull=0,handoff=false
+ const lever=new T.Vector3(),force=new T.Vector3(),angular=new T.Vector3()
+ function driveChair(b,dt){
+   const {position,quaternion:q}=b.group
+   // A spring at the actual contact pulls the chair. Its feet still carry
+   // weight, and a loose wrist lets the centre of mass swing below the grip.
+   lever.copy(anchor).applyQuaternion(q)
+   const pointVelocity=angular.crossVectors(b.spin,lever).add(b.velocity)
+   const stiffness=380/Math.sqrt(b.mass/5)
+   force.subVectors(walker.xrGrip.position,position).sub(lever)
+     .multiplyScalar(stiffness).addScaledVector(pointVelocity,-2*Math.sqrt(stiffness))
+     .clampLength(0,Math.min(31,176/b.mass))
+   b.velocity.addScaledVector(force,dt)
+   b.velocity.z-=9.81*dt
+   b.velocity.clampLength(0,drive.speed)
+   lever.addScaledVector(axis.copy(up).applyQuaternion(q),b.balance??.055)
+   angular.crossVectors(lever,force).multiplyScalar(b.inverseInertia)
+   // A modest wrist torque steers the back without forcing the feet through the floor.
+   delta.copy(q).invert().premultiply(orientation)
+   angular.addScaledVector(axis.set(delta.x,delta.y,delta.z),Math.sign(delta.w||1)*46)
+     .clampLength(0,48)
+   b.spin.addScaledVector(angular,dt).multiplyScalar(1/(1+dt*8)).clampLength(0,drive.turn)
+ }
  let elapsed=0,extension=0,inspecting=false,placing,omega,chairTurn=0,chairYaw=0,chair,fromMantel
  const drive={
    speed:4.4,turn:10,
    step(b,dt){
+     if(b.chair&&walker.xrGrip&&!b.unstacking)return driveChair(b,dt)
      const {position,quaternion}=b.group
      error.subVectors(target,position)
      b.velocity.addScaledVector(error,omega*omega*dt)
@@ -33,12 +58,29 @@ export function grip(walker,nearby,impact){
        .multiplyScalar(Math.sign(delta.w||1)*Math.min(drive.turn,angle*omega*.8))
    }
  }
- function begin(b,lift=true){
+ function begin(b,lift=true,transfer=false){
    chair=b.chair
+   handoff=transfer&&!!walker.xrGrip
+   if(handoff&&!chair){
+     const hand=walker.xrGrip
+     relative.copy(hand.quaternion).invert().multiply(b.group.quaternion)
+     anchor.subVectors(b.group.position,hand.position).applyQuaternion(delta.copy(hand.quaternion).invert())
+   }
    if(chair){
      b.unstacking=!!(b.stack&&b.mode==='home'&&b.tier)
+     if(walker.xrGrip){
+       const hand=walker.xrGrip
+       relative.copy(hand.quaternion).invert().multiply(b.group.quaternion)
+       anchor.subVectors(hand.position,b.group.position).applyQuaternion(delta.copy(b.group.quaternion).invert())
+       if(anchor.length()>b.contactRadius+.08)anchor.set(0,.19,b.h*.36)
+     }
      chairTurn=0
      chairYaw=euler.setFromQuaternion(b.group.quaternion,'ZXY').z+walker.yaw
+   }
+   pull=0
+   if(lift&&walker.xrGrip&&!chair){
+     const gap=walker.xrGrip.position.distanceTo(b.group.position)
+     if(gap>.46)pull=.18+gap*.105
    }
    elapsed=lift?0:1
    // Pull the top chair close enough to clear a stack in a narrow aisle.
@@ -58,6 +100,17 @@ export function grip(walker,nearby,impact){
    inspection.premultiply(delta).normalize()
  }
  function hand(b,power){
+   const grip=walker.xrGrip
+   if(grip&&handoff&&!b.chair){
+     orientation.copy(grip.quaternion).multiply(relative)
+     target.copy(anchor).applyQuaternion(grip.quaternion).add(grip.position)
+     return
+   }
+   if(grip&&b.chair&&!b.unstacking){
+     orientation.copy(grip.quaternion).multiply(relative)
+     target.copy(anchor).applyQuaternion(orientation).negate().add(grip.position)
+     return
+   }
    if(b.chair){
      const yaw=walker.yaw,d=clamp(1.04+extension,.78,1.78)
      const lift=.49*T.MathUtils.smoothstep(walker.pitch,-.5,.14)+power*.23
@@ -81,10 +134,30 @@ export function grip(walker,nearby,impact){
    const side=inspecting?0:.43*(1-.84*clamp(extension/.75,0,1))
    target.set(d*scale*wide*side,-d*scale*(inspecting?.04:.31+power*.08),-d)
      .applyQuaternion(camera.quaternion).add(camera.position)
-   if(walker.xrGrip){
-     target.copy(walker.xrGrip.position)
-     orientation.copy(walker.xrGrip.quaternion)
+   if(grip){
+     const radius=b.food?.016:clamp(b.r-.016,.014,.14)
+     target.set(grip.side==='left'?radius:-radius,0,-.021).applyQuaternion(grip.quaternion).add(grip.position)
+     orientation.copy(grip.quaternion)
        .multiply(delta.setFromAxisAngle(axis.set(1,0,0),-Math.PI/2))
+     if(b.cup||b.mug){
+       if(grip.side==='left')orientation.multiply(delta.setFromAxisAngle(up,Math.PI))
+       target.set(-.064,0,0).applyQuaternion(orientation).add(grip.position)
+     }else if(b.gripHeight){
+       target.addScaledVector(axis.copy(up).applyQuaternion(orientation),-b.gripHeight)
+     }
+     if(pull&&!fromMantel){
+       // A short upward wrist flick accelerates the catch. Keep all points
+       // on the pull arc inside the regular collision simulation.
+       const t=T.MathUtils.smoothstep(elapsed,0,pull)
+       target.lerp(start,1-t)
+       target.z+=Math.min(.32,pull*.6)*4*t*(1-t)
+       orientation.slerp(startRotation,1-t)
+       if(t===1){
+         pull=0
+         if(b.group.position.distanceTo(grip.position)<.28)grip.pulse?.(.55,35)
+       }
+     }
+     if(!fromMantel)return
    }else if(inspecting){
      orientation.copy(camera.quaternion).multiply(inspection)
        .multiply(delta.setFromAxisAngle(axis.set(1,0,0),-Math.PI/2))
@@ -118,19 +191,25 @@ export function grip(walker,nearby,impact){
      position.copy(camera.position);b.velocity.setScalar(0)
    }
    eye.copy(camera.position)
-   elapsed+=dt
+   elapsed+=dt*(1+(pull?Math.max(0,walker.xrGrip?.velocity?.z||0)*.4:0))
    if(placing){
      placing.time+=dt
      target.copy(placing.point)
      if(!placing.lowering)target.z+=.085
      orientation.copy(placing.rotation)
    }else hand(b,power)
-   omega=placing?38:32/Math.pow(1+b.mass*.7,.28)
+   omega=placing?.soft?24:placing?38:32/Math.pow(1+b.mass*.7,.28)
    drive.speed=placing?2.4:clamp(5.1-Math.sqrt(b.mass)*.72,2.7,4.7)
    drive.turn=b.chair?4:10
+   if(walker.xrGrip&&!placing&&!b.chair){
+     omega=65/Math.pow(1+b.mass*.7,.28)
+     drive.speed=8
+     drive.turn=18
+   }
    const travel=Math.min(drive.speed,Math.hypot(b.velocity.length(),omega*target.distanceTo(position)))
    const turn=Math.min(drive.turn,orientation.angleTo(quaternion)*omega*.8)
    drive.limit=travel+turn*(b.h*.5+b.r)
+   b.dynamicGrip=!!(b.chair&&walker.xrGrip&&!b.unstacking)
    if(dt>0)advance(b,dt,nearby,bodies,impact,drive)
    if(placing){
      if(position.distanceTo(target)<.006&&quaternion.angleTo(orientation)<.025){
@@ -141,7 +220,10 @@ export function grip(walker,nearby,impact){
          placing=null
        }
      }
-     if(placing?.time>1.35)placing=null
+     if(placing?.time>1.35){
+       if(placing.soft){b.mode='free';b.quiet=0}
+       placing=null
+     }
    }
    // After a dormant frame the first RAF timestamp can precede the input.
    // Keep the next tick scheduled even if this one cannot integrate yet.
@@ -171,6 +253,36 @@ export function grip(walker,nearby,impact){
    }
    return true
  }
+ function setDown(b,bodies,motion){
+   if(!(b.mug||b.cup)||motion.velocity.lengthSq()>.34**2||motion.spin.lengthSq()>1.6**2)return false
+   const {position,quaternion}=b.group
+   if(axis.copy(up).applyQuaternion(quaternion).z<.982)return false
+   const floor=position.z-b.h/2
+   const faces=nearby(b)
+   ray.direction.set(0,0,-1)
+   let height=-Infinity
+   // Sample the base, not the controller ray. Reject ledges, slopes and
+   // bridges across two unrelated surfaces. Keep the handle's azimuth.
+   for(let i=-1;i<8;i++){
+     const angle=i*Math.PI/4,r=i<0?0:b.r*.86
+     ray.origin.set(position.x+Math.cos(angle)*r,position.y+Math.sin(angle)*r,floor+.016)
+     let z=-Infinity
+     for(const face of faces){
+       if(ray.intersectTriangle(face.a,face.b,face.c,false,hit)&&hit.z>z&&
+         Math.abs(face.getNormal(axis).z)>.994)z=hit.z
+     }
+     if(!Number.isFinite(z)||z<floor-.055||z>floor+.009||i>=0&&Math.abs(z-height)>.003)return false
+     if(i<0)height=z
+   }
+   const point=position.clone().setZ(height+b.h/2+.001)
+   const rotation=new T.Quaternion().setFromAxisAngle(up,euler.setFromQuaternion(quaternion,'ZXY').z)
+   const pose={point,rotation,lowering:true,time:0,soft:true}
+   if(!available(b,pose,bodies))return false
+   b.velocity.multiplyScalar(.18)
+   b.spin.multiplyScalar(.12)
+   placing=pose
+   return true
+ }
  function place(b,bodies,objects){
    camera.updateMatrixWorld()
    const test=new T.Raycaster()
@@ -197,7 +309,7 @@ export function grip(walker,nearby,impact){
    placing=pose;inspecting=false
    return true
  }
- return {begin,move,rotate,place,
+ return {begin,move,rotate,place,setDown,
    get placing(){return !!placing},cancel(){placing=null;inspecting=false},
    get inspecting(){return inspecting},set inspecting(value){inspecting=value},
    get extension(){return extension},set extension(value){extension=clamp(value,-.3,1.05)}}

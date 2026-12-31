@@ -1,6 +1,8 @@
 import * as T from 'three'
 import {fixture,steel,walnut,fabric,led} from './pieces'
 import {canvas} from './fittings'
+import {portable} from './loose-props.js'
+import {studioFloor,studioMonitors} from './monitor-layout.js'
 
 const {PI,sin,cos}=Math
 const black=0x15161a, graphite=0x303138, white=0xf4f1e9, chrome=0xcacacc, oak=0x874326
@@ -268,15 +270,22 @@ function ptz({rod,box,tube}){
   box([2.62,11.232,.953],[.041,.04,.449],black)
   box([2.733,11.232,.717],[.266,.053,.029],black)
   box([2.835,11.232,.744],[.043,.053,.097],graphite)
-  tube([[2.686,11.197,1.207],[2.755,11.175,1.157],[2.681,11.196,.997],[2.647,11.218,.751],[2.681,11.322,.518],[2.702,11.405,.485]],.006,black)
+  tube([[2.686,11.197,1.168],[2.689,11.175,1.157],[2.681,11.196,.997],[2.647,11.218,.751],[2.681,11.322,.518],[2.702,11.405,.485]],.006,black)
   box([2.62,11.232,1.177],[.265,.342,.021],graphite,.007)
-  box([2.614,11.232,1.214],[.152,.186,.056],black,.017)
-  for(const y of [11.162,11.302])box([2.602,y,1.278],[.091,.029,.117],graphite,.014)
-  box([2.604,11.232,1.307],[.133,.113,.109],graphite,.039)
-  for(const [x,r,c,k] of [[2.542,.05,black,0],[2.517,.042,chrome,steel],[2.509,.035,0x16263a,film]]){
-    rod([x+.013,11.232,1.307],[x-.013,11.232,1.307],r,c,k,24)
+}
+
+function portableCamera(scene,home){
+  const name='Cámara de streaming'
+  const kit=fixture(scene,home,name,[0,0,0],0,10,[.995,.974,.968],[.56,.452,.385])
+  kit.box([0,0,-.06],[.152,.186,.056],black,.017)
+  for(const y of [-.07,.07])kit.box([-.012,y,.004],[.091,.029,.117],graphite,.014)
+  kit.box([-.01,0,.033],[.133,.113,.109],graphite,.039)
+  for(const [x,r,c,k] of [[-.072,.05,black,0],[-.097,.042,chrome,steel],[-.105,.035,0x16263a,film]]){
+    kit.rod([x+.013,0,.033],[x-.013,0,.033],r,c,k,24)
   }
-  for(let i=0;i<3;i++)box([2.692,11.177+.018*i,1.216],[.003,.008,.004],0x9ddb76,led)
+  for(let i=0;i<3;i++)kit.box([.078,-.055+.018*i,-.058],[.003,.008,.004],0x9ddb76,led)
+  const camera=portable(scene,home,kit,name,[2.614,11.232,7.36],0,.176,.076,.58,'metal')
+  camera.shape.push([.033,.041,0,-.079])
 }
 
 function consoleDesk(f){
@@ -301,8 +310,7 @@ function consoleDesk(f){
     add(new T.TorusGeometry(.081,.004,6,36).rotateX(PI/2),[2.725,11.396,z],0x3732df,led)
     for(let i=-3;i<=3;i++)box([2.725,11.391,z+.019*i],[.17,.004,.007],black)
   }
-  monitor(f,2.887,11.445,.54,true)
-  monitor(f,2.86,12.019,-.207,false)
+  for(const params of studioMonitors)monitor(f,...params)
   fan(f)
   ptz(f)
   // Double spring arm clamped to the far side, with the mic lead looped over the elbow.
@@ -406,9 +414,10 @@ function storage(f){
 }
 
 export function streamingRoom(scene,home){
+  portableCamera(scene,home)
   // Match the survey coordinates and the floor used by tools/walk.py.
   for(const [name,model] of [['tratamiento acústico',walls],['mesa de entrevistas',interview],
     ['puesto de operación',consoleDesk],['guardado',storage]]){
-    model(fixture(scene,home,'Streaming · '+name,[0,0,6.084],0,10,[.995,.974,.968],[.56,.452,.385]))
+    model(fixture(scene,home,'Streaming · '+name,[0,0,studioFloor],0,10,[.995,.974,.968],[.56,.452,.385]))
   }
 }

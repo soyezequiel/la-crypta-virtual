@@ -1,4 +1,4 @@
-export function sceneActions({pc,sound,tip,viewer,monument,travel,bottles,walker,play,pay,pause,close,wall,wallInput,ideas,asados,board,pauseForWall}){
+export function sceneActions({house,state,pc,sound,tip,viewer,monument,travel,bottles,walker,play,pay,pause,close,wall,wallInput,ideas,asados,board,pauseForWall}){
   const {doors,camera}=walker
   return [
     {id:'wall',priority:30,
@@ -10,7 +10,8 @@ export function sceneActions({pc,sound,tip,viewer,monument,travel,bottles,walker
           wall.open(item)
           return
         }
-        if(inputType==='xr'||inputType==='ui'&&!pointer)return wallInput.open()
+        if(inputType==='xr')return wall.nextPage()
+        if(inputType==='ui'&&!pointer)return wallInput.open()
         if(inputType==='keyboard'&&!pointer)wallInput.hold()
         return 'consumed'
       },
@@ -18,22 +19,33 @@ export function sceneActions({pc,sound,tip,viewer,monument,travel,bottles,walker
     {id:'postnet',priority:50,
       detect:({pointer})=>pay.target(pointer),
       describe:(_,target)=>target==='tv'?'Ver top de zaps':'Usar postnet',
-      execute(_,target){pause();close();sound.enable();pay.open(target)}},
+      execute({inputType,pointer},target){
+        if(inputType==='xr')return pay.xr(target,pointer)
+        pause();close();sound.enable();pay.open(target)
+      }},
+    {id:'ideas-page',priority:5,
+      detect:({inputType,pointer})=>inputType==='xr'&&ideas?.pageXR?.(pointer),
+      execute:({pointer})=>ideas.actXR(pointer)},
     {id:'ideas',priority:55,
       detect:({pointer})=>ideas?.target(pointer),
       describe:()=>'Abrir la mesa de ideas',
-      execute({active}){ideas.open(active?pauseForWall():null,tip)}},
+      execute({active,inputType}){
+        if(inputType==='xr'||state?.immersive)return ideas.openXR()
+        ideas.open(active?pauseForWall():null,tip)
+      }},
     {id:'asados',priority:56,
       detect:({pointer})=>asados?.target(pointer),
       describe:(_,part)=>part==='lid'?asados.lidLabel:'Ver asados',
-      execute({active},part){
+      execute({active,inputType},part){
+        if(inputType==='xr')return asados.toggle()
         if(part==='lid')return asados.toggle()
         asados.open(active?pauseForWall():null)
       }},
     {id:'pool-board',priority:57,
       detect:({pointer})=>board?.target(pointer),
-      execute(_,action){
+      execute({inputType},action){
         if(action.op==='login'){
+          if(inputType==='xr')return state.immersive.join()
           pause()
           close()
           document.querySelector('#join')?.click()
@@ -41,16 +53,30 @@ export function sceneActions({pc,sound,tip,viewer,monument,travel,bottles,walker
         }
         return board.use(action)
       }},
+    {id:'touch-button',intent:'press',
+      detect:({active,inputType,pointer})=>active&&inputType==='xr'&&pointer&&play.touch(pointer.indexTip),
+      execute:(ctx,item)=>play.execute(item,ctx)},
+    {id:'house-fixture',priority:59,
+      detect:({active,pointer})=>active&&house?.target(pointer),
+      describe:(_,item)=>item.label,
+      execute:(_,item)=>house.use(item)},
     {id:'play',priority:60,
       detect:({pointer})=>play.target(pointer),
       describe:(_,item)=>item,
       execute:(ctx,item)=>play.execute(item,ctx)},
+    {id:'street-panel',priority:95,
+      detect:({active,pointer})=>active&&walker.street?.actions?.target(pointer),
+      describe:(_,item)=>(item.target>.5?'Cerrar ':'Abrir ')+(item.type==='lid'?'el contenedor':'la puerta del auto'),
+      execute:(_,item)=>walker.street.actions.toggle(item)},
+    {id:'grip-door',intent:'pickup',priority:100,
+      detect:({inputType,pointer})=>inputType==='xr'&&pointer&&doors.hit(camera,pointer),
+      execute:({pointer})=>doors.grasp(camera,pointer)},
     {id:'doors',priority:100,
       detect:({active,pointer})=>active&&(pointer?doors.hit(camera,pointer):doors.nearby(camera,walker.yaw)),
       describe:(_,door)=>door.blocked?'Dejá espacio para girar':(door.open?'Cerrar ':'Abrir ')+door.label,
-      execute:(_,door)=>doors.operate(door)},
+      execute:({inputType,pointer},door)=>inputType==='xr'?doors.grasp(camera,pointer):doors.operate(door)},
     {id:'sky-portal',intent:'travel',
-      detect:()=>travel?.enabled&&!travel.button.hidden&&!bottles.carrying&&monument.nearby(),
+      detect:({inputType})=>inputType!=='xr'&&!state.immersive&&travel?.enabled&&!travel.button.hidden&&!bottles.carrying&&monument.nearby(),
       execute:()=>travel.leave()},
     {id:'obelisk',priority:70,
       detect:({pointer})=>pointer?monument.hit(pointer):monument.nearby(),

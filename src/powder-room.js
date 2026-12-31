@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {faucet} from './plumbing.js'
 import {fixture,steel,walnut,fabric,alloy,led} from './pieces'
 import {canvas} from './fittings'
 import shader from './powder-room.glsl?raw'
@@ -64,7 +65,7 @@ export function powderRoom(scene,home,stickers){
  for(const [x,y,w,d] of [...perimeter,[8.061,7.973,.034,.098],[8.061,7.003,.034,.109],wcWall]){
    const h=1.66
    box([x,y,h/2],[w,d,h],tile,.004,12)
-   box([x,y,.068],[w+.009,d+.009,.136],black,.003)
+   box([x,y,.069],[w+.009,d+.009,.136],black,.003)
    box([x,y,h+.026],[w+.008,d+.008,.052],black,.004)
  }
  // The upper lining follows the sloped soffit below the walnut treads.
@@ -84,12 +85,13 @@ export function powderRoom(scene,home,stickers){
  const [wallX,wallY,wallW,wallD]=wcWall
  box([wallX,wallY,2.006],[wallW-.014,wallD-.013,.592],0xf0ede7)
  // Return of the timber screen, with a translucent white panel below its rail.
- for(const [y,d] of [[6.762,.432],[7.963,.15]]){
+ for(const [y,d] of [[6.822,.312],[7.963,.15]]){
    box([7.817,y,1.04],[.037,d,2.08],0xf6f1df,0,16)
    box([7.802,y,.522],[.058,d,.093],oak,.005,walnut)
    box([7.805,y,.062],[.059,d,.124],oak,.004,walnut)
-   for(const s of [-1,1])box([7.79,y+s*d/2,1.043],[.061,.047,2.09],oak,.004,walnut)
+   for(const s of [-1,1])box([7.79,y+s*d/2,1.037],[.061,.047,2.102],oak,.004,walnut)
  }
+ box([8.338,6.635,.058],[1.102,.026,.132],oak,.003,walnut)
  for(const y of [7.03,7.925]){
    box([8.096,y,1.032],[.021,.088,2.066],china,.003)
    box([8.112,y,1.032],[.018,.026,2.061],0xe2d9c9,.003)
@@ -104,22 +106,18 @@ export function powderRoom(scene,home,stickers){
    [cx,cy,.20,.261,.818,.67],[cx-.037,cy,.138,.208,.818,.89],
    [cx-.037,cy,.133,.204,.795,.93],[cx-.037,cy,.11,.169,.747],
    [cx-.009,cy,.064,.103,.717],[cx,cy,.024,.024,.714],[cx,cy,.001,.001,.712]]),[0,0,0],china)
- box([9.968,cy,.874],[.072,.532,.205],china,.028)
+ box([9.999,cy,.874],[.055,.532,.205],china,.028)
  rod([cx,cy,.712],[cx,cy,.717],.024,nickel,steel,24)
  rod([cx,cy,.717],[cx,cy,.719],.017,black,0,24)
  rod([cx,cy,.664],[cx,cy,.498],.023,nickel,steel)
  tube([[cx,cy,.54],[cx,cy,.448],[cx+.061,cy,.44],[cx+.089,cy,.531],[10.005,cy,.532]],.019,nickel,steel)
  for(const y of [cy-.128,cy+.128]){
-   lathe([9.932,y,.817],[[.032,0],[.033,.012],[.019,.024],[.014,.059],[.026,.068],[.018,.077],[0,.08]],nickel,steel,18)
-   for(const s of [-1,1]){
-     const a=[9.932-.03,y-s*.03,.894],b=[9.932+.03,y+s*.03,.894]
-     rod(a,b,.006,nickel,steel)
-     for(const u of [a,b])oval(u,[.009,.009,.009],nickel,steel)
-   }
+   lathe([9.92,y,.817],[[.032,0],[.033,.012],[.019,.024],[.014,.059],[.026,.068],[.018,.077],[0,.08]],nickel,steel,18)
    rod([9.924,y,.707],[9.924,y,.577],.01,nickel,steel)
    rod([9.924,y,.58],[10.01,y,.58],.014,nickel,steel)
  }
- tube([[9.934,cy,.809],[9.934,cy,.877],[9.898,cy,.885],[9.841,cy,.876],[9.839,cy,.851]],.013,nickel,steel)
+ faucet(scene,home,'powder',[-1,1].map(s=>[9.92,cy+s*.128,4.294]),[9.839,cy,4.251],4.112)
+ tube([[9.926,cy,.809],[9.926,cy,.877],[9.898,cy,.885],[9.841,cy,.876],[9.839,cy,.851]],.013,nickel,steel)
  box([9.993,cy,1.118],[.033,.139,.069],0xa79a88,.006)
  box([9.974,cy,1.097],[.062,.142,.018],china,.005)
  box([9.988,7.35,1.432],[.035,.712,.417],0x404239,.004)
@@ -128,7 +126,7 @@ export function powderRoom(scene,home,stickers){
  box([9.833,7.024,1.341],[.135,.079,.208],china,.02)
  box([9.826,7.069,1.35],[.026,.007,.101],0xaaa69d)
  // High casement, black border, exposed feeds and wall sconce.
- box([9.42,7.0,1.872],[.428,.021,.73],0x8c99a3,.003,15)
+ box([9.42,7.002,1.872],[.428,.021,.73],0x8c99a3,.003,15)
  for(const x of [9.194,9.42,9.646])box([x,7.022,1.871],[.028,.048,.763],china,.002)
  for(const h of [1.493,1.68,1.87,2.06,2.25])box([9.42,7.022,h],[.478,.043,.024],china,.002)
  tube([[9.965,7.795,1.723],[9.965,7.092,1.723],[9.965,7.059,1.758],[9.965,7.059,2.293]],.014,green,0,16)
@@ -146,16 +144,20 @@ export function powderRoom(scene,home,stickers){
  for(const z of [.35,.446,1.38,1.43,1.497])rod([x,8.792,z],[x,8.792,z+.028],.041,z>1.47?china:0x955237)
  for(const z of [.39,1.198])box([x,8.794,z],[.094,.085,.024],nickel,.006,steel)
  tube([[x+.205,8.804,1.753],[9.927,8.804,1.746],[9.965,8.804,1.73],[9.965,7.768,1.723]],.014,green)
- for(const [a,b] of [[1.439,1.532],[.894,1.38]])rod([x,8.792,a],[x,8.792,b],.032,0xcb7653)
  tube([[x,8.792,1.518],[x,8.792,1.438],[x-.02,8.835,1.392],[x-.02,8.835,1.333]],.029,0xb96e47)
- rod([9.787,8.797,1.73],[9.787,8.797,.922],.002,china)
- rod([9.787,8.797,.929],[9.787,8.797,.863],.009,china)
+ const cord=fixture(scene,home,'Cadena',[0,0,0],0,3,[1,1,1],[1,1,1],shader)
+ cord.rod([0,0,0],[0,0,-.808],.003,china)
+ cord.rod([0,0,-.801],[0,0,-.867],.012,china)
  add(porcelain([[x,8.56,.135,.176,.007,.4],[x,8.56,.141,.186,.048,.43],[x,8.56,.102,.151,.125],
    [x,8.56,.116,.162,.19],[x,8.585,.166,.237,.302],[x,8.582,.186,.255,.374],
-   [x,8.582,.186,.256,.393],[x,8.582,.01,.01,.392]]),[0,0,0],china)
+   [x,8.582,.186,.256,.393],[x,8.564,.14,.19,.392],
+   [x,8.564,.128,.173,.343],[x,8.574,.077,.102,.235],[x,8.584,.051,.073,.191],[x,8.584,.001,.001,.185]]),[0,0,0],china)
  // Two rounded edges, a narrow joint and a very shallow crown under the decals.
- const seat=rows=>add(porcelain(rows.map(([scale,z])=>[x,8.564,.185*scale,.25*scale,z,.91])),[0,0,0],china)
- seat([[.04,.394],[.96,.394],[1,.399],[1,.412],[.98,.418],[.1,.418]])
+ const lid=fixture(scene,home,'Tapa con calcos',[-x,-8.752,-.42],0,3,[1,1,1],[1,1,1],shader)
+ const seat=rows=>lid.add(porcelain(rows.map(([scale,z])=>[x,8.564,.185*scale,.25*scale,z,.91])),[0,0,0],china)
+ add(porcelain([[x,8.564,.14,.19,.393],[x,8.564,.185,.25,.395],[x,8.564,.185,.25,.411],
+   [x,8.564,.178,.242,.418],[x,8.564,.133,.183,.418],[x,8.564,.14,.19,.393]]),[0,0,0],china)
+ oval([x,8.574,.234],[.079,.103,.003],0x608689)
  seat([[.04,.42],[.94,.42],[.982,.425],[.982,.444],[.97,.451],[.93,.456],
    ...Array.from({length:13},(_,i)=>{const r=.90-i*.075;return [r,.465-.009*r*r]})])
  // Bound each print in the measured photo grid to leave the enamel between them reflective.
@@ -187,8 +189,15 @@ export function powderRoom(scene,home,stickers){
      uv.setXY(i,u/456,1-v/668)
    }
    print.computeVertexNormals()
-   add(print,[x,8.564,0],china,17,stickers)
+   lid.add(print,[x,8.564,0],china,17,stickers)
  }
+ const cover=new T.Group(),chain=new T.Group()
+ cover.position.set(x,8.752,3.82)
+ lid.build(cover);cord.build(chain)
+ chain.position.set(9.787,8.797,5.13)
+ scene.add(cover,chain)
+ home.wcs=[{cover,chain,axis:'x',angle:-1.48,offset:new T.Vector3(0,-.218,.026),
+   flush:new T.Vector3(9.787,8.797,4.30),open:false,progress:0}]
  // Coupling, retaining band and white socket at the back of the bowl.
  lathe([x,8.792,.393],[[.049,0],[.049,.04],[.044,.048],[.04,.05],[.04,.058],[.032,.061]],china)
  lathe([x,8.792,.508],[[.032,0],[.039,.005],[.039,.029],[.043,.033],[.042,.04],[.032,.041]],0xb56840)
@@ -211,7 +220,8 @@ export function powderRoom(scene,home,stickers){
  }
  towel.computeVertexNormals()
  add(towel,[9.92,8.357,.869],0xb8746b,fabric)
- for(const y of [8.57,8.577])rod([10.007,y,1.298],[9.987,y,1.298],.062,nickel,steel,28)
+ // One escutcheon. Two nearly coincident caps used to alternate in stereo.
+ rod([10.007,8.577,1.298],[9.987,8.577,1.298],.062,nickel,steel,28)
  for(const z of [1.457]){
    rod([10.007,8.59,z],[9.96,8.59,z],.021,nickel,steel,20)
    oval([9.953,8.59,z],[.015,.025,.025],brass,alloy)

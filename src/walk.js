@@ -148,6 +148,7 @@ export class Walker {
     const pos=this.camera.position
     const steps=Math.ceil(Math.hypot(dx,dy)/.015)
     for(let i=0;i<steps;i++){
+      const x=pos.x,y=pos.y
       for(const axis of ['x','y']){
         const target=pos[axis]+(axis==='x'?dx:dy)/steps
         const nx=axis==='x'?target:pos.x,ny=axis==='y'?target:pos.y
@@ -156,8 +157,9 @@ export class Walker {
           pos[axis]=target
           if(this.lift>0)this.lift=Math.max(0,this.lift+(this.level-next)*.04)
           this.level=next
-        }
+        }else if(this.xrPose)this.doors?.push?.(pos,nx,ny,this.level)
       }
+      if(x===pos.x&&y===pos.y)break
     }
   }
   // Slow frames still represent real walking time. Keep movement and door

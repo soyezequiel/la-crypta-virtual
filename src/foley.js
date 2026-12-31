@@ -1,11 +1,15 @@
+import {contactSounds} from './contact-sounds.js'
 import {floorAt,roomAt,doorRoom,objectRoom} from './acoustics.js'
 
 const weights={wood:.19,timber:.21,tile:.19,stone:.16,concrete:.18,rug:.115,grass:.135}
 const volumes={shatter:.46,shard:.19,embers:.28,switch:.23,chairSlide:.21,chairScrape:.19,caster:.19}
+const touch={wood:'cupWood',metal:'jarMetal',glass:'candleGlass',ceramic:'porcelain',cloth:'cloth',stone:'stone'}
+const rub={wood:'chairSlide',metal:'chairScrape',glass:'marker',ceramic:'marker',cloth:'cloth',stone:'concrete'}
 const slides=new Set(['caster','chairSlide','chairScrape'])
 const cabinet={x:6.75,y:1.86,z:4.85}
 
-export function foley(ctx,clips,rooms,spatial,walker,focus,playMusic){
+export function foley(ctx,clips,rooms,spatial,walker,focus,playMusic,budget){
+  const generated=contactSounds(ctx,budget)
   const feet=[-1,0,1].map(side=>{
     const p=ctx.createStereoPanner()
     p.pan.value=side*.14;p.connect(rooms.buses.steps)
@@ -111,12 +115,23 @@ export function foley(ctx,clips,rooms,spatial,walker,focus,playMusic){
     const interval=slides.has(kind)?.26:kind==='resin'?.023:.01
     if(ctx.currentTime-last.get(kind)<interval)return
     last.set(kind,ctx.currentTime)
+    if(generated.has(kind)){
+      emit(kind,point,level*(kind==='teleport'?.46:.39),{bank:generated,priority:kind==='sizzle'?1:5})
+      return
+    }
+    if(kind.startsWith('touch-')||kind.startsWith('rub-')){
+      const drag=kind.startsWith('rub-'),label=kind.slice(drag?4:6)
+      const key=(drag?rub:touch)[label]??'stone'
+      emit(key,point,level*(drag?.19:.25),{priority:drag?1:3,
+        rate:(drag?.8:.92)+Math.random()*.18,length:drag?.175:.23,fadeOut:.05})
+      return
+    }
     const rate=(kind==='candleGlass'?.8:kind==='resin'?.86+.18*level:.95)+Math.random()*.1
     emit(kind,point,(volumes[kind]??.32)*level,{rate,priority:kind==='cue'?6:4})
     if(kind==='rail'||kind==='pocket')emit('frame',point,.057*level,{delay:.03,rate:.9+level*.22})
     if(kind==='neon')playMusic(kind,point,level,'garden')
     if(kind==='pocket'||kind==='cue'||kind==='switch'||kind==='shatter')focus(kind,point,level)
   }
-  return {step,motion,contact,emit,roll,
+  return {step,motion,contact,emit,roll,get bytes(){return generated.bytes},
     set musicalSteps(value){musicalSteps=value;previousFloor=null}}
 }

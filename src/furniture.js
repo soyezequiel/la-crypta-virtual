@@ -17,32 +17,6 @@ export function furnish(kit,party=false){
   function rim(x,y,z,r,width,color){
     add(new T.TorusGeometry(r,width,6,24),[x,y,z],color)
   }
-  function mug(x,y,z,angle,color=cream){
-    turned(x,y,z,[[0,0],[.034,0],[.04,.087],[.035,.087],[.031,.008],[0,.008]],color)
-    rim(x,y,z+.087,.0375,.0025,color)
-    const points=[[.036,.072],[.061,.072],[.061,.042],[.035,.025]]
-    line(points.map(([r,h])=>[x+r*Math.cos(angle),y+r*Math.sin(angle),z+h]),.005,color,0,12)
-    rod([x,y,z+.058],[x,y,z+.061],.034,0x47281a,0,24)
-  }
-  function pot(x,y,z,r,h,color){
-    turned(x,y,z,[[0,0],[r*.74,0],[r*.95,h*.82],[r,h*.83],[r,h],[r*.9,h],[r*.9,h*.9],[0,h*.9]],color)
-    rod([x,y,z+h*.88],[x,y,z+h*.925],r*.9,0x35251d,0,24)
-    rim(x,y,z+h,r*.955,r*.052,color)
-    for(let j=0;j<26;j++){
-      const angle=j*2.4, reach=r*(.3+1.38*j/26)
-      const height=r*(1.92-1.42*j/26+.25*Math.sin(j*5))
-      // A folded blade arches away from the centre and droops over the pot.
-      const leaf=new T.PlaneGeometry(1,1,2,6)
-      const pos=leaf.attributes.position
-      for(let i=0;i<pos.count;i++){
-        const t=pos.getY(i)+.5, side=pos.getX(i)
-        const w=r*.57*Math.sin(t*pi)**.68
-        pos.setXYZ(i,reach*t,side*w,height*t+reach*.62*Math.sin(pi*t)-Math.abs(side)*w*.44)
-      }
-      leaf.computeVertexNormals()
-      add(leaf.rotateZ(angle),[x,y,z+h*.91],[0x597638,0x345b35,0x82994d,0x496b39][j%4])
-    }
-  }
   function garden(){
     const gravel=canvas(768,640,(g,w,h)=>{
       const random=seed(128)
@@ -73,9 +47,6 @@ export function furnish(kit,party=false){
     bead([px,py,z+.168],[.066,.066,.019],ink)
     rod([px,py,z+.174],[px,py,z+.206],.004,steel)
     bead([px,py,z+.208],[.021,.021,.012],ink)
-    mug(2.744,29.64,z,3.8)
-    mug(2.835,29.571,z,-.51)
-    mug(2.855,29.713,z,1.56)
     // Clothbound notebook, ruled cover label and a brass-trimmed pen.
     const cover=canvas(384,512,(g,w,h)=>{
       g.fillStyle='#ca6729'
@@ -129,16 +100,6 @@ export function furnish(kit,party=false){
     }
     turned(x,y,floor+.695,[[0,0],[.141,0],[.151,.01],[.151,.039],[.142,.052],[0,.052]],0xc4a782)
     barrier([x,y,floor+.34],[x,y,floor+.34],.174)
-    turned(x,y,floor+.747,[[0,0],[.064,0],[.087,.115],[.091,.116],[.092,.142],[.08,.142],[.08,.125],[0,.125]],0x884a33)
-    rod([x,y,floor+.867],[x,y,floor+.879],.078,0x342821,0,20)
-    for(const [dx,dy,z,r] of [[-.02,0,.918,.058],[.04,.01,.901,.042],[-.026,-.02,.977,.033],[-.046,.015,1.01,.032]]){
-      const c=[x+dx,y+dy,floor+z]
-      add(new T.SphereGeometry(r,12,8),c,0x53633c)
-      for(let i=0;i<31;i++){
-        const a=i*2.4,t=Math.acos(1-i/16),b=(r)=>[x+dx+r*Math.cos(a)*Math.sin(t),y+dy+r*Math.sin(a)*Math.sin(t),floor+z+r*Math.cos(t)]
-        rod(b(r*.865),b(r+.009),.0017,0xd1b579,0,4)
-      }
-    }
   }
   function office(){
     kit.moveWith('')
@@ -237,7 +198,6 @@ export function furnish(kit,party=false){
       line([[x-.043,y+.142,z+.067],[x-.032,y+.161,z+.053],[x+.032,y+.161,z+.053],
         [x+.043,y+.142,z+.067]],.004,brass,0,10)
     }
-    pot(9.425,11.471,7.574,.091,.137,0xc38763)
     // Recessed frame and a small architectural print over the stack of chairs.
     box([10.021,12.377,7.533],[.046,.563,.663],0x362720)
     face([9.997,12.377,7.533],.522,.62,-pi/2,canvas(420,500,g=>{
@@ -315,12 +275,10 @@ export function furnish(kit,party=false){
     kit.moveWith('office1')
     volume(7.508,13.557,6.834,.154,.204,.037,0xe7b925,-.08,true)
     for(let i=0;i<3;i++)pencil([7.203+i*.025,13.548,6.83],[7.25+i*.013,13.676,6.83],colors[i])
-    pot(7.001,13.849,6.819,.065,.082,0xb0714a)
     kit.moveWith('office2')
     volume(9.297,13.254,6.834,.173,.255,.054,0x252c38,.05-pi/2)
     volume(9.303,13.263,6.888,.161,.233,.046,0x944933,.118-pi/2)
     volume(9.299,13.251,6.934,.157,.207,.037,paper,-.058-pi/2,true)
-    pot(9.14,13.05,6.819,.074,.094,0xe1bd99)
     box([9.075,13.492,6.824],[.09,.155,.01],0x879196,-.13,.004)
     box([9.075,13.492,6.829],[.088,.153,.003],0x161a1f,-.13)
     printed(new T.PlaneGeometry(.08,.144).rotateZ(-.13),[9.075,13.492,6.831],484,260,152,248)
@@ -356,25 +314,15 @@ export function furnish(kit,party=false){
     })
     face([1.046,7.966,4.801],1.218,1.37,pi,posters)
     kit.moveWith('obelisk')
-    for(const [x,y,a,c] of [[.706,8.397,.19,0x67427b],[.83,8.669,-.08,0xa74340]]){
+    for(const [x,y,a,c] of [[.51,8.397,.19,0x67427b],[.517,8.669,-.08,0xa74340]]){
       box([x,y,4.498],[.144,.172,.03],cream,a)
       box([x,y,4.515],[.145,.173,.004],c,a)
     }
     // The coffee alcove has an espresso machine, a round table and open shelving.
     // The cup under the spouts is movable (coffee.js).
     kit.moveWith('pos')
-    mug(3.478,13.913,4.485,.47,0x4c726a)
     turned(3.268,14.044,4.485,[[0,0],[.064,0],[.064,.104],[.046,.128],[0,.128]],cream)
     bead([3.268,14.044,4.618],.015,pine)
-    kit.moveWith('shelf')
-    for(const [i,x] of [3.926,4.119,4.301].entries()){
-      const h=[.224,.254,.203][i]
-      const c=[0x965934,ink,0x386354][i]
-      box([x,14.111,4.526+h/2],[.146,.089,h],c,0,.014)
-      box([x,14.111,4.533+h],[.15,.038,.026],c)
-      box([x,14.061,4.646],[.097,.012,.09],cream)
-      face([x,14.053,4.645],.065,.072,0,coffeeLabel)
-    }
   }
   function laundry(){
     const shelf=1.381
@@ -394,7 +342,6 @@ export function furnish(kit,party=false){
     towel.computeVertexNormals()
     add(towel,[6.91,15.123,1.13],0x698e94)
   }
-  const coffeeLabel=canvas(128,144,g=>emblem(g,7,9,114,'#302320'))
   if(party){garden();return kit.finish()}
   dining()
   balcony()

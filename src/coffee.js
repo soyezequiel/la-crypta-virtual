@@ -260,12 +260,13 @@ export function coffee(scene,home,walker,sound,wake,furniture){
   const action=target(event)
   return !!action&&action!=='panel'
  }
- function atCup(event){
+ function atCup(event,exact=false){
   if((state!=='rest'&&state!=='empty')||!near(spot))return false
   if(spot===tap&&atTap(event)===station)return true
   aim(event)
   center.copy(spot);center.z+=.043
-  return ray.ray.distanceToPoint(center)<(event ? .094 : spot===table ? .108 : .21)
+  if(event?.ray&&event.position?.distanceTo(center)<.078)return true
+  return ray.ray.distanceToPoint(center)<(exact ? .044 : event ? .094 : spot===table ? .108 : .21)
  }
  // Only raycast on placement. Check the whole footprint so a cup cannot
  // balance on a chair edge or stick to a wall, a moving door or a sloping top.
@@ -300,7 +301,9 @@ export function coffee(scene,home,walker,sound,wake,furniture){
   if(action==='grab'&&(state==='rest'||state==='empty')&&near(spot)){
    if(body.reserve&&!body.reserve())return false
    sound.enable()
-   transition('lift');schedule();sound.coffee('grab',spot,surface,level)
+   if(event?.ray)transition('held')
+   else{transition('lift');schedule()}
+   sound.coffee('grab',spot,surface,level)
   }else if(action==='fill'){
    const s=canFill(event)
    if(!s)return false
@@ -551,7 +554,7 @@ export function coffee(scene,home,walker,sound,wake,furniture){
    body.velocity.setScalar(0);body.spin.setScalar(0)
    transition('loose')
  }
- return {body,buttons:{grab,fill,sip,put},paid,act,use,consult,target,aimed,canFill,atPanel,update,
+ return {body,buttons:{grab,fill,sip,put},paid,act,use,consult,target,atCup,aimed,canFill,atPanel,update,
   get pickup(){return !ui.hidden&&!grab.hidden?focus:null},
   get physics(){return physics},get steaming(){return steam.visible},get state(){return state},get sips(){return sips}}
 }

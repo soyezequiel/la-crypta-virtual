@@ -7,7 +7,7 @@ const radius=.029, bed=3.856, height=bed+radius
 const pockets=[2.352,3.418,4.484].flatMap(x=>[5.087,6.189].map(y=>({x,y})))
 
 export function nearTable(eye){
-  return eye.z>4.05&&eye.z<5.48&&eye.x>1.19&&eye.x<5.79&&eye.y>3.91&&eye.y<8.1
+  return eye.z>3.84&&eye.z<5.65&&eye.x>1.19&&eye.x<5.79&&eye.y>3.91&&eye.y<8.1
 }
 
 // Remove the fixed balls, number inlays and cue from both levels of detail.

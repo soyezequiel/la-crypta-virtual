@@ -256,7 +256,7 @@ export function mount(lab) {
     return phoneSigner(signal,uri=>{
       link.href = uri
       link.hidden = false
-      if (admin) link.scrollIntoView({block:'nearest'})
+      if (admin&&!lab.game.state.immersive) link.scrollIntoView({block:'nearest'})
       else showQR(uri,signal)
     },()=>{
       if (signal.aborted) return
@@ -277,13 +277,30 @@ export function mount(lab) {
       if (saved.mode === 'simulate') return signer
       if (saved.mode === 'guest') throw Error('Sin permiso')
       approval ??= new AbortController()
-      if (saved.mode === 'nsec') return keySigner(approval.signal,identity.account)
+      if (saved.mode === 'nsec'&&!lab.game.state.immersive) return keySigner(approval.signal,identity.account)
       return phone(approval.signal,true)
     }
     lab.profile = {name:typeof saved.name === 'string' && saved.name.slice(0,32) || identity.account.slice(0,10)}
     lab.connect()
   }
-  async function login(mode) {
+  // Share authorization with the browser dialog without opening a modal.
+  lab.xrAccess={
+    get extension(){return hasExtension()},
+    get pending(){return !!(attempt||restoring)},
+    get status(){return find('p').textContent},
+    get code(){return !qr.hidden&&qr.complete&&qr.naturalWidth?qr:null},
+    start(mode){
+      if (!lab.game.state.immersive || dialog.open || !['guest','byPhone','extension'].includes(mode)) return
+      return login(mode,true)
+    },
+    cancelApproval(){
+      approval?.abort()
+      approval=null
+      clearPhone()
+    },
+    cancel(){if (!dialog.open) cancelAttempt()}
+  }
+  async function login(mode,immersive=false) {
     if (pageLeft || attempt || lab.identity) return
     restoring=null
     const current=attempt=new AbortController()
@@ -326,8 +343,7 @@ export function mount(lab) {
       handedOff=true
       connect(identity,saved,record,release,mode === 'guest' || mode === 'nsec' ? null : signer)
       if (lab.identity!==identity) return
-      dialog.close()
-      enter.click()
+      if (!immersive) {dialog.close();enter.click()}
     } catch (e) {
       if (!signal.aborted) {
         if (mode==='extension' && !identity) {

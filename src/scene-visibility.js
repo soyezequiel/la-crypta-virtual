@@ -2,6 +2,8 @@ import {portalVisibility} from './portal-visibility.js'
 import {visibilitySectors} from './visibility-sectors.js'
 import * as T from 'three'
 import {fixtureRuns,occlusion} from './visibility.js'
+import {reducedDetail} from './xr/performance.js'
+import {eyeFrusta} from './xr/visibility.js'
 
 // Use Three's six clipping planes. Evaluating the support corner directly
 // avoids constructing its coordinates in a scratch vector for every test
@@ -20,7 +22,8 @@ export class VisibilityFrustum extends T.Frustum{
 // independent frusta and must always start with the original index ranges.
 export function sceneVisibility(camera,clusters,walls,doors){
  const visibility=occlusion(walls),fixed=[]
- const frustum=new VisibilityFrustum(),viewProjection=new T.Matrix4()
+ const head=new VisibilityFrustum(),stereoViews=eyeFrusta(VisibilityFrustum),viewProjection=new T.Matrix4()
+ let frustum=head
  const leaves=clusters.filter(c=>c.leaf)
  let doorRevision
  function addStatic(m,bounds,item){
@@ -40,10 +43,11 @@ export function sceneVisibility(camera,clusters,walls,doors){
  const {independent,sectors}=visibilitySectors(clusters,walls)
  const portals=portalVisibility(walls,sectors)
  const candidates=[]
- function update(){
+ function update(eyes){
    // Use tight world-space boxes for fixed geometry. Doors move out of their rest boxes.
    camera.updateMatrixWorld()
-   frustum.setFromProjectionMatrix(viewProjection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))
+   viewProjection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse)
+   frustum=eyes?.length===2?stereoViews.set(eyes):head.setFromProjectionMatrix(viewProjection)
    if(doorRevision!==doors.revision){
      doorRevision=doors.revision
      for(const c of leaves){
@@ -63,16 +67,20 @@ export function sceneVisibility(camera,clusters,walls,doors){
      if(m.visible)candidates.push(c)
    }
  }
- function select(quality,travel,level){
+ function select(quality,travel,level,stereo=false,xr=null){
    const {x,y}=camera.position
    const inside=y>.35&&y<12.95&&x>.28&&x<10.09
+   // From the enclosed rooms the street is visible only through the
+   // front of the house. Extend the two jambs into a wide wedge, with
+   // clearance for the separation of the eyes and the recessed balcony.
+   const throughFront=stereo&&inside&&y>3.6&&camera.position.z<8.95
    candidates.length=0
    // Project independent walls before testing the sectors behind them.
    collect(independent)
    // Open views have little wall coverage. Keep the vegetation test but
    // avoid splitting the remaining surfaces into extra draw calls there.
    const cell=portals.region(camera)
-   const blockers=visibility.prepare(camera,inside?level:Math.min(1,level),cell)
+   const blockers=visibility.prepare(camera,inside||stereo?level:Math.min(1,level),cell,stereo)
    for(let i=0;i<sectors.length;i++){
      const sector=sectors[i]
      if(blockers?.[i]?.visible||!frustum.intersectsBox(sector.box)||visibility.blocked(sector)){
@@ -81,20 +89,29 @@ export function sceneVisibility(camera,clusters,walls,doors){
    }
    for(const cluster of candidates){
      const {m,min,max,ranges}=cluster
-     if(visibility.hidden(cluster,min,max,cluster.leaf||m.userData.furniture))m.visible=false
-     else if(ranges||travel&&cluster.fast)visibility.trim(cluster,frustum,travel)
+     if(visibility.occluded(cluster,min,max,cluster.leaf||m.userData.furniture,frustum))m.visible=false
+     else if(ranges||(travel||xr)&&cluster.fast)visibility.trim(cluster,frustum,
+       xr?reducedDetail(cluster,camera.position,xr.focal,xr.pressure):travel)
    }
    for(const item of fixed){
      const {m,lo,hi,bounds,ranges}=item
-     m.visible=!m.userData.stored&&frustum.intersectsBox(bounds)&&!visibility.hidden(item,lo,hi,m.userData.furniture)
+     if(throughFront&&m.userData.street){
+       const reach=Math.max(0,.3-lo[1])/(y-.3)
+       if(lo[0]>10.75+(10.75-x)*reach||hi[0]<-.45-(x+.45)*reach){
+         m.visible=false
+         continue
+       }
+     }
+     m.visible=!m.userData.stored&&frustum.intersectsBox(bounds)&&!visibility.occluded(item,lo,hi,m.userData.furniture,frustum)
      if(m.visible&&quality!=='high'&&m.userData.streetRange){
-       const reach=m.userData.streetRange*(quality==='performance'?.68:1)
+       const reach=stereo?Math.max(22,m.userData.streetRange):m.userData.streetRange*(quality==='performance'?.68:1)
        if(bounds.distanceToPoint(camera.position)>reach)m.visible=false
      }
-     if(m.visible&&(ranges||travel&&item.fast))visibility.trim(item,frustum,travel)
+     if(m.visible&&(ranges||(travel||xr)&&item.fast))visibility.trim(item,frustum,
+       xr?reducedDetail(item,camera.position,xr.focal,xr.pressure):travel)
      const car=m.userData.car
      if(m.visible&&car){
-       const distance=quality==='performance'?10:quality==='balanced'?18:28
+       const distance=stereo?(m.geometry===car.near?24:22):quality==='performance'?10:quality==='balanced'?18:28
        m.geometry=m.position.distanceToSquared(camera.position)>distance*distance?car.far:car.near
      }
    }

@@ -31,7 +31,15 @@ export function inventory(lab) {
     const rank=[identity.session,...mesh.peers.keys()].sort().indexOf(identity.session)
     orders.set(token,{sats,after:performance.now()+rank*200})
   }
-  for (const b of bottles.items) addBody(b)
+  for (const b of bottles.items){
+    addBody(b)
+    if(!b.roast)continue
+    const id=ids.get(b)
+    b.roast.commit=()=>{
+      if(!leases.has(id)&&begin(id))finish(id,adapters.get(id).read())
+    }
+    life.add(()=>{delete b.roast.commit})
+  }
   function tankFor(v) { return home.taps[v.station]?.tank }
   // The ledger may apply just the latest cup event when it receives its
   // ancestors last. Recover orders and dispenser balances from that branch.

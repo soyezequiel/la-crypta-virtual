@@ -1,0 +1,4 @@
+interface:
+  display_name: "Feedback de La Crypta"
+  short_description: "Revisar notas de PC y Quest y reproducir errores"
+  default_prompt: "Usá $feedback-crypta para revisar las anotaciones pendientes del Modo Director."

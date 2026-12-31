@@ -204,7 +204,7 @@ export function social(lab) {
     lab.menu?.voice()
     if (track!==input.track) clearMeter()
     track=input.track
-    if (track || mode.value==='off') announceMic(!!track && (mode.value==='open' || pressed))
+    if (track || mode.value==='off' || mode.value==='muted') announceMic(!!track && (mode.value==='open' || pressed))
     update()
   }))
   mode.onchange=()=>{if (!signal.aborted) return input.setMode(mode.value)}

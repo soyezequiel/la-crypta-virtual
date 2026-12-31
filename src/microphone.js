@@ -1,4 +1,5 @@
 const $=id=>document.getElementById(id)
+import {voiceMeter} from './multiplayer/voice-meter.js'
 const key='crypta.audio.microphone'
 const help={
   NotAllowedError:'Permití el micrófono en los permisos del sitio y del sistema. Después volvé a probar.',
@@ -15,7 +16,7 @@ export function microphone(sound) {
   const unsupported=!window.isSecureContext?'Abrí La Crypta por HTTPS para usar el micrófono.':
     !media?.getUserMedia||!window.AudioContext?'Probá con un navegador actualizado que admita el micrófono.':''
   let selected='',capture,testing=false,pending=false,error='',request=0,scan=0,frame,changed
-  let privateContext
+  let privateContext,mirror=false,localMeter
   try {
     const saved=JSON.parse(localStorage.getItem(key))
     if (typeof saved?.device==='string') selected=saved.device
@@ -92,6 +93,7 @@ export function microphone(sound) {
     changed?.()
   }
   function release() {
+    localMeter?.dispose();localMeter=null
     request++
     pending=false
     cancelAnimationFrame(frame)
@@ -111,6 +113,7 @@ export function microphone(sound) {
     analyser.disconnect()
   }
   function fail(reason) {
+    mirror=false
     release()
     testing=false
     mode.value='off'
@@ -121,7 +124,7 @@ export function microphone(sound) {
   async function restart() {
     release()
     error=''
-    if (!testing&&(mode.value==='off'||mode.value==='muted')) return render()
+    if (!mirror&&!testing&&(mode.value==='off'||mode.value==='muted')) return render()
     if (unsupported) return fail(unsupported)
     pending=true
     render()
@@ -150,7 +153,7 @@ export function microphone(sound) {
       const track=dest.stream.getAudioTracks()[0]
       capture={source,boost,ctx,input,track,analyser}
       track.enabled=false
-      input.enabled=testing
+      input.enabled=testing||mirror
       input.onended=()=>{
         if (id===request) fail('Se desconectó el micrófono. Reconectalo o elegí otra entrada y volvé a probar.')
       }
@@ -158,6 +161,7 @@ export function microphone(sound) {
       source.connect(boost).connect(dest)
       boost.connect(analyser)
       pending=false
+      if(mirror)localMeter=voiceMeter(boost)
       if (testing) monitor()
       render()
       devices()
@@ -194,7 +198,13 @@ export function microphone(sound) {
     } else stopTest()
   }
   media?.addEventListener?.('devicechange',()=>{if (panel.open) devices()})
-  window.addEventListener('pagehide',stopTest)
+  function stopMirror(){
+    if(!mirror)return
+    mirror=false
+    release()
+    render()
+  }
+  window.addEventListener('pagehide',()=>{stopTest();stopMirror()})
   function setMode(value) {
     if (!changed||!['off','muted','push','open'].includes(value)) return
     testing=false
@@ -205,11 +215,22 @@ export function microphone(sound) {
   mode.onchange=()=>setMode(mode.value)
   render()
   return {
-    get track(){return mode.value!=='off'&&!pending?capture?.track:null},
+    get mirror(){return mirror},
+    get local(){return mirror&&localMeter?{level:localMeter}:null},
+    stopMirror,
+    toggleMirror(){
+      if(changed)return
+      if(mirror)return stopMirror()
+      stopTest()
+      mirror=true
+      return restart()
+    },
+    get track(){return !mirror&&mode.value!=='off'&&!pending?capture?.track:null},
     get info(){return error||$('micSource').textContent},
     get error(){return error},
     get mode(){return mode.value},
     attach(notify) {
+      stopMirror()
       changed=notify
       mode.parentElement.hidden=false
       // A saved or restored visit always needs a fresh decision to transmit.
@@ -227,20 +248,18 @@ export function microphone(sound) {
     },
     setMode,stopTest,
     toggleMute() {
-      const next=mode.value==='open'?'muted':'open'
-      if (!capture||testing) return setMode(next)
-      mode.value=next
-      render()
+      return setMode(mode.value==='open'?'muted':'open')
     },
     // Only the processed track can go to WebRTC. Testing never enables it.
     setLive(live) {
-      if (!capture) return false
+      if (mirror||!capture) return false
       const sending=live&&!testing&&!pending&&(mode.value==='open'||mode.value==='push')
       capture.track.enabled=sending
       capture.input.enabled=testing||sending
       return sending
     },
     reset() {
+      stopMirror()
       stopTest()
       gain.value=gain.defaultValue
       applyGain()

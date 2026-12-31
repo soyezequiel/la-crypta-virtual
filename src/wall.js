@@ -216,5 +216,30 @@ export function wall(texture,walker,sound,invalidate,pay,focus,selected){
  dock.querySelector('.here').onclick=()=>{sound.enable();write()}
  dock.querySelector('.archive').onclick=archive
  if(pendingDrawing())queueMicrotask(()=>{focus();write()})
- return {open,explore,target,update,request,get active(){return bar.open||panel.open||pad.open},get page(){return groups[index]}}
+ function nextPage(){
+  index=(index+1)%groups.length
+  follow=index===groups.length-1
+  render(performance.now())
+ }
+ return {open,explore,target,update,request,nextPage,
+  get latest(){return groups.at(-1)},
+  showLatest(){
+    if(follow&&index===groups.length-1)return
+    wanted=highlight=null;follow=true;index=groups.length-1
+    render(performance.now())
+  },
+  freeSlot(preferred){
+    const page=groups.at(-1)
+    if(preferred!==undefined&&!page[preferred])return preferred
+    return Math.max(0,slots.findIndex((_,i)=>!page[i]))
+  },
+  async publish(data,signer,options){
+    const e=await net.publish(data,signer,options)
+    wanted=e.id;refresh();render(performance.now())
+  },
+  get pageLabel(){
+   const count=groups[index].filter(Boolean).length
+   if(!count)return net.live?'Muro · Sin dibujos de visitantes':'Muro · Esperando dibujos de la red'
+   return 'Muro · '+count+' firma'+(count===1?'':'s')+(groups.length>1?' · '+(index+1)+'/'+groups.length+' · Gatillo para cambiar':'')
+  },get active(){return bar.open||panel.open||pad.open},get page(){return groups[index]}}
 }

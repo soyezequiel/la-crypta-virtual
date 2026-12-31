@@ -20,7 +20,7 @@ export function laptop(scene,{add,box,rod,bead},camera,sound){
     const space=i===0&&j===7
     if(i===0&&!space&&j>4&&j<10)continue
     const p=x-.032+i*.026,q=y+(j-7)*.029
-    box([p,q,z+.003],[.023,space?.142:.025,.005],graphite)
+    box([p,q,z+.003],[.023,space?.142:.025,.005],space?0xcf883e:graphite)
     if(!space)box([p+.003,q+.004,z+.0056],[.003,.002,.0004],aluminum)
   }
   rod([x+.137,y-.215,z+.006],[x+.137,y+.215,z+.006],.009,graphite)
@@ -130,7 +130,9 @@ export function laptop(scene,{add,box,rod,bead},camera,sound){
     return redraw
   }
   const rest=center.clone(),boxAtRest=bounds.clone()
+  const key=new T.Vector3(x-.032,y,z+.008),originalKey=key.clone()
   function move(matrix,angle,hidden=false){
+    key.copy(originalKey).applyMatrix4(matrix)
     screen.visible=!hidden
     center.copy(rest).applyMatrix4(matrix)
     screen.position.copy(center)
@@ -140,6 +142,7 @@ export function laptop(scene,{add,box,rod,bead},camera,sound){
   function commit(matrix,angle,hidden){
     sound.moveVideo(center,angle,hidden)
   }
-  const player={move,commit,video,toggle,playLocal,update,nearby,hit,click,get visible(){return visible},label:()=>failed?'Reintentar video':!video.paused?'Pausar video':video.currentTime&&!video.ended?'Continuar video':'Ver Intro de la CC'}
+  const player={touch:(tip,margin=0)=>screen.visible&&tip.distanceTo(key)<.047+margin,move,commit,video,toggle,playLocal,update,nearby,hit,click,get visible(){return visible},label:()=>failed?'Reintentar video':!video.paused?'Pausar video':video.currentTime&&!video.ended?'Continuar video':'Ver Intro de la CC'}
+  player.screen=screen
   return player
 }

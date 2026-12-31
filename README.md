@@ -1,26 +1,46 @@
 # La Crypta en Three.js
 
+## Modo Director · Solo desarrollo local
+
+Abrí `Director PC.cmd` o, con las Quest conectadas por ADB, `Director Quest.cmd`. En PC entrá a Explorar y pulsá F8. En el visor elegí **Entrar en VR · Director local**. B entra directamente al modo y Y abre el menú general. [Controles, grabaciones, revisión y pruebas](docs/modo-director.md).
+
 ## Meta Quest 3 y WebXR
 
-Abrí la versión con WebXR por **HTTPS** en el navegador del visor. Para compartir la casa con jugadores de PC y celular, elegí **Entrar en grupo** y entrá como invitado o con Nostr. Después pulsá **Entrar en VR** y aceptá el permiso del visor. También podés empezar en solitario y elegir **Entrar en grupo** desde el menú de VR.
+[Guía de la segunda ronda y pruebas de los 39 puntos](docs/quest-3-ronda-2-implementacion.md)
+
+Abrí la versión con WebXR por **HTTPS** en el navegador del visor. Para compartir la casa con jugadores de PC y celular, elegí **Entrar en grupo** y entrá como invitado o con Nostr. Después pulsá **Entrar en VR** y aceptá el permiso del visor. También podés empezar en solitario. Dentro del visor, apretá **B → Grupo / Nostr** o **Y**. Elegí **Invitado**, **Nostr · extensión** si está instalada o **Nostr · app**. Para usar el QR, escanealo desde una transmisión privada del visor y aprobá la visita en el celular. **Volver** cancela la solicitud sin salir de VR.
 
 Para probar el código local en Windows, compilá con `npm run build` y abrí [CC por Internet.cmd](<tools/windows/CC por Internet.cmd>). Abrí en Quest la dirección HTTPS temporal que muestra la consola. El enlace comparte la casa y el muro con quienes lo tengan hasta que cierres la consola.
 
 | Control Touch | Acción |
 | --- | --- |
 | Palanca izquierda | Caminar hacia donde mirás. Presioná la palanca para correr. |
-| Palanca derecha | Girar 30° a cada lado. Arriba y abajo ajustan la potencia al apuntar al paño. Presioná para agacharte. |
-| Gatillo de cualquiera de los dos mandos | Apuntar y usar, agarrar, apoyar o tirar en el pool. |
-| Botón lateral derecho | Agarrar o soltar un objeto. |
-| Botón lateral izquierdo | Mantenelo apretado para dar fuerza y soltalo para lanzar. |
+| Palanca derecha | Empujá hacia adelante, apuntá al piso y soltá cuando el arco esté verde para teletransportarte. Tirala hacia atrás para cancelar. A los costados girás. Presioná para agacharte. |
+| Gatillo | Usar un control, elegir opciones o pasar de página en el muro. Con la palma junto a un objeto, mantenelo apretado para agarrarlo. |
+| Botón lateral | Mantenelo apretado para agarrar. Apuntá a un objeto a distancia y levantá la muñeca para atraerlo más rápido. Soltá en movimiento para lanzarlo. |
+| Pasar de mano | Acercá la segunda mano al objeto y apretá el gatillo o el lateral antes de soltar la primera. Conserva la orientación. |
+| Puertas | Agarrá la manija, bajá la muñeca y empujá o tirá. Cada hoja se mueve por separado. La de cocina vuelve al centro salvo que la abras hasta el tope. |
+| Índice | Tocá el menú, la barra de la notebook, el postnet, los interruptores del neón y del cielo o el botón Inicio del lavarropas. Retirá el dedo para volver a tocar. |
 | A / B | Saltar o levantarte / abrir y cerrar el menú de VR. |
-| X / Y | Sentarte o levantarte / activar o silenciar el micrófono en grupo. |
+| X / Y | Sentarte o levantarte / entrar al grupo o controlar el micrófono. |
 
-Con **seguimiento de manos**, hacé pinza con la derecha para usar o elegir. Hacé una pinza breve con la izquierda para abrir el menú o mantenela para avanzar. Podés girar físicamente y agacharte. **Lugares** cambia de sala y **Recentrar** recalibra la posición del visor.
+**Ajustes del visor.** Con **B → Giro** elegís pasos de 30°, giro continuo o giro apagado. Para alinear los mandos, extendé la mano junto a una referencia y usá **B → Ajustar manos**. Corregí la altura, el avance, la separación y la inclinación. Los ajustes quedan guardados en ese navegador. **Restablecer** borra las correcciones. **Recentrar** reajusta el origen del visor.
 
-El micrófono empieza apagado. Los demás ven los movimientos de cabeza y brazos, así como las jugadas de pool. Los diálogos de cuenta, firmas, ideas, asados y pagos se abren en la vista del navegador. Al terminar, pulsá **Entrar en VR** para continuar la misma visita.
+Con **seguimiento de manos**, hacé pinza con la derecha para usar o elegir. Mantené la pinza para agarrar y abrila para soltar. Hacé una pinza breve con la izquierda para abrir el menú o mantenela para avanzar. Podés girar físicamente y agacharte. El teletransporte, el agarre a dos manos y el taco físico se manejan con mandos.
 
-Para probar con dos clientes, relés locales y un visor simulado, ejecutá `npm run build:multiplayer` y `npm run test:webxr`. El ensayo comprueba la salida de ambos ojos, controles, poses compartidas, voz y pool. La fluidez y la comodidad se evalúan en el visor físico.
+**En la casa**
+
+- **Pool.** En solitario podés practicar sin anotarte. En grupo entrá desde el marcador y esperá tu turno. Agarrá el taco del borde, sostené el lateral de la otra mano para guiarlo y golpeá la blanca. La velocidad del golpe determina la potencia.
+- **Muro.** Tomá una de las seis fibras de la mesa y apoyá la punta dentro del recuadro de la pared. Soltala para cambiar de color, deshacer o firmar. El borrador queda en el visor hasta que confirmás con **Firmar → Publicar** como invitado.
+- **Postnet.** Tocá la pantalla para elegir destinatario e importe. **Generar QR** solicita una factura anónima. El pago se confirma desde la billetera. Podés cancelar antes de pedir la factura.
+- **Parrilla.** Agarrá el tirador y levantalo. Los cortes se doran sobre la rejilla con la tapa abierta. Giralos con la muñeca para cocinar el otro lado. La organización de eventos sigue en el navegador.
+- **Ideas.** Abrí el cuaderno sobre la mesa de ratán. Podés leer en solitario, y usar tu cuenta para votar, proponer y comentar dentro del visor.
+- **Baños.** Agarrá el borde de la tapa y mové la muñeca. Accioná la descarga con la mano. Girá la canilla y poné el vaso bajo el chorro. En celular tocá o arrastrá sobre la llave para regular el agua.
+- **Objetos.** Apoyá despacio el café, acercate la bombilla a la boca o probá agarrar una maceta. Los vidrios preparados se rompen con impactos fuertes. Usá **Devolver** para un objeto y **Restablecer objetos** para el conjunto. En grupo hace falta permiso para restablecer.
+- **Espejo y pruebas.** Activá **B → Voz en espejo** en solitario para que la boca siga tu voz. **B → Rendimiento** muestra los FPS de la aplicación y los píxeles por ojo.
+- **Grupo.** El micrófono empieza apagado. Los demás ven los movimientos de cabeza y brazos y las jugadas de pool. En primera persona ves tus manos y en el espejo ves tu avatar. El acceso a Obelisk Sky queda deshabilitado durante la sesión de VR.
+
+Para probar con dos clientes, relés locales y un visor simulado, ejecutá `npm run build:multiplayer` y `npm run test:webxr`. El ensayo comprueba ambos ojos, ingreso Nostr con una clave de ensayo, espejo, dibujos, lanzamiento, puertas, poses compartidas, voz y pool. La fluidez y la comodidad se evalúan en el visor físico.
 
 ## Ejecutar desde el repositorio
 

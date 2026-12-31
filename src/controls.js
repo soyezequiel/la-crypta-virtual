@@ -304,6 +304,7 @@ export function controls(walker,viewer,go,views,sound,connect,recommended,destin
   function resetInput(){
     window.removeEventListener('beforeunload',confirmExit)
     input.reset()
+    look?.control?.release(true)
     const pointers=[padId,look?.id]
     padId=null
     look=null
@@ -430,6 +431,7 @@ export function controls(walker,viewer,go,views,sound,connect,recommended,destin
   document.addEventListener('pointerlockchange',()=>{
     if(state.immersive)return
     clearTimeout(unlockTimer)
+    if(import.meta.env.MODE==='director'&&state.director?.active)return
     if(document.pointerLockElement===canvas){
       recapture=false
       if(!state.active)begin(false)
@@ -446,6 +448,7 @@ export function controls(walker,viewer,go,views,sound,connect,recommended,destin
     }
   })
   window.addEventListener('blur',releaseInputs)
+  if(import.meta.env.MODE==='director')state.directorFocus=focusGame
   window.addEventListener('focus',focusGame)
   document.addEventListener('visibilitychange',()=>document.hidden?releaseInputs():focusGame())
   canvas.addEventListener('click',event=>{
@@ -533,7 +536,7 @@ export function controls(walker,viewer,go,views,sound,connect,recommended,destin
         look.canTap=false
         return
       }
-      look={id:e.pointerId,x:e.clientX,y:e.clientY,dragging:false,canTap:true}
+      look={id:e.pointerId,x:e.clientX,y:e.clientY,dragging:false,canTap:true,control:input.touchControl?.(e)}
     }
     touch.setPointerCapture(e.pointerId)
   }
@@ -545,6 +548,7 @@ export function controls(walker,viewer,go,views,sound,connect,recommended,destin
     if(!look.dragging&&Math.hypot(dx,dy)<tapSlop)return
     look.dragging=true
     look.x=e.clientX;look.y=e.clientY
+    if(look.control){look.control.move(e);walker.onInput?.();return}
     if(!input.rotate('touch',dx*sensitivity,dy*sensitivity))walker.look(dx*sensitivity*2,dy*sensitivity*2)
   }
   touch.onpointerup=touch.onpointercancel=touch.onlostpointercapture=e=>{
@@ -555,6 +559,7 @@ export function controls(walker,viewer,go,views,sound,connect,recommended,destin
     }
     if(e.pointerId!==look?.id)return
     const tap=e.type==='pointerup'&&look.canTap&&!look.dragging&&Math.hypot(e.clientX-look.x,e.clientY-look.y)<tapSlop
+    if(look.dragging)look.control?.release(e.type!=='pointerup')
     look=null
     if(tap&&state.active&&!touch.hidden)input.point(e)
   }

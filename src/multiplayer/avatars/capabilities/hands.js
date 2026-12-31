@@ -37,7 +37,10 @@ export function bindHands(model,skeleton){
     const t=tracked?0:(now-gesture.start)/1000
     if(t<0)return
     const wave=gesture.kind==='wave'
-    const {arm,lower,hand,axis,upper,fore,height,width}=sign>0?left:right
+    const chain=sign>0?left:right
+    const {arm,lower,hand,axis,height,width}=chain
+    const upper=tracked&&lower.name.startsWith('Elbow')?lower.position.length():chain.upper
+    const fore=tracked&&lower.name.startsWith('Elbow')?hand.position.length():chain.fore
     const reach=upper+fore
     let weight
     if(tracked){
@@ -90,7 +93,16 @@ export function bindHands(model,skeleton){
       tip.set((gesture.nx*c-gesture.ny*s)*.067,.135,-(gesture.nx*s+gesture.ny*c)*.067)
     }
     if(weight<=0)return
-    pole.set(sign*.48,-1,-.23)
+    if(tracked){
+      // When reaching across the chest the elbow stays outside. Raising
+      // the wrist swings it out, while a lowered wrist trails the torso.
+      const lift=Math.max(0,Math.min(1,(wrist.y-height+.32)/.64))
+      const inward=Math.max(0,-sign*tracked[3])
+      pole.set(sign*(.42+.53*lift+.44*inward),-.88+.46*lift,-.66+.38*lift)
+      pole.addScaledVector(tip,-2.7)
+      const roll=sign>0?gesture.leftUp:gesture.rightUp
+      if(roll)pole.addScaledVector(roll,-.42)
+    }else pole.set(sign*.48,-1,-.23)
     model.updateWorldMatrix(true,false)
     pole.transformDirection(model.matrixWorld)
     tip.add(wrist).applyMatrix4(model.matrixWorld)
@@ -98,9 +110,15 @@ export function bindHands(model,skeleton){
     arm.getWorldPosition(shoulder)
     direction.subVectors(wrist,shoulder)
     const d=Math.max(Math.abs(upper-fore)+.001,Math.min(reach-.001,direction.length()))
+    if(direction.lengthSq()<1e-8)direction.set(0,0,1)
     direction.normalize()
     const along=(upper*upper-fore*fore+d*d)/(2*d)
-    pole.addScaledVector(direction,-pole.dot(direction)).normalize()
+    pole.addScaledVector(direction,-pole.dot(direction))
+    if(pole.lengthSq()<.0001){
+      pole.set(sign,0,0)
+      pole.addScaledVector(direction,-pole.dot(direction))
+    }
+    pole.normalize()
     elbow.copy(shoulder).addScaledVector(direction,along).addScaledVector(pole,Math.sqrt(Math.max(0,upper*upper-along*along)))
     lower.getWorldPosition(from)
     aim(arm,elbow,weight)

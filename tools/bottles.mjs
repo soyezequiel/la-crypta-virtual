@@ -4,9 +4,10 @@ import {launchTestBrowser} from './test-browser.mjs'
 import assert from 'node:assert/strict'
 import {mkdirSync} from 'node:fs'
 
-const server=await preview({preview:{host:'127.0.0.1',port:5193,strictPort:true}})
+const server=await preview({build:{outDir:process.env.CRYPTA_TEST_DIST||'dist'},
+  preview:{host:'127.0.0.1',port:Number(process.env.CRYPTA_BOTTLES_PORT||5193),strictPort:true}})
 const browser=await launchTestBrowser()
-const dir='work/bottles-qa'
+const dir='work/bottles-qa/current'
 mkdirSync(dir,{recursive:true})
 async function offline(page){
  await page.routeWebSocket('wss://**/*',()=>{})
@@ -26,7 +27,7 @@ async function jarTest(page,mobile,eye){
  await snap('barra')
  assert.equal(await page.locator('#bottles span').innerText(),'Agarrar frasco')
  const highlighted=()=>page.evaluate(()=>crypta.bottles.items.filter(b=>
-   b.group.children.some(mesh=>mesh.material.uniforms.pickupFocus?.value)).map(b=>b.name))
+   b.group.children.some(mesh=>mesh.material?.uniforms?.pickupFocus?.value)).map(b=>b.name))
  assert.deepEqual(await highlighted(),['Frasco'])
  assert(await page.evaluate(()=>{
    const sight=document.querySelector('#grip-aim'),box=sight.getBoundingClientRect()
@@ -153,11 +154,12 @@ try{
  const items=await p.evaluate(()=>crypta.bottles.items.map(b=>[b.name,...b.home.toArray(),b.liquid?.volume??0]))
  const poses=await p.evaluate(()=>{
   const {bottles,walker:w,camera:c}=crypta
+  crypta.chulengo.lid.rotation.x=-1.46
   return bottles.items.map((b,i)=>{
     const {x,y,z}=b.home
-    const sign=x>8.4?-1:1
-    const floor=z<3?1.56:z>6?7.64:4.96
-    for(const d of [.94,1.29,.64,1.55]){
+    const preferred=x>8.4?-1:1
+    const floor=z<3?(y>16.8?2.92:1.56):z>6?7.64:4.96
+    for(const sign of [preferred,-preferred])for(const d of [.94,1.29,.64,1.55]){
      for(const off of [0,.34,-.34,.66,-.66,1.03,-1.03]){
        const eye=[x+sign*d,y+off,floor]
        if(!w.height(eye[0],eye[1],Math.round((floor-1.16)*25)))continue
@@ -172,13 +174,24 @@ try{
     return ['unreachable',i]
   })
  })
+ for(const [status,i] of poses)if(status==='unreachable')console.error('Unreachable',i,items[i])
  assert.deepEqual(poses.map(v=>v[0]),items.map((_,i)=>i))
  console.log('All containers reachable:',poses.length)
  const jarEye=poses[items.findIndex(([name])=>name==='Frasco')].slice(1)
  console.log('Jar viewpoint',jarEye)
  await jarTest(p,false,jarEye)
  await p.evaluate(()=>crypta.go(32))
- assert.equal(items.length,36)
+ assert.equal(items.length,36+16+12+1+2+2)
+ for(const [kind,count] of Object.entries({Maceta:12,'Paquete de café':3,'Café':4,'Vela del patio':2,Mate:1,Matafuego:1,Bife:2,Chorizo:3}))
+   assert.equal(items.filter(([name])=>name===kind).length,count,kind)
+ assert(await p.evaluate(()=>{
+   const b=crypta.bottles.items.find(b=>b.wine)
+   b.onHit(6,'stone')
+   const shattered=b.mode==='broken'&&b.parts.every(p=>p.mode==='free'&&p.group.visible)
+   b.reassemble()
+   b.mode='home'
+   return shattered&&b.group.visible
+ }))
  assert.equal(await p.evaluate(()=>crypta.bottles.items.filter(b=>b.figurine).length),9)
  assert.equal(items.filter(([name])=>name==='Vela').length,5)
  assert.equal(items.filter(([name])=>name==='Frasco').length,1)
@@ -248,6 +261,32 @@ try{
  await wait(500)
  await snap('palier')
  console.log('Kitchen water, independent reservoirs and jug replacement OK')
+ // Use a real patio slot. The whole plant travels, settles against the
+ // authored yard and can be returned to the same network slot.
+ const planter=items.findIndex(([name,x,y])=>name==='Maceta'&&x<1&&y>22)
+ const slot=poses[planter]
+ await p.evaluate(([i,...eye])=>{
+   const {walker,bottles}=crypta
+   const pot=bottles.items[i]
+   walker.place(['test',null,eye,pot.home.toArray()])
+   bottles.use()
+ },slot)
+ await p.waitForFunction(i=>crypta.bottles.held===crypta.bottles.items[i],planter,{timeout:3000})
+ await p.waitForTimeout(620)
+ await p.evaluate(()=>{
+   const {bottles}=crypta
+   const b=bottles.held
+   bottles.release('release',0,{velocity:b.velocity.clone().set(1.43,.6,.4),spin:b.spin.clone().set(.8,1,1.6)})
+ })
+ await p.waitForFunction(i=>crypta.bottles.items[i].mode==='rest',planter,{timeout:9000})
+ assert(await p.evaluate(i=>{
+   const {bottles}=crypta
+   const b=bottles.items[i]
+   const moved=b.group.position.distanceTo(b.home)>.1&&b.group.position.z>1.3
+   bottles.reset(b)
+   return moved&&b.group.visible&&b.group.position.equals(b.home)&&b.group.quaternion.equals(b.rotation)
+ },planter))
+ console.log('Patio planter throw, collision and restore OK')
  await p.close()
  const touch=await browser.newPage({viewport:{width:390,height:844},hasTouch:true,isMobile:true})
  await offline(touch)

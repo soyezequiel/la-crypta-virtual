@@ -1,3 +1,5 @@
+import {bars,roast,steam} from './roast.js'
+import {portable} from '../loose-props.js'
 import {aimRay} from '../interactions/ray.js'
 import {Raycaster,Vector3,PlaneGeometry,CatmullRomCurve3,TubeGeometry,Shape,ExtrudeGeometry,
   Group,Box3,Ray,Matrix4,TorusGeometry} from 'three'
@@ -39,7 +41,7 @@ function apron(ctx,show,online){
 
 function searedSurface(ctx){
   const rand=seed(8755)
-  ctx.fillStyle='#ad572a'
+  ctx.fillStyle='#d8846f'
   ctx.fillRect(0,0,256,256)
   for(const size of [16,6,2]){
     for(let i=0;i<38000/size;i++){
@@ -47,11 +49,15 @@ function searedSurface(ctx){
       ctx.fillRect(rand()*256,rand()*256,rand()*size*2,rand()*size)
     }
   }
-  for(let y=14;y<260;y+=33){
-    for(let x=0;x<256;x+=2){
-      ctx.fillStyle=rand()<.75?'#2b0d05c0':'#57210990'
-      ctx.fillRect(x,y+x*.075+rand()*3-9,3,rand()*6+3)
-    }
+  // Fine, branching veins of intramuscular fat and muscle fibres.
+  for(let i=0;i<175;i++){
+    const x=rand()*256,y=rand()*256
+    ctx.beginPath()
+    ctx.moveTo(x,y)
+    ctx.bezierCurveTo(x+5,y+2,x-3,y+9,x+rand()*10,y+3+rand()*26)
+    ctx.strokeStyle=i%4?'#6d251d44':'#fff0ce9a'
+    ctx.lineWidth=.35+rand()*1.6
+    ctx.stroke()
   }
   for(let i=0;i<900;i++){
     ctx.fillStyle=rand()<.7?'#341708':'#ffe6b490'
@@ -59,39 +65,71 @@ function searedSurface(ctx){
   }
 }
 
-function cuts(kit){
+function cuts(scene,home,make,lid){
   const p=(x,y,z)=>[x-.162,y-.118,z+.036]
   const crust=canvas(256,256,searedSurface)
+  const food=[]
+  function place(kit,name,[x,y,z],shape){
+    // Preserve the original network slot as the authored cut settles onto
+    // the actual bars. A resting cut can cool, move or flip independently.
+    const slot=new Vector3(origin[0]+y,origin[1]-x,origin[2]+z)
+    const world=[slot.x,slot.y,origin[2]+bars.z+bars.r+shape[0][1]+.0004]
+    const b=portable(scene,home,kit,name,world,yaw,.05,.115,name==='Bife'?.24:.12,'food',
+      {shape,slot,food:true,bounce:.035,friction:.78,drag:6.4,spinDrag:8,stepLimit:.01})
+    b.covered=()=>{
+      const p=b.group.position
+      return lid.rotation.x>-.65&&Math.abs(p.x-origin[0])<.24&&
+        Math.abs(p.y-origin[1]-.14)<.42&&Math.abs(p.z-origin[2]-1)<.064
+    }
+    b.roast=roast(b,origin)
+    food.push(b)
+  }
   for(let i=0;i<3;i++){
-    const x=.136+i*.043
+    const x=.136+i*.052,center=p(x,.10,.978)
+    const kit=make('Chorizo',center.map(v=>-v),0)
     const curve=new CatmullRomCurve3([new Vector3(x,.013,.976),
       new Vector3(x-.023,.091,.981),new Vector3(x,.19,.974)])
     const color=i===1?0xbd592d:0x9d4120
-    kit.add(new TubeGeometry(curve,14,.021,10),p(0,0,0),0xffe9d4,0,crust)
+    kit.add(new TubeGeometry(curve,20,.021,14),p(0,0,0),0xda906f,0,crust)
     for(const end of [0,1]){
       const point=curve.getPoint(end)
       kit.oval(p(point.x,point.y,point.z),[.021,.021,.021],color)
     }
+    place(kit,'Chorizo',center,[-.085,-.045,0,.045,.09].map(y=>[0,.021,y,Math.abs(y)<.06?-.016:0]))
   }
   for(const x of [-.17,-.01]){
+    const center=p(x,.11,.979)
+    const kit=make('Bife',center.map(v=>-v),0)
     const cut=new Shape()
     cut.moveTo(-.054,-.092)
-    cut.bezierCurveTo(-.094,.004,-.05,.13,.033,.103)
-    cut.bezierCurveTo(.076,.09,.026,.04,.058,-.057)
+    cut.bezierCurveTo(-.094,.004,-.05,x<-.1?.13:.111,.033,.103)
+    cut.bezierCurveTo(.076,.09,x<-.1?.026:.058,.04,.058,-.057)
     cut.bezierCurveTo(.07,-.113,-.041,-.123,-.054,-.092)
     const steak=new ExtrudeGeometry(cut,{depth:.032,bevelSize:.008,bevelThickness:.009,bevelSegments:3})
-    const {position,uv}=steak.attributes
+    const {position,uv,normal}=steak.attributes
     for(let i=0;i<position.count;i++){
       const u=position.getX(i),v=position.getY(i),z=position.getZ(i)
-      uv.setXY(i,.5+u*5,.5+v*3.75+z*.6)
-      position.setZ(i,z+.0025*Math.sin(u*170)*Math.cos(v*94))
+      if(Math.abs(normal.getZ(i))<.8)uv.setXY(i,.5+u*3.6+v*2.22,.29+z*11)
+      else uv.setXY(i,.5+u*5,.5+v*3.75+z*.6)
+      position.setZ(i,z+.0025*Math.sin(u*170)*Math.cos(v*94)+.0016*Math.cos(v*54+u*42))
+    }
+    steak.computeVertexNormals()
+    // Blend the side normals across narrow strips of the bevel.
+    for(let i=0;i<normal.count;i++){
+      const n=new Vector3().fromBufferAttribute(normal,i)
+      if(Math.abs(n.z)>.72)continue
+      const radial=new Vector3(position.getX(i)*1.55,position.getY(i),0).normalize()
+      n.lerp(radial,.52*(1-Math.abs(n.z))).normalize()
+      normal.setXYZ(i,n.x,n.y,n.z)
     }
     steak.rotateZ(x<-.1?.11:-.08)
     kit.add(steak,p(x,.11,.963),0xffe7c9,0,crust)
-    const fat=new CatmullRomCurve3([new Vector3(x+.051,.044,.99),
-      new Vector3(x+.035,.121,.995),new Vector3(x+.049,.187,.992)])
-    kit.add(new TubeGeometry(fat,12,.01,8),p(0,0,0),0xd89651)
+    const fat=new CatmullRomCurve3([new Vector3(x+.051,.044,.996),
+      new Vector3(x+.035,.121,.999),new Vector3(x+.049,.187,.996)])
+    kit.add(new TubeGeometry(fat,14,.0085,8),p(0,0,0),0xedba86)
+    place(kit,'Bife',center,[-.08,-.04,0,.04,.08].flatMap(y=>[-.035,0,.035].map(x=>[0,.024,y,x])))
   }
+  return steam(scene,food)
 }
 
 function chassis({box,rod,add}){
@@ -142,9 +180,9 @@ function grate({box,rod,oval}){
     oval([x,y,.89+rand()*.018],[.027+rand()*.022,.034,.021],color,0,rand(),6)
   }
   for(const y of [-.232,.233])box([-.144,y,.961],[.843,.023,.025],trim,.002)
-  for(let i=0;i<36;i++){
-    const x=-.55+i*.0234
-    rod([x,-.237,.974],[x,.237,.974],.005,0x696969,steel,8)
+  for(let i=0;i<bars.count;i++){
+    const x=bars.first+i*bars.pitch
+    rod([x,-bars.half,bars.z],[x,bars.half,bars.z],bars.r,0x696969,steel,8)
   }
   // The open side firebox has a separate grate and a folded metal divider.
   for(const x of [.30,.564])box([x,0,.917],[.008,.50,.123],trim,.002)
@@ -189,7 +227,6 @@ export function grill(scene,home,doors){
   const frame=make('Parrilla · chulengo',origin,yaw)
   chassis(frame)
   grate(frame)
-  cuts(frame)
   const display=canvas(1280,120,ctx=>apron(ctx))
   frame.add(new PlaneGeometry(1.125,.1055).rotateX(Math.PI/2),[0,-.277,.665],0xffffff,0,display)
   frame.build()
@@ -203,10 +240,10 @@ export function grill(scene,home,doors){
   scene.add(lid)
   doors.addBarrier([origin[0],origin[1]-.41,1.98],[origin[0],origin[1]+.41,1.98],.29)
   for(const [x,y] of [[5.495,17.968],[5.77,16.02]])doors.addBarrier([x,y,1.59],[x,y,1.59],.19)
-  return {display,lid}
+  return {display,lid,cook:cuts(scene,home,make,lid)}
 }
 
-export function asadoBoard(walker,{display,lid},changed){
+export function asadoBoard(walker,{display,lid,cook},changed){
   const {camera}=walker
   const ray=new Raycaster(),local=new Ray(),impact=new Vector3()
   const inverse=new Matrix4(),floor={floor:origin[2]}
@@ -265,14 +302,33 @@ export function asadoBoard(walker,{display,lid},changed){
       })
     }).catch(()=>{started=false})
   }
+  let dragging=false
+  function grab(hand){
+    const handle=new Vector3(-.16,-.63,.046)
+    lid.localToWorld(handle)
+    if(hand.position.distanceTo(handle)>.19&&(hand.ray.distanceToPoint(handle)>.15||target(hand)!=='lid'))return
+    const start=hand.position.clone(),angle=progress*1.46
+    dragging=true
+    return {
+      move(){
+        const x=.63*Math.cos(angle)+start.x-hand.position.x
+        const z=.63*Math.sin(angle)+hand.position.z-start.z
+        progress=Math.min(1,Math.max(0,Math.atan2(z,x)/1.46))
+        lid.rotation.x=-1.46*progress
+      },
+      release(){dragging=false;raised=progress>.5;changed()}
+    }
+  }
   function update(delta){
+    const cooking=cook(delta,lid.rotation.x<-.1,camera.position)
+    if(dragging)return true
     if(!started&&camera.position.distanceToSquared(lid.position)<49)follow()
-    if(progress===Number(raised))return false
+    if(progress===Number(raised))return cooking
     progress=Math.min(1,Math.max(0,progress+(raised?1:-1)*delta*1.9))
-    lid.rotation.x=-1.46*progress*progress*(3-2*progress)
+    lid.rotation.x=-1.46*progress
     return true
   }
-  return {open,target,update,
+  return {open,target,update,grab,
     toggle(){raised=!raised;changed()},
     get lidLabel(){return raised?'Cerrar la tapa':'Abrir la tapa'},
     get active(){return active}}

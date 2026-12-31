@@ -37,11 +37,13 @@ export function playthings(camera,table,smoke,home,layout,sound,viewer,wake,cafe
       if(kick.slope!==undefined)return kick
     }
     if(nearFire&&ray.ray.distanceSqToPoint(coals)<.19)return fire
-    if(nearSign&&(ray.ray.distanceSqToPoint(socket)<.042||ray.ray.distanceSqToPoint(sign)<.46)){
+    if(nearSign&&(event?.ray?ray.ray.distanceSqToPoint(socket)<.005:
+        ray.ray.distanceSqToPoint(socket)<.042||ray.ray.distanceSqToPoint(sign)<.46)){
       light.label=home.neon.value?'Apagar el neón':'Encender el neón'
       return light
     }
     if(!pool||table.moving||table.match?.blocked||!['empty','rest'].includes(cafe.state))return
+    if(event?.source?.gamepad&&!event.source.hand&&!table.reset)return
     local.copy(ray.ray)
     if(table.inverse)local.applyMatrix4(table.inverse)
     if(event&&!table.reset){
@@ -127,7 +129,15 @@ export function playthings(camera,table,smoke,home,layout,sound,viewer,wake,cafe
     wake()
     return true
   }
-  const controls={target,use,execute,guide,
+  // The washing machine's Inicio key is on the sloped rear fascia.
+  const startKey=new Vector3(7.047-.197,13.64-.015,.92)
+  function touch(tip,margin=0){
+    if(camera.position.distanceToSquared(tip)>1.25)return
+    if(controls.sky?.plate&&tip.distanceToSquared(controls.sky.plate.position)<(.115+margin)**2)return controls.sky
+    if(tip.distanceToSquared(startKey)<(.033+margin)**2)return wash
+    if(tip.distanceToSquared(socket)<(.052+margin)**2)return light
+  }
+  const controls={target,use,execute,guide,touch,
     get power(){return table.aim?.power},
     resetAim(){pinned=false},
     hover(pointer){

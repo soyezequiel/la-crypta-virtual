@@ -11,6 +11,9 @@ uniform vec3 agitation;
 uniform vec2 dimensions;
 uniform float night;
 uniform float pickupFocus;
+#ifdef ROAST
+uniform vec2 grillHeat;
+#endif
 // Keep the face of the object clear, especially on transparent shells.
 vec3 rim(float nv){
   return vec3(.43,.88,.74)*pickupFocus*(.012+.42*pow(1.-nv,2.6));
@@ -51,6 +54,17 @@ void main(){
  float rough=.32,metal=0.;
  vec2 u=wp.xy+vec2(.63,-.41)*wp.z;
  float noise=texture(grain,2.4*u).r;
+ #ifdef ROAST
+   float cooked=mix(grillHeat.x,grillHeat.y,smoothstep(-.011,.011,local.z));
+   vec2 meatUV=local.xy*vec2(7.,3.)+vec2(.1,.3)*local.z;
+   vec3 meat=texture(grain,meatUV).rgb-.5;
+   float mark=local.x/.0234+meat.x*.16;
+   float dark=1.-smoothstep(.05,.23,abs(fract(mark)-.5));
+   dark*=smoothstep(.32,.84,cooked)*(1.-smoothstep(.25,.6,fwidth(mark)));
+   albedo*=mix(vec3(1.28,.64,.79),vec3(.69,.55,.35),cooked)*(1.-.53*dark);
+   n=normalize(n+.15*meat);
+   rough=.245+.17*cooked+.09*meat.r;
+ #endif
  if(k==1){rough=.205;metal=.85;}
  // Printed wraps, baked enamel and knurled caps share a vessel draw.
  if(k==23){

@@ -1,3 +1,4 @@
+import {portable} from './loose-props.js'
 import * as T from 'three'
 import {fixture,steel,walnut,alloy,fabric,crystal} from './pieces'
 import {canvas} from './fittings'
@@ -41,7 +42,7 @@ function stairStart({box,rod,lathe,oval}){
  box([7.515,10.224,.133],[.021,1.735,.032],0x4b3020,.003,walnut)
 }
 
-function grille(f,threshold){
+function grille(f,threshold,gate){
  const {box,rod,tube,oval,lathe,add}=f
  // The narrow fixed sections stand on the dark nosing of the raised sill.
  box([7.168,8.003,.034],[1.32,.331,.068],0x72411f,.004,walnut)
@@ -72,7 +73,8 @@ function grille(f,threshold){
      const a=j*.364,r=size*(1.-.876*j/32),u=side*r*Math.cos(a)
      pts.push([x+(inPlane?u:0),y+(inPlane?0:u),z+r*Math.sin(a)])
    }
-   tube(pts,.0053,edge,steel,30,5)
+   const target=inPlane?f:gate
+   target.tube(pts,.0053,edge,steel,30,5)
  }
  for(const [x0,x1] of [[6.536,6.755],[7.58,7.801]]){
    for(const x of [x0,(x0+x1)*.5,x1]){
@@ -88,23 +90,24 @@ function grille(f,threshold){
      rod([cx+sign*.047,8.059,.262],[cx-sign*.046,8.059,.36],.004,edge,steel,6)
    }
  }
- const x=7.638
+ const x=7.59
  for(let j=0;j<=6;j++){
    const y=8.06+j*.134
-   box([x,y,.578],[.022,.013,1.103],iron,.001)
+   gate.box([x,y,.578],[.022,.013,1.103],iron,.001)
    if(j===6)continue
    for(let i=0;i<8;i++){
      const h=.129+i*.132
      scroll(x,y+.067,h,j%2?1:-1,.062)
-     if(i<7)rod([x,y+.067,h+.057],[x,y+.067,h+.075],.004,edge,steel,6)
+     if(i<7)gate.rod([x,y+.067,h+.057],[x,y+.067,h+.075],.004,edge,steel,6)
    }
  }
- for(const z of [.059,.585,1.118])box([x,8.46,z],[.024,.822,.016],edge,.002,steel)
+ for(const z of [.059,.585,1.118])gate.box([x,8.46,z],[.024,.822,.016],edge,.002,steel)
  for(const side of [-1,1]){
    scroll(x,8.459+side*.065,1.186,side,.056)
-   tube([[x,8.46+side*.25,1.115],[x,8.46+side*.162,1.155],[x,8.46+side*.114,1.222],[x,8.46,1.258]],.007,edge,steel)
+   gate.tube([[x,8.46+side*.25,1.115],[x,8.46+side*.162,1.155],[x,8.46+side*.114,1.222],[x,8.46,1.258]],.007,edge,steel)
  }
  for(const z of [.203,.795])rod([7.59,8.068,z],[7.59,8.068,z+.11],.02,edge,steel)
+ gate.build(null,'ironGate')
  // Ballasted stanchions with alternating sleeves and a chain behind the grille.
  for(const y of [8.396,8.652,8.941]){
    lathe([7.721,y,0],[[.092,0],[.095,.026],[.093,.054],[.068,.078],[.037,.085]],black,0,24)
@@ -223,7 +226,7 @@ function kitchenDoor(scene,home){
 function landing(scene,home){
  kitchenDoor(scene,home)
  const frame=hall(scene,home,'Antesala · carpintería y matafuego')
- const {box,rod,oval,tube,lathe,add}=frame
+ const {box}=frame
  // The gridded glass belongs to the moving kitchen leaf. The short
  // return behind it finishes flush with the wall of the stairwell.
  box([7.909,12.399,1.015],[.052,.882,2.03],0xefeae2,.002)
@@ -233,6 +236,10 @@ function landing(scene,home){
    box([7.904,y,1.038],[.046,.061,2.076],ivory,.004)
  box([7.912,11.60,2.035],[.064,.8,.092],ivory,.004)
  const x=7.813,y=11.172
+ box([7.897,y,1.482],[.022,.098,.212],iron,.006,steel)
+ box([7.862,y,1.567],[.071,.036,.015],edge,.003,steel)
+ const tank=hall(scene,home,'Matafuego',[-x,-y,-1.37])
+ const {rod,oval,tube,lathe,add}=tank
  const red=0xb82120
  lathe([x,y,1.122],[[.05,0],[.068,.006],[.075,.026],[.075,.383],[.068,.397],[.057,.411],[.027,.428],[.02,.446]],red,0,28)
  rod([x,y,1.545],[x,y,1.608],.028,black)
@@ -251,6 +258,7 @@ function landing(scene,home){
  const part=new T.CylinderGeometry(.0756,.0756,.206,24,1,true,-2.79,2.45).rotateX(pi/2)
  add(part,[x,y,1.392],0xffffff,0,label)
  for(const z of [.926,1.011,1.102])box([7.916,11.164,z],[.024,.071,.083],ivory,.003)
+ portable(scene,home,tank,'Matafuego',[x,y,4.762],0,.496,.075,3.1,'metal',{hanger:true,gripHeight:.205,throwSpeed:2.6,rattle:'pinRattle'})
  frame.build()
 
  const f=hall(scene,home,'Escalera de servicio · hoja de cuatro vidrios',[7.98,11.295,3.39])
@@ -274,8 +282,6 @@ function landing(scene,home){
    f.add(pane,at(x,0,z),0xe2dbcd,12)
  }
  for(const s of [-1,1]){
-   f.rod(at(.622,.02*s,.961),at(.622,.063*s,.961),.018,iron,steel)
-   f.oval(at(.622,.063*s,.961),[.026,.028,.029],0x846042,alloy)
    f.oval(at(.622,.022*s,.891),[.011,.004,.024],iron)
    for(const z of [.252,1.606])f.rod(at(.015,.023*s,z),at(.015,.023*s,z+.085),.008,shadow,steel)
  }
@@ -283,7 +289,7 @@ function landing(scene,home){
 }
 
 export function passage(scene,home,paintings){
- grille(hall(scene,home,'Hall · escalón, rejas de hierro y cortinado'),paintings.threshold)
+ grille(hall(scene,home,'Hall · escalón, rejas de hierro y cortinado'),paintings.threshold,hall(scene,home,'Reja del hall'))
  landing(scene,home)
  const wall=hall(scene,home,'Escalera · pequeño cuadro')
  wall.box([6.506,9.618,1.61],[.037,.212,.292],0x271e1c,.004,walnut)

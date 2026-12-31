@@ -39,11 +39,15 @@ export function interactions(world){
       },holdMs)
     }
     list.group(handActions(bottles))
+    list.register({id:'wash-accessory',priority:19,
+      detect:({active,pointer,inputType})=>active&&inputType!=='xr'&&world.house?.accessory?.(pointer),
+      describe:(_,hit)=>hit.label,execute:(_,hit)=>world.house.use(hit)})
     list.group(coffeeActions(cafe))
-    list.group(sceneActions({...world,tip,pause,close,pauseForWall,wallInput:{hold,cancel,open}}))
+    list.group(sceneActions({...world,state,tip,pause,close,pauseForWall,wallInput:{hold,cancel,open}}))
     const show=prompt(button,document.querySelector('#tip'))
     const preview=context('interact','mouse',true,false)
     function showPortal(on){
+      if(state.immersive)on=false
       if(travel.button.hidden===on)travel.button.hidden=!on
     }
     state.portalPrompt=()=>showPortal(travel.enabled&&!modal()&&!bottles.carrying&&monument.nearby())
@@ -77,23 +81,14 @@ export function interactions(world){
       showPortal(travel.enabled&&selected.status==='available'&&selected.definition.id==='obelisk')
       preview.sample=null
     }
-    function xrPrompt(pointer){
+    function xrTarget(pointer){
       pointer.distance=undefined
       const ctx=context('interact','xr',state.active,modal(),pointer)
       const selected=actions.resolve(ctx)
       world.play.guide(selected.target)
-      if(selected.status!=='available')return ''
-      const {definition,target}=selected
-      if(definition.id==='pickup')return 'Agarrar '+(target.name||'objeto')
-      if(definition.id==='held')return 'Apoyar o soltar'
-      if(definition.id==='coffee'&&target!=='panel')return target==='fill'?'Llenar taza':'Agarrar taza'
-      if(definition.id==='wall')return 'Abrir muro'
-      if(definition.id==='pool-board')return 'Marcador de pool'
-      if(target.precise)return 'Tirar con la blanca · Potencia '+world.play.power
-      const info=definition.describe?.(ctx,target)
-      return typeof info==='string'?info:info?.label||'Usar'
+      return selected.status==='available'
     }
-    state.interactions={register:list.register,group:list.group,enable:list.enable,send,xrPrompt}
+    state.interactions={register:list.register,group:list.group,enable:list.enable,send,xrTarget}
     function send(intent,type,source,x,y,pointer=null){
       if(intent==='cancel'){list.cancel();return true}
       const status=actions.dispatch(context(intent,type,state.active,modal(),pointer,source,x,y))
@@ -105,6 +100,11 @@ export function interactions(world){
       carrying:()=>bottles.carrying,chargeSource:()=>bottles.chargeSource})
     state.interactions.xr=input.xr
     return {...input,modal,
+      touchControl(event){
+        const pick=actions.resolve(context('interact','touch',state.active,modal(),event))
+        if(pick.status==='available'&&pick.definition.id==='house-fixture'&&pick.target.valve)
+          return world.house.touchValve(pick.target.valve,event)
+      },
       point(event){
         const ctx=context('interact',event.pointerType||'mouse',state.active,modal(),event)
         return actions.dispatch(ctx)!=='none'

@@ -1,3 +1,4 @@
+import {breakable} from './jar-physics.js'
 import * as T from 'three'
 import {fixture,steel,water} from './pieces'
 import {liquidPlane} from './bottle-physics.js'
@@ -44,7 +45,7 @@ export function bottle(scene,home,base,angle,h,r,color,cap,label){
  const profile=[[0,0],[r*.85,0],[r*.975,.003],[r,.009],[r,h*.633],[r*.978,h*.666],
    [r*.9,h*.698],[.51*r,h*.76],[.41*r,h*.782],[.37*r,h*.81],[.37*r,h],[0,h]]
  const line=h*(wine?.635:.48+.13*(home.bottles.length%3)/2)
- return vessel(scene,home,'Botella',base,angle,h+.008,r,profile,color,line,u=>{
+ const body=vessel(scene,home,'Botella',base,angle,h+.008,r,profile,color,line,u=>{
    if(wine){
      u.lathe([0,0,h],[[.35*r,-.04],[.42*r,-.04],[.42*r,-.011],[.455*r,-.009],
        [.455*r,.006],[.417*r,.008],[0,.008]],cap,0,30)
@@ -55,6 +56,26 @@ export function bottle(scene,home,base,angle,h,r,color,cap,label){
    screwCap(u,.883*h,.117*h+.008,r*.46,cap)
    if(label)return paperWrap(u,label,r,.34*h,.334*h)
  },wine?wineGlass:water,interior)
+ if(wine){
+   const parts=[]
+   for(let row=0;row<3;row++){
+     const rad=row===2?r*.42:r
+     const length=h/3
+     for(let i=0;i<4;i++){
+       const a=i*pi/2,offset=new T.Vector3(.67*rad*Math.sin(a),-.67*rad*Math.cos(a),(row-1)*length)
+       const group=new T.Group(),u=fixture(scene,home,'Vidrio de botella',[0,0,0],0,5,[.83,.82,.79],[.44,.36,.31])
+       const shard=new T.CylinderGeometry(rad,rad,length,7,1,true,a-pi/4,pi/2).rotateX(pi/2)
+       u.add(shard,[-offset.x,-offset.y,0],color,steel)
+       u.build(group)
+       scene.add(group)
+       const bead=Math.min(.009,rad*.55)
+       parts.push({group,offset,h:length,r:rad,mass:.069,surface:'glass',
+         shape:[[-length/2+bead,bead],[0,bead],[length/2-bead,bead]]})
+     }
+   }
+   breakable(body.group,parts,{name:'Botella de vino',h:body.h,r,stepLimit:.006,wine:true},body)
+ }
+ return body
 }
 
 export function laundryBottles(scene,home){

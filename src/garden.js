@@ -159,27 +159,6 @@ function planters(kit,{ivy},rand){
       [0x555337,0x49492e,0x624e39,0x605737][i%4],0,null,'moss')
   }
   kit.barrier([.32,21.45,1.48],[.32,25.52,1.48],.144)
-  const planters=[
-    [21.62,.105,0xa34631,0x668736],[22.01,.133,0x252526,0x355521],
-    [22.51,.118,0x3c3e41,0x849887],[23.18,.126,0x25282a,0x598839],
-    [23.68,.137,0x8b462d,0x58385f],[24.27,.084,0xab6041,0x7b9639],
-    [24.62,.068,0x443332,0x455f2d],[25.04,.113,0xb56644,0x678339]
-  ]
-  for(const [y,r,color,leaf] of planters){
-    const x=.3+(rand()-.5)*.038,z=1.442
-    kit.add(new T.CircleGeometry(r*1.085,24),[x,y,z+.002],0x372e1d,0,null,'pot-shadow')
-    const profile=[[.71,0],[.78,.05],[.95,1.39],[1.045,1.4],[1.04,1.63],[.94,1.64],[.91,1.45]]
-    const pot=new T.LatheGeometry(profile.map(([u,v])=>new T.Vector2(r*u,r*v)),24)
-    kit.add(pot.rotateX(Math.PI/2),[x,y,z],color,0,null,'terracotta')
-    const top=z+1.49*r
-    kit.rod([x,y,top-.024],[x,y,top],r*.94,0x31261e,0,24)
-    for(let j=0;j<7;j++){
-      const a=j*tau/7,base=vec(x+.48*r*Math.cos(a),y+.48*r*Math.sin(a),top-.004)
-      const tip=base.clone().add(vec(r*.45*Math.cos(a),r*.45*Math.sin(a),r*(.34+rand()*1.24)))
-      kit.rod(base.toArray(),tip.toArray(),.0028,0x556139,0,5)
-      spray(kit,ivy,rand,tip,r*(.72+rand()*.87),leaf,12,.34+(y%1)*.85)
-    }
-  }
 }
 
 function ground(kit,rand,ivy){

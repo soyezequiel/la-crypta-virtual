@@ -211,9 +211,10 @@ export function occlusion(panels) {
   const bin=(x,depth)=>Math.min(binsPerAxis-1,Math.floor((1+x/(depth+Math.abs(x)))*(binsPerAxis/2)))
   const nearest = (a,b)=>a.depth-b.depth
   let frame=0,revision=0,near,turning=false,detailed=false
-  let region,tileKey,pass
-  function prepare(camera,slow=false,cell) {
+  let region,tileKey,pass,stereo=false
+  function prepare(camera,slow=false,cell,immersive=false) {
     frame++
+    stereo=immersive
     detailed=slow
     const p = camera.projectionMatrix.elements
     const clip = camera.near * Math.hypot(1, 1.01/p[0], 1.01/p[5])
@@ -329,6 +330,28 @@ export function occlusion(panels) {
     }
     return !turning||blocker.mesh.visible
   }
+  // A wide box may be hidden by several walls or partly outside the eye
+  // frusta. Split the longest edge and require a proof for EVERY piece.
+  // Static splits retain their occlusion history, moving leaves never do.
+  function coveredParts(item,frustum,depth){
+    const [a,b]=portalParts(item)
+    if(!a.box){
+      a.box=new Box3(new Vector3(...a.lo),new Vector3(...a.hi))
+      b.box=new Box3(new Vector3(...b.lo),new Vector3(...b.hi))
+    }
+    return coveredBox(a,frustum,depth)&&coveredBox(b,frustum,depth)
+  }
+  function coveredBox(item,frustum,depth){
+    return !frustum.intersectsBox(item.box)||hidden(item,item.lo,item.hi)||
+      depth>1&&coveredParts(item,frustum,depth-1)
+  }
+  function occluded(item,lo,hi,moving,frustum){
+    if(hidden(item,lo,hi,moving))return true
+    if(!stereo||moving||item.ranges)return false
+    const g=item.m.geometry
+    if((g.index?.count??g.attributes.position.count)<1200)return false
+    return coveredParts(item.xrBounds??={lo,hi},frustum,2)
+  }
   function blocked(item){
     if(hidden(item,item.lo,item.hi))return true
     if(!detailed)return false
@@ -362,7 +385,7 @@ export function occlusion(panels) {
     const base=travel&&fast?fast.ranges:cluster.ranges
     const fine=detailed===2&&!shadow&&base?.fine
     const ranges=fine||(detailed&&!shadow&&base?.detail?base.detail:base)
-    const gap=shadow?1024:fine?512:base?.detail&&ranges!==base?1024:2048
+    const gap=shadow?1024:stereo?384:fine?512:base?.detail&&ranges!==base?1024:2048
     cluster.fullCount=g.drawRange.count
     cluster.fullStart=g.drawRange.start
     if(travel&&fast)g.setDrawRange(fast.start,fast.count)
@@ -370,7 +393,7 @@ export function occlusion(panels) {
     if(!ranges)return
     if(detailed===2&&!shadow&&base.spatial){
       cluster.sourceIndex=g.index
-      if(filterIndices(base.spatial,g,frustum,hidden))return
+      if(filterIndices(base.spatial,g,frustum,hidden,stereo))return
       cluster.sourceIndex=undefined
     }
     let group
@@ -410,5 +433,5 @@ export function occlusion(panels) {
     }
     changed.length=0
   }
-  return {prepare,hidden,blocked,trim,restore}
+  return {prepare,hidden,occluded,blocked,trim,restore}
 }

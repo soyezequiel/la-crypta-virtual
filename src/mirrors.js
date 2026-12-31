@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {depotMirror} from './depot-layout.js'
+import {reducedDetail} from './xr/performance.js'
 
 // The front faces of the bevelled mirrors are parallel to the YZ plane.
 // The rear bathroom faces the opposite wall, reversing the horizontal axis.
@@ -21,9 +22,10 @@ export function createMirrors(scene,camera,doors,night) {
   view.lookAt(-1,0,0)
   const matrix=new T.Matrix4(),main=new T.Frustum(),reflected=new T.Frustum()
   const target=new T.WebGLRenderTarget(1,1,{count:2,type:T.HalfFloatType})
+  const right=target.clone()
   const glass=new T.ShaderMaterial({
     side:T.BackSide,
-    uniforms:{image:{value:target.texture},night},
+    uniforms:{image:{value:target.texture},second:{value:right.texture},rightEye:{value:new T.Vector3()},night},
     vertexShader:`
       varying vec2 st;
       varying vec3 facing;
@@ -33,7 +35,8 @@ export function createMirrors(scene,camera,doors,night) {
         gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
       }`,
     fragmentShader:`
-      uniform sampler2D image;
+      uniform sampler2D image,second;
+      uniform vec3 rightEye;
       uniform float night;
       varying vec2 st;
       varying vec3 facing;
@@ -41,7 +44,7 @@ export function createMirrors(scene,camera,doors,night) {
       void main(){
         vec2 border=min(st,1.-st);
         float rim=smoothstep(0.,.009,min(border.x,border.y));
-        vec3 light=texture2D(image,st).rgb;
+        vec3 light=distance(cameraPosition,rightEye)<.001?texture2D(second,st).rgb:texture2D(image,st).rgb;
         vec3 color=light*vec3(.88,.936,.92)+vec3(.006,.008,.009)*(1.-.75*night);
         gl_FragColor=vec4(color*mix(.68,1.,rim),1.);
         properties=vec4(normalize(facing),.65);
@@ -91,16 +94,30 @@ export function createMirrors(scene,camera,doors,night) {
       player?.hide()
       return changed
     }
-    const {x,y,z,w,h,side}=active,eye=camera.position
+    project(camera.position)
+    if (!game.state.active) return player?.hide() || changed
+    if (!loading) {
+      const request=loading=import('./multiplayer/mirror-player.js')
+      request.then(({mirrorPlayer})=>{
+        if (request!==loading) return
+        player=mirrorPlayer(game,view,scene)
+        game.viewer.resetView()
+        game.wake()
+      }).catch(error=>console.warn('No se pudo cargar el avatar del espejo.',error))
+    }
+    return player?.update(lab,now,reflected,game.walker.xrLocal) || changed
+  }
+  function project(eye){
+    const {x,y,z,w,h,side}=active
     let d,u,v
     if(side){
-      d=(x-eye.x)*side;u=(y-eye.y)*side;v=z-eye.z
+      d=Math.max(.012,(x-eye.x)*side);u=(y-eye.y)*side;v=z-eye.z
       view.up.set(0,0,1)
       view.position.set(x+d*side,eye.y,eye.z)
       view.lookAt(x,eye.y,eye.z)
     }else{
       // The virtual eye below the oval looks up. Its screen axes are -X, +Y.
-      d=eye.z-z;u=eye.x-x;v=y-eye.y
+      d=Math.max(.012,eye.z-z);u=eye.x-x;v=y-eye.y
       view.up.set(0,1,0)
       view.position.set(eye.x,eye.y,z-d)
       view.lookAt(eye.x,eye.y,z)
@@ -114,34 +131,56 @@ export function createMirrors(scene,camera,doors,night) {
     view.projectionMatrixInverse.copy(view.projectionMatrix).invert()
     view.updateMatrixWorld()
     reflected.setFromProjectionMatrix(matrix.multiplyMatrices(view.projectionMatrix,view.matrixWorldInverse))
-    if (!game.state.active) return player?.hide() || changed
-    if (!loading) {
-      const request=loading=import('./multiplayer/mirror-player.js')
-      request.then(({mirrorPlayer})=>{
-        if (request!==loading) return
-        player=mirrorPlayer(game,view,scene)
-        game.viewer.resetView()
-        game.wake()
-      }).catch(error=>console.warn('No se pudo cargar el avatar del espejo.',error))
-    }
-    return player?.update(lab,now,reflected) || changed
   }
-  function render(renderer,quality,clusters,fixed) {
+  function render(renderer,quality,clusters,fixed,eyes,metrics){
+    if(!active)return
+    glass.uniforms.rightEye.value.setScalar(1e6)
+    if(eyes?.length===2){
+      glass.uniforms.rightEye.value.copy(eyes[1].position)
+      for(let i=0;i<2;i++){
+        project(eyes[i].position)
+        draw(renderer,quality,clusters,fixed,i?right:target,metrics?.reflections[i])
+      }
+      project(camera.position)
+    }else draw(renderer,quality,clusters,fixed,target)
+  }
+  // Only the static world has alternate ranges. The avatar and carried
+  // objects are always submitted at their original resolution.
+  const changed=[]
+  function select(items,focal){
+    for(const item of items){
+      const {m,bounds,doorBox}=item
+      m.visible=!m.userData.stored&&reflected.intersectsBox(doorBox||bounds)
+      if(!m.visible||!focal||!reducedDetail(item,view.position,focal,0,true))continue
+      const g=m.geometry
+      if(g.drawRange.start===item.fast.start)continue
+      item.mirrorStart=g.drawRange.start
+      item.mirrorCount=g.drawRange.count
+      changed.push(item)
+      g.setDrawRange(item.fast.start,item.fast.count)
+    }
+  }
+  function draw(renderer,quality,clusters,fixed,target,stats) {
     if (!active) return
     const {w,h}=active
     const scale=limits[quality]/Math.max(w,h)
     target.setSize(Math.round(w*scale),Math.round(h*scale))
     // Re-evaluate visibility from the virtual eye. The primary camera will
     // calculate its own draw ranges after this pass.
-    for (const {m,bounds,doorBox} of clusters)
-      m.visible=!m.userData.stored && reflected.intersectsBox(doorBox||bounds)
-    for (const {m,bounds} of fixed)
-      m.visible=!m.userData.stored && reflected.intersectsBox(bounds)
-    if (player) player.group.visible=player.visible
+    const focal=stats?.5*target.height*view.projectionMatrix.elements[5]:0
     try {
+      select(clusters,focal)
+      select(fixed,focal)
+      if (player) player.group.visible=player.visible
       renderer.setRenderTarget(target)
       renderer.render(scene,view)
+      if(stats){
+        stats.calls=renderer.info.render.calls
+        stats.triangles=renderer.info.render.triangles
+      }
     } finally {
+      for(const item of changed)item.m.geometry.setDrawRange(item.mirrorStart,item.mirrorCount)
+      changed.length=0
       if (player) player.group.visible=false
     }
   }

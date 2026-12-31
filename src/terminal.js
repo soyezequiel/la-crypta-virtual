@@ -196,5 +196,5 @@ export function terminal(board,onPaid){
   else home()
   panel.showModal()
  }
- return {open,refresh,confirm,waiting,get active(){return panel.open}}
+ return {open,refresh,confirm,waiting,track(bill){pending.set(bill.payment,bill)},get active(){return panel.open}}
 }

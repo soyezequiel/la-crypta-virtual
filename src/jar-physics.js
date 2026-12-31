@@ -25,11 +25,11 @@ export function candleBody(group,parts){
    shape:[[-.006,.04],[.005,.04],...rim(-.037,.04,.009),...rim(.039,.041,.007)]})
 }
 
-function breakable(group,parts,profile){
+export function breakable(group,parts,profile,body={}){
  const {h,r,candle}=profile
- const b={...profile,group,mode:'home',parts,surface:'glass',
+ const b=Object.assign(body,{...profile,group,mode:'home',parts,surface:'glass',
    velocity:new T.Vector3(),spin:new T.Vector3(),home:group.position.clone(),rotation:group.quaternion.clone(),
-   mass:parts.reduce((sum,p)=>sum+p.mass,0)}
+   mass:parts.reduce((sum,p)=>sum+p.mass,0)})
  for(const p of parts){
    p.fragment=true
    p.velocity=new T.Vector3()

@@ -1,123 +1,172 @@
+import {generateSecretKey,getPublicKey,finalizeEvent} from 'nostr-tools/pure'
+import {template,topic,slots} from '../src/wall-event.js'
 import assert from 'node:assert/strict'
 import {launchTestBrowser} from './test-browser.mjs'
 import {startLab} from './mp-lab.mjs'
 
-// Stand in only for the XR runtime. Use the game's real WebGL2 renderer,
-// browser media tracks, two separate clients, WebRTC and isolated relays.
-function headset(){
-  WebGL2RenderingContext.prototype.makeXRCompatible=async()=>{}
-  // Model the compositor swapchain. A new texture on the next frame must
-  // replace the old attachment, even if both eyes share the same texture.
-  window.XRWebGLBinding=class {
-    constructor(session,gl){
-      this.session=session
-      this.gl=gl
-    }
-    createProjectionLayer({colorFormat,textureType}){
-      const {gl,session}=this
-      if(textureType!=='texture'||colorFormat!==gl.RGBA8)throw Error('projection format')
-      const mirror=gl.createFramebuffer()
-      const textures=[0,1].map(()=>{
-        const texture=gl.createTexture()
-        gl.bindTexture(gl.TEXTURE_2D,texture)
-        gl.texStorage2D(gl.TEXTURE_2D,1,gl.RGBA8,2000,1100)
-        return texture
-      })
-      gl.bindTexture(gl.TEXTURE_2D,null)
-      this.textures=textures
-      session.mirror=()=>{
-        gl.bindFramebuffer(gl.READ_FRAMEBUFFER,mirror)
-        gl.framebufferTexture2D(gl.READ_FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,textures[session.ticks%2],0)
-        gl.blitFramebuffer(0,0,2000,1100,0,0,gl.drawingBufferWidth,gl.drawingBufferHeight,gl.COLOR_BUFFER_BIT,gl.LINEAR)
-        gl.bindFramebuffer(gl.READ_FRAMEBUFFER,null)
-      }
-      session.addEventListener('end',()=>{
-        for(const texture of textures)gl.deleteTexture(texture)
-        gl.deleteFramebuffer(mirror)
-      })
-      return {fixedFoveation:0}
-    }
-    getViewSubImage(layer,view){
-      const left=view.eye==='left'
-      return {colorTexture:this.textures[this.session.ticks%2],
-        viewport:{x:left?0:999,y:0,width:left?999:1001,height:1100}}
-    }
-  }
-  window.XRWebGLLayer=class {
-    constructor(session,gl){
-      this.framebufferWidth=gl.drawingBufferWidth
-      this.framebufferHeight=gl.drawingBufferHeight
-      this.framebuffer=gl.createFramebuffer()
-      this.color=gl.createRenderbuffer()
-      gl.bindFramebuffer(gl.FRAMEBUFFER,this.framebuffer)
-      gl.bindRenderbuffer(gl.RENDERBUFFER,this.color)
-      gl.renderbufferStorage(gl.RENDERBUFFER,gl.RGBA8,this.framebufferWidth,this.framebufferHeight)
-      gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.RENDERBUFFER,this.color)
-      gl.bindFramebuffer(gl.FRAMEBUFFER,null)
-      session.addEventListener('end',()=>{
-        gl.deleteRenderbuffer(this.color)
-        gl.deleteFramebuffer(this.framebuffer)
-      })
-      session.mirror=()=>{
-        gl.bindFramebuffer(gl.READ_FRAMEBUFFER,this.framebuffer)
-        gl.blitFramebuffer(0,0,this.framebufferWidth,this.framebufferHeight,0,0,this.framebufferWidth,this.framebufferHeight,
-          gl.COLOR_BUFFER_BIT,gl.NEAREST)
-        gl.bindFramebuffer(gl.READ_FRAMEBUFFER,null)
-      }
-    }
-    getViewport(view){
-      const width=this.framebufferWidth/2
-      return {x:view.eye==='left'?0:width,y:0,width,height:this.framebufferHeight}
-    }
-  }
-  function transform(x,y,z,pitch=0){
-    const matrix=new DOMMatrix().translate(x,y,z).rotate(pitch,0,0).toFloat32Array()
-    const angle=pitch*Math.PI/360
-    return {position:{x,y,z},orientation:{x:Math.sin(angle),y:0,z:0,w:Math.cos(angle)},matrix}
-  }
-  function controller(side,x){
-    return {handedness:side,gripSpace:transform(x,1.29,-.31),targetRaySpace:transform(x,1.29,-.31,-18),
-      gamepad:{axes:[0,0,0,0],buttons:Array.from({length:6},()=>({pressed:false}))}}
-  }
-  Object.defineProperty(navigator,'xr',{value:{
-    isSessionSupported:async mode=>mode==='immersive-vr',
-    async requestSession(mode,options){
-      if(window.deny)throw new DOMException('Denied','NotAllowedError')
-      if(mode!=='immersive-vr'||!options.requiredFeatures.includes('local-floor'))throw Error('session')
-      window.left=controller('left',-.24)
-      window.right=controller('right',.24)
-      window.xr=Object.assign(new EventTarget(),{
-        inputSources:[left,right],visibilityState:'visible',ticks:0,x:0,y:1.56,pitch:0,
-        requestReferenceSpace:async()=>new EventTarget(),
-        updateRenderState({depthNear:n,depthFar:f,layers}){
-          this.projection=!!layers
-          this.clip=[-(f+n)/(f-n),-2*f*n/(f-n)]
-        },
-        getViewerPose(){
-          const [a,b]=this.clip
-          return {transform:transform(this.x,this.y,0,this.pitch),views:[-1,1].map(sign=>({
-            eye:sign<0?'left':'right',transform:transform(this.x+.032*sign,this.y,0,this.pitch),
-            projectionMatrix:[1,0,0,0,0,1,0,0,.05*sign,0,a,-1,0,0,b,0]
-          }))}
-        },
-        getPose:space=>({transform:space}),
-        getJointPose:space=>({transform:space,radius:.012}),
-        requestAnimationFrame(callback){
-          return requestAnimationFrame(now=>{this.ticks++;callback(now,this);if(!this.ended)this.mirror()})
-        },
-        cancelAnimationFrame:id=>cancelAnimationFrame(id),
-        select(source,type='selectstart'){this.dispatchEvent(Object.assign(new Event(type),{inputSource:source}))},
-        async end(){this.ended=true;this.dispatchEvent(new Event('end'))}
-      })
-      window.transform=transform
-      return xr
-    }
-  }})
-}
+import {headset} from './xr-headset.mjs'
+
 const lab=await startLab(0,process.argv[2])
 const browser=await launchTestBrowser(['--allow-loopback-in-peer-connection','--disable-features=WebRtcHideLocalIpsWithMdns',
   '--enable-unsafe-swiftshader','--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream'])
 const errors=[]
+function optionsFor(a){
+  const choose=async(x,y)=>{
+    await a.evaluate(([x,y])=>{
+      const angle=-.13,dy=(.375-y/1024)*.74
+      right.targetRaySpace=transform(xr.x+(x/1024-.5)*.74,xr.y+dy*Math.cos(angle),-dy*Math.sin(angle),angle*180/Math.PI)
+      xr.select(right)
+    },[x,y])
+    await a.waitForFunction(t=>xr.ticks>t+2,await a.evaluate(()=>xr.ticks))
+  }
+  return choose
+}
+
+async function immersiveVisit(a){
+  const secret=generateSecretKey()
+  await a.exposeFunction('signVisit',event=>finalizeEvent(event,secret))
+  await a.evaluate(key=>{
+    window.nostr={getPublicKey:()=>key,signEvent:window.signVisit}
+    window.world=crypta.multiplayer
+    crypta.walker.place(['Servicio',null,[9.11,16.374,1.56],[10,16.374,1.56]])
+  },getPublicKey(secret))
+  const hideDOM=await a.addStyleTag({content:'body>:not(#world):not(#enter-vr){visibility:hidden}'})
+  await a.click('#enter-vr')
+  await a.waitForFunction(()=>window.xr?.ticks>3&&crypta.viewer.mirrors.active==='Espejo · Servicio'&&
+    world.game.scene.getObjectByName('Visitante local')?.count===1)
+  await a.screenshot({path:'work/vr-mirror.png'})
+  await a.evaluate(()=>{right.gamepad.buttons[5].pressed=true})
+  const advance=async()=>a.waitForFunction(t=>xr.ticks>t+2,await a.evaluate(()=>xr.ticks))
+  await advance()
+  const choose=optionsFor(a)
+  // Touch Grupo with the index, hold across the page change, then retract.
+  // A repeated press here would log in as a guest.
+  await a.evaluate(()=>{right.gripSpace=transform(0,1.56,-.57)})
+  await advance()
+  await a.evaluate(()=>{right.gripSpace=transform(.24,1.29,-.31)})
+  await advance()
+  await choose(195,215)
+  await a.waitForFunction(()=>world.xrAccess.code?.naturalWidth>0)
+  await choose(827,215)
+  assert(await a.evaluate(()=>!world.xrAccess.pending&&!world.identity))
+  await choose(512,215)
+  await choose(195,308)
+  await a.waitForFunction(()=>world.loaded&&world.identity)
+  assert(await a.evaluate(key=>world.identity.account===key&&!world.dialog.open&&!!crypta.state.immersive&&!xr.ended,getPublicKey(secret)))
+  assert.deepEqual(await a.evaluate(()=>{
+    const {pay}=crypta
+    return [0,0,0,2].map(row=>{pay.select(row);return pay.xrStep})
+  }),['contacts','amount','confirm','idle'])
+  assert(await a.evaluate(()=>!xr.ended&&crypta.state.active))
+  console.log('Espejo, ingreso y cancelación del postnet dentro del visor OK')
+  await a.evaluate(()=>{
+    right.gamepad.buttons[5].pressed=false
+    window.placeVR=(eye,at)=>{
+      crypta.walker.place(['Ensayo',null,eye,at])
+      xr.space.dispatchEvent(new Event('reset'))
+      const {pitch}=crypta.walker
+      right.targetRaySpace=transform(0,1.56,0,pitch*180/Math.PI)
+    }
+    placeVR([2.15,10.06,4.96],[.352,10.06,4.76])
+    xr.pitch=-24
+  })
+  await advance()
+  await a.evaluate(()=>{right.gamepad.buttons[5].pressed=true})
+  await advance()
+  await a.evaluate(()=>xr.select(right))
+  await advance()
+  assert.equal(await a.evaluate(()=>crypta.mural.page.filter(Boolean).length),slots.length)
+  await a.screenshot({path:'work/vr-wall.png'})
+  const actions=await a.evaluate(()=>{
+    const {house,walker}=crypta
+    const check=(eye,at)=>{
+      walker.place(['Prueba',null,eye,at])
+      walker.camera.lookAt(...at)
+      const item=house.target()
+      if(!item)return null
+      house.use(item)
+      house.update(performance.now(),.6)
+      return item.label
+    }
+    return [
+      check([9.47,7.94,4.96],[9.47,8.54,3.846]),
+      check([9.47,7.94,4.96],[9.787,8.797,4.30]),
+      check([5.31,12.35,7.64],[6.23,12.354,6.73]),
+      check([5.31,12.35,7.64],[6.215,12.354,7.087]),
+      check([8.88,2.28,4.96],[9.905,2.278,4.887]),
+      check([1.86,5.628,4.96],[1.04,5.628,3.79])]
+  })
+  assert.deepEqual(actions,['Levantar la tapa','Tirar la cadena','Bajar la tapa','Tirar la cadena','Acercar cuadro','Apagar el hogar'])
+  await advance()
+  assert(await a.evaluate(()=>!xr.ended&&crypta.state.active))
+  console.log('Baños, cuadros y hogar OK')
+  await a.evaluate(()=>{
+    window.jar=crypta.bottles.items.find(b=>b.name==='Frasco')
+    const {x,y,z}=jar.home
+    placeVR([x-.94,y,4.96],[x,y,z])
+    left.targetRaySpace=right.targetRaySpace
+    left.gamepad.buttons[1].pressed=true
+  })
+  await advance()
+  assert(await a.evaluate(()=>crypta.bottles.carrying===jar&&crypta.walker.xrGrip.side==='left'))
+  await a.screenshot({path:'work/vr-grip.png'})
+  await a.waitForFunction(()=>crypta.walker.xrGrip.position.distanceTo(jar.group.position)<.11)
+  await a.evaluate(()=>{
+    right.gripSpace=transform(-.24,1.29,-.31)
+    right.gamepad.buttons[1].pressed=true
+    left.gamepad.buttons[1].pressed=false
+  })
+  await advance()
+  assert(await a.evaluate(()=>crypta.walker.xrGrip.side==='right'&&crypta.bottles.carrying===jar&&jar.mode==='held'))
+  await a.evaluate(()=>{
+    left.gamepad.buttons[1].pressed=true
+    right.gamepad.buttons[1].pressed=false
+  })
+  await advance()
+  assert(await a.evaluate(()=>crypta.walker.xrGrip.side==='left'&&crypta.bottles.carrying===jar&&jar.mode==='held'))
+  await a.evaluate(()=>{right.gripSpace=transform(.24,1.29,-.31)})
+  console.log('Traspaso entre los dos mandos sin soltar el frasco OK')
+  await a.evaluate(()=>{
+    const {bottles}=crypta,release=bottles.released
+    bottles.released=(b,thrown)=>{
+      window.toss={speed:b.velocity.length(),spin:b.spin.length(),thrown}
+      bottles.released=release
+      return release(b,thrown)
+    }
+    left.gripSpace.speed={x:0,y:1,z:-3.5}
+    left.gripSpace.spin={x:3,y:0,z:0}
+  })
+  await a.waitForFunction(()=>crypta.walker.xrGrip.velocity.length()>3)
+  await a.evaluate(()=>{left.gamepad.buttons[1].pressed=false})
+  await advance()
+  assert(await a.evaluate(()=>!crypta.bottles.carrying&&jar.mode!=='held'))
+  assert(await a.evaluate(()=>toss.thrown&&toss.speed>1&&toss.spin>1))
+  console.log('Páginas del muro, agarre y lanzamiento con la izquierda OK')
+  await a.evaluate(()=>{
+    placeVR([1.5,2.52,1.56],[1.5,3.194,1.045])
+    right.gamepad.buttons[1].pressed=true
+  })
+  await advance()
+  const leaf=await a.evaluate(()=>crypta.doors.list.indexOf(crypta.doors.drag?.door))
+  assert.equal(await a.evaluate(i=>crypta.doors.list[i]?.label,leaf),'portón')
+  await a.evaluate(()=>{right.gripSpace=transform(.09,1.235,-.68)})
+  await advance()
+  const drag=await a.evaluate(()=>{
+    const {door,pointer}=crypta.doors.drag
+    return {at:pointer.position.toArray(),goal:door.stop,press:door.pressTarget,position:door.t,blocked:door.blocked}
+  })
+  await a.evaluate(()=>{right.gamepad.buttons[1].pressed=false})
+  await advance()
+  const stop=await a.evaluate(i=>crypta.doors.list[i].stop,leaf)
+  assert(stop>.1&&stop<.85,JSON.stringify({leaf,stop,drag}))
+  await a.waitForFunction(i=>crypta.doors.list[i].t===crypta.doors.list[i].stop,leaf)
+  assert.equal(await a.evaluate(i=>crypta.doors.list[i].t,leaf),stop)
+  console.log('Portón entreabierto con el mando derecho OK')
+  await a.evaluate(()=>xr.end())
+  await a.waitForFunction(()=>!crypta.state.active)
+  await hideDOM.evaluate(node=>node.remove())
+}
+
 async function client(vr){
   const page=await browser.newPage({viewport:{width:960,height:480},isMobile:vr,hasTouch:vr})
   page.setDefaultTimeout(45000)
@@ -132,12 +181,22 @@ async function client(vr){
     for(const platform of ['desktop','mobile'])localStorage.setItem('crypta.graphics.'+platform,'performance')
     if('xr' in navigator)Object.defineProperty(navigator,'xr',{value:null,configurable:true})
   })
-  if(vr)await page.addInitScript(headset)
+  await page.routeWebSocket('wss://**/*',()=>{})
+  if(vr){
+    await page.addInitScript(headset)
+    const events=Array.from({length:slots.length+1},(_,i)=>finalizeEvent(template({
+      name:'Ensayo',slot:i%slots.length,lines:[[1,2,10,10,300,290,590,10]]
+    }),generateSecretKey()))
+    await page.addInitScript(([topic,events])=>localStorage.setItem(topic+'-cache',JSON.stringify(events)),[topic,events])
+  }
   await page.goto(lab.url+'?multijugador=visor')
   await page.waitForSelector('#join',{timeout:100000})
-  await page.click('#join')
-  await page.click('#simulate')
-  await page.waitForFunction(()=>crypta.state.active&&crypta.multiplayer.loaded)
+  if(vr)await immersiveVisit(page)
+  else{
+    await page.click('#join')
+    await page.click('#simulate')
+    await page.waitForFunction(()=>crypta.state.active&&crypta.multiplayer.loaded)
+  }
   await page.evaluate(vr=>{
     window.world=crypta.multiplayer
     const x=vr?4.65:6.75
@@ -152,6 +211,7 @@ try{
   const b=await client(false)
   await b.waitForFunction(()=>[...world.mesh.peers.values()].some(p=>p.channel?.readyState==='open'))
   assert.equal(await b.locator('#enter-vr').count(),0)
+  await b.waitForFunction(stop=>crypta.doors.list[1].stop===stop,await a.evaluate(()=>crypta.doors.list[1].stop))
   const id=await a.evaluate(()=>world.identity.session)
   await a.evaluate(()=>{window.deny=true})
   await a.click('#enter-vr')
@@ -161,7 +221,8 @@ try{
   await a.click('#enter-vr')
   await a.waitForFunction(()=>window.xr?.ticks>=4&&crypta.walker.xrPose?.right)
   assert(await a.evaluate(()=>xr.projection))
-  await a.waitForFunction(()=>world.game.scene.getObjectByName('Manos de visitante')?.count===1)
+  assert(await a.evaluate(()=>['left','right'].every(side=>world.game.scene.getObjectByName('Dedos · '+side)?.visible)&&
+    !world.game.scene.getObjectByName('Manos locales')))
   await b.waitForFunction(id=>world.avatars.get(id)?.root.gesture?.right,id)
   console.log('Dos ojos, mandos y visitante conectados')
   await a.addStyleTag({content:'body>:not(#world):not(#enter-vr){visibility:hidden}'})
@@ -205,14 +266,7 @@ try{
   await a.screenshot({path:'work/vr-menu.png'})
   assert(await a.evaluate(()=>Math.abs(crypta.walker.yaw-Math.PI*2/3)<.001))
   // Aim the controller at Lugares, then select the first stop (pool).
-  const choose=async(x,y)=>{
-    await a.evaluate(([x,y])=>{
-      const angle=-.13,dy=(.375-y/1024)
-      right.targetRaySpace=transform(x/1024-.5,1.56+dy*Math.cos(angle),-dy*Math.sin(angle),angle*180/Math.PI)
-      xr.select(right)
-    },[x,y])
-    await a.waitForFunction(t=>xr.ticks>t+2,await a.evaluate(()=>xr.ticks))
-  }
+  const choose=optionsFor(a)
   await choose(827,401)
   await a.screenshot({path:'work/vr-places.png'})
   await choose(195,215)

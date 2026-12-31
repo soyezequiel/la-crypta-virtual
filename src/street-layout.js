@@ -77,7 +77,7 @@ export function streetWalk(models){
       return this.car
     },
     floor(x,y){
-      if(!inStreet(x,y))return null
+      if(!inStreet(x,y)||this.actions?.blocks(x,y))return null
       if(this.car!==null&&Math.abs(x-this.car)<2.58&&Math.abs(y+14.2)<1.26)return null
       const row=cells.get(sector(x))
       if(row)for(const [u,v,dx,dy] of row)if(Math.abs(x-u)<dx&&Math.abs(y-v)<dy)return null

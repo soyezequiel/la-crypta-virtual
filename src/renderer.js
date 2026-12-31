@@ -3,6 +3,10 @@ import {surfaceOrder} from './surface-order.js'
 import * as T from 'three'
 import {FXAAShader} from 'three/addons/shaders/FXAAShader.js'
 import {sceneVisibility} from './scene-visibility.js'
+import {frameBudget,multisamples,gpuTimer} from './xr/performance.js'
+import {multiview} from './xr/multiview.js'
+import {movableVisibility} from './xr/visibility.js'
+import {windowTaps} from './xr/static-light.js'
 import {visibilityBudget} from './visibility-budget.js'
 import {createMirrors} from './mirrors'
 import {shadowRegions} from './shadow-regions.js'
@@ -31,7 +35,7 @@ const target=(w,h,opts={})=>new T.WebGLRenderTarget(w,h,{type:T.HalfFloatType,..
 const quad=(frag,uniforms)=>new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({
  vertexShader:vs,fragmentShader:frag,uniforms,depthWrite:false,depthTest:false
 }))
-export function optics(renderer,scene,camera,{clusters,walls,sun,sky,night,daylight,setTextureQuality,loadOriginals,loadMotion,bottles,chairs},doors,quality,automatic=false){
+export function optics(renderer,scene,camera,{clusters,walls,sun,sky,night,daylight,setTextureQuality,loadOriginals,loadMotion,bottles,chairs,bakedSamples=0},doors,quality,automatic=false){
  renderer.setOpaqueSort(surfaceOrder)
  const props=[...bottles,...chairs]
  let profile=profiles[quality]
@@ -120,7 +124,7 @@ export function optics(renderer,scene,camera,{clusters,walls,sun,sky,night,dayli
      }
    }finally{
      scene.overrideMaterial=null
-     for(const b of props)(b.root??b.group).visible=b.mode!=='stored'
+     for(const b of props)(b.root??b.group).visible=b.mode!=='stored'&&!(b.mode==='home'&&b.stowed)&&(!!b.root||b.mode!=='broken')
      for(const {m} of leaves)m.visible=true
    }
  }
@@ -147,6 +151,7 @@ export function optics(renderer,scene,camera,{clusters,walls,sun,sky,night,dayli
    }
  }
  const aperture={windowDepth:{value:local.depthTexture},candleCenters:{value:candleCenters},chairFeet:{value:chairFeet},
+   windowTaps:{value:windowTaps()},
    smoothGrille:{value:quality==='balanced'},
    visitorFeet:{value:new Float32Array(8*4)},
    windowMatrix:{value:new T.Matrix4().multiplyMatrices(windowCam.projectionMatrix,windowCam.matrixWorldInverse)}}
@@ -420,52 +425,60 @@ export function optics(renderer,scene,camera,{clusters,walls,sun,sky,night,dayli
    // enabling input so even the first interaction has its acceleration data.
    await Promise.all([submitted(renderer.getContext()),buildIndices(indexJobs)])
  }
- // The house shaders write two color attachments. Keep that pass offscreen,
- // then resolve directly into each WebXR viewport without temporal history.
- function stereo(display){
+ // The headset pass only needs radiance and depth. Keep the desktop normal
+ // buffer out of tile memory and use packed HDR on GPUs that support it.
+ function stereo(display,session){
    const gl=renderer.getContext()
+   const metrics=frameBudget(session)
+   metrics.bakedSamples=bakedSamples
    immersive=true
    // Release the desktop HDR and history buffers for the life of the
    // session. They are recreated lazily when the flat view resumes.
    for(const buffer of [hdr,travelHDR,travelColor,...accumulation])buffer.setSize(1,1)
-   const source=target(1,1,{count:2,depthTexture:new T.DepthTexture(1,1)})
+   const packed=renderer.extensions.has('EXT_color_buffer_float')
+   const params=new URLSearchParams(location.search)
+   const request=Number(params.get('xrMSAA'))
+   if(params.get('xrGPU')==='1')metrics.gpu=gpuTimer(gl)
+   metrics.samples=multisamples(gl,packed,request)
+   const source=target(1,1,{samples:metrics.samples,depthTexture:new T.DepthTexture(1,1,T.UnsignedIntType),
+     ...(packed?{format:T.RGBFormat,type:T.UnsignedInt101111Type}:{})})
+   const smooth=u.smoothGrille.value
+   u.smoothGrille.value=false
    const output=new T.WebGLRenderTarget(1,1,{depthBuffer:false})
    output.isXRRenderTarget=true
    output.texture.colorSpace=T.SRGBColorSpace
    output.scissorTest=true
    const offset=new T.Vector2(),region=new T.Vector4()
    const rig=new T.ArrayCamera()
+   const movable=movableVisibility(props,view)
    rig.perCameraFrustumCulled=true
    rig.layers.mask=camera.layers.mask
    const resolve=quad(post.material.fragmentShader,{...u,projectionOffset:{value:offset},eyeRegion:{value:region},
-     world:{value:null},eye:{value:null},
-     imageTex:{value:source.texture},attrs:{value:source.textures[1]},depth:{value:source.depthTexture}})
+     world:{value:null},eye:{value:null},viewLayer:{value:0},
+     imageTex:{value:source.texture},depth:{value:source.depthTexture}})
    resolve.material.defines={...effects(profiles.performance),IMMERSIVE:1}
-   let checked=false,scale=.85,start=0,frames=0
-   function resolution(){
-     const now=performance.now()
-     // Ignore startup and time spent in the system menu. Change just the
-     // viewport, never the allocation, as the visitor moves between rooms.
-     if(!start||now-start>2000){
-       start=now
-       frames=0
-     }
-     frames++
-     if(now-start<900)return
-     const fps=1000*frames/(now-start)
-     if(fps<43)scale=Math.max(.72,scale-.07)
-     else if(fps>59)scale=Math.min(1,scale+.05)
-     frames=0
-     start=now
+   let checked=false,multi
+   function setViews(next){
+     multi?.dispose()
+     multi=next
+     metrics.multiview=!!multi
+     const m=resolve.material
+     m.uniforms.imageTex.value=multi?.color??source.texture
+     m.uniforms.depth.value=multi?.depth??source.depthTexture
+     if(multi)m.defines.XR_ARRAY=1
+     else delete m.defines.XR_ARRAY
+     m.needsUpdate=true
+     checked=false
    }
    function prepareEyes(views,origin,viewport){
      // Limit shaded pixels independently of the headset's native resolution.
      // One shared atlas avoids reallocation when the eye widths differ.
      if(rig.cameras.length!==views.length){
-       const ratio=Math.min(1,Math.sqrt(1450000/(viewport.width*viewport.height)))
+       const ratio=Math.min(1,Math.sqrt(3250000/(viewport.width*viewport.height)))
        const w=Math.max(1,Math.floor(viewport.width*ratio))
        const h=Math.max(1,Math.floor(viewport.height*ratio))
        source.setSize(w*views.length,h)
+       setViews(views.length===2&&!metrics.samples&&params.get('xrMV')!=='0'?multiview(renderer,w,h,packed):null)
        rig.cameras=views.map(()=>{
          const eye=new T.PerspectiveCamera()
          eye.layers.mask=camera.layers.mask
@@ -473,11 +486,11 @@ export function optics(renderer,scene,camera,{clusters,walls,sun,sky,night,dayli
          return eye
        })
      }
-     resolution()
+     const scale=metrics.scale
      const width=Math.floor(source.width/views.length*scale)
      const height=Math.floor(source.height*scale)
-     source.scissorTest=true
-     source.scissor.set(0,0,width*views.length,height)
+     metrics.eyeWidth=width
+     metrics.eyeHeight=height
      rig.position.copy(camera.position)
      rig.quaternion.copy(camera.quaternion)
      let horizontal=0,vertical=0
@@ -499,26 +512,49 @@ export function optics(renderer,scene,camera,{clusters,walls,sun,sky,night,dayli
      camera.aspect=(horizontal+.16)/(vertical+.12)
      camera.updateProjectionMatrix()
      rig.projectionMatrix.copy(camera.projectionMatrix)
+     metrics.focal=.5*Math.max(width*rig.cameras[0].projectionMatrix.elements[0],height*rig.cameras[0].projectionMatrix.elements[5])
    }
    return {
+     metrics,
      draw(pose,origin,overlay){
        const views=pose.views
        const first=display.view(views[0])
        prepareEyes(views,origin,first.viewport)
        updateLighting()
-       // Use the wide head frustum once for the CPU visibility pass. Three
-       // still clips the selected geometry against each asymmetric eye.
-       view.update()
+       // Test each bounding box against the two asymmetric eye projections.
+       view.update(rig.cameras)
        u.frame.value=0
        u.farPlane.value=camera.far
        const clear=renderer.autoClear
        try{
-         view.select('performance',true,2)
+         // Reflect each eye independently to preserve depth in the glass.
+         metrics.mark('visibility')
+         metrics.gpu?.begin()
+         if(mirrors.active)mirrors.render(renderer,'balanced',clusters,fixed,rig.cameras,metrics)
+         else for(const r of metrics.reflections)r.calls=r.triangles=0
+         metrics.mark('reflections')
+         view.select('balanced',false,2,true,metrics)
+         movable.select()
          prime()
          batches.select(view.viewProjection,view.candidates)
-         renderer.setRenderTarget(source)
-         renderer.render(scene,rig)
+         metrics.mark('selection')
+         if(multi&&!multi.render(scene,camera,rig.cameras))setViews(null)
+         if(!multi){
+           renderer.setRenderTarget(source)
+           if(!checked&&gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE){
+             if(!source.samples)throw Error('No se pudo preparar la imagen estéreo')
+             source.dispose()
+             source.samples=metrics.samples=0
+             renderer.setRenderTarget(null)
+             renderer.setRenderTarget(source)
+             if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE)throw Error('Destino estéreo incompleto')
+           }
+           renderer.render(scene,rig)
+         }
          const triangles=renderer.info.render.triangles
+         metrics.worldTriangles=triangles
+         metrics.worldCalls=renderer.info.render.calls
+         metrics.mark('world')
          renderer.setRenderTargetFramebuffer(output,display.framebuffer)
          renderer.autoClear=false
          for(let i=0;i<views.length;i++){
@@ -527,7 +563,8 @@ export function optics(renderer,scene,camera,{clusters,walls,sun,sky,night,dayli
            const eye=rig.cameras[i]
            resolve.material.uniforms.world.value=eye.matrixWorld
            resolve.material.uniforms.eye.value=eye.position
-           region.set(eye.viewport.x/source.width,0,eye.viewport.z/source.width,eye.viewport.w/source.height)
+           resolve.material.uniforms.viewLayer.value=i
+           region.set(multi?0:eye.viewport.x/source.width,0,eye.viewport.z*(multi?2:1)/source.width,eye.viewport.w/source.height)
            const p=eye.projectionMatrix.elements
            u.lens.value.set(1/p[0],1/p[5])
            offset.set(p[8],p[9])
@@ -542,10 +579,13 @@ export function optics(renderer,scene,camera,{clusters,walls,sun,sky,night,dayli
            }
            renderer.render(resolve,screen)
            renderer.render(overlay,eye)
+           if(import.meta.env.MODE==='director'&&!i)overlay.userData.capture?.(gl,x,y,width,height)
          }
          checked=true
          return triangles
        }finally{
+         metrics.gpu?.end()
+         movable.restore()
          renderer.autoClear=clear
          batches.restore()
          visibility.restore()
@@ -554,8 +594,11 @@ export function optics(renderer,scene,camera,{clusters,walls,sun,sky,night,dayli
      },
      dispose(){
        immersive=false
+       metrics.gpu?.dispose()
+       u.smoothGrille.value=smooth
        renderer.properties.remove(output)
        output.dispose()
+       multi?.dispose()
        source.dispose()
        resolve.geometry.dispose()
        resolve.material.dispose()

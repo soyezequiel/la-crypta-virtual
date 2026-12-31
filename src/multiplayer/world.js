@@ -18,10 +18,13 @@ export function indexWorld({doors, bottles, cafe, table, pc, monument, layout, s
     ids.set(object, id)
   }
   for (const door of doors.list) {
-    add('door/' + door.parts.map(part => part.id).sort().join('+'), door)
+    // Preserve the previous signed chain on the primary leaf. The second
+    // leaf has its own slot so two players can move opposite sides at once.
+    add('door/' + (door.legacyId??door.parts.map(part => part.id).sort().join('+')),door)
   }
+  for (const c of home.controls??[]) add('fixture/'+c.id,c)
   for (const chair of bottles.chairs) add('chair/' + slot(chair.home), chair)
-  for (const item of bottles.items) add('vessel/' + slot(item.home), item)
+  for (const item of bottles.items) add('vessel/' + slot(item.slot??item.home), item)
   for (const tap of home.taps) add('tap/' + slot(tap.tap), tap)
   add('coffee/cup', cafe.body)
   add('coffee/machine', cafe)

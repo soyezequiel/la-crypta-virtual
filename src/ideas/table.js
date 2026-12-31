@@ -1,10 +1,29 @@
 import {aimRay} from '../interactions/ray.js'
 import {Raycaster,Vector3} from 'three'
 
-export function ideaTable(walker,table){
+export function ideaTable(walker,table,scene){
   const {camera,doors}=walker
   const ray=new Raycaster(),point=new Vector3()
-  let active=false
+  let active=false,book,controller
+  const drafts=new Map()
+  function closeXR(){
+    controller?.abort()
+    controller=null
+    book?.dispose()
+    book=null
+  }
+  function openXR(){
+    if(active||controller||!scene||!table||table.hidden||table.stored)return false
+    const life=window.crypta.multiplayer?.lifecycle
+    controller=new AbortController()
+    const {signal}=controller
+    life?.signal.addEventListener('abort',closeXR,{once:true,signal})
+    import('./notebook-xr.js').then(({openNotebook})=>{
+      if(signal.aborted)return
+      book=openNotebook({table,scene,camera,signal,drafts,close:closeXR})
+    }).catch(()=>{if(!signal.aborted)closeXR()})
+    return true
+  }
   function target(pointer){
     if(!table||table.hidden||table.stored)return false
     const [x,y,angle,z]=table.pose
@@ -56,5 +75,9 @@ export function ideaTable(walker,table){
       tip('No se pudo abrir el cuaderno. Volvé a intentar.')
     }
   }
-  return {target,open,get active(){return active}}
+  return {target,open,openXR,closeXR,
+    get screenXR(){return book?.panel},
+    updateXR:()=>book?.update(),pageXR:pointer=>book?.target(pointer),
+    actXR:pointer=>book?.select(pointer),touchXR:hand=>book?.touch(hand),
+    get active(){return active}}
 }

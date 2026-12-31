@@ -131,7 +131,8 @@ void main(){
   }
   vec3 r=reflect(-eye,n);
   float fresnel=pow(1.-abs(dot(n,eye)),4.);
-  vec3 env=environment(r,k==1?1.3:4.);
+  float variance=smoothstep(.025,.49,length(fwidth(r)));
+  vec3 env=environment(r,k==1?1.3+2.4*variance:4.);
   vec2 hit=wp.xz+r.xz*(12.61-wp.y)/max(.01,r.y);
   vec2 d=abs(hit-vec2(4.89,7.42));
   float glint=(1.-smoothstep(.49,.61,d.x))*(1.-smoothstep(.51,.68,d.y))*smoothstep(.015,.073,d.x)
@@ -173,7 +174,8 @@ void main(){
     ao*=.62+.38*smoothstep(.0,.123,towel+abs(wp.x-4.14));
   }
   if(!front&&wp.x>5.68&&wp.y<11.33)ao*=.71;
-  float spec=pow(max(dot(r,normalize(lampDir)),0.),86.)*bulb;
+  float spec=pow(max(dot(r,normalize(lampDir)),0.),mix(86.,18.,variance))*bulb*(1.-.76*variance);
+  glint*=1.-.67*variance;
   vec3 col=base*light*ao+(.021+.08*fresnel)*(1.-rough)*env+.18*spec;
   col+=vec3(.95,1.,1.06)*glint*(.081+.21*fresnel)*(k==13?.68:1.);
   if(k==13){
@@ -186,7 +188,7 @@ void main(){
     col+=vec3(.56,.63,.69)*gloss*(1.-night);
   }
   if(k==1||k==5){
-    col=base*(env*.56+.13+1.3*spec+glint+1.62*pow(1.-abs(r.z-.15),10.)+.48*max(0.,r.z))*(1.-.35*night);
+    col=base*(env*.56+.13+1.3*spec+glint+1.62*(1.-.63*variance)*pow(max(0.,1.-abs(r.z-.15)),10.)+.48*max(0.,r.z))*(1.-.35*night);
     rough=.16;
   }
   if(k==6)col=base*(.88+night*3.);

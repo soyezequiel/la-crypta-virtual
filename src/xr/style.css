@@ -14,6 +14,8 @@
   white-space:nowrap;
 }
 #enter-vr:hover {background:#fff1d6}
+#interaction[data-input="vr"],
+#interaction[data-input="vr"] + #grip-aim {display:none}
 body:not(.ready) #enter-vr,
 body:has(#prefs:not([hidden]),#rooms:not([hidden]),dialog[open]) #enter-vr {display:none}
 @media(max-width:900px) {

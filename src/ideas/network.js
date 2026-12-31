@@ -82,8 +82,9 @@ export function notebook(signal,render){
   signal.addEventListener('abort',()=>{
     clearTimeout(redraw)
     clearTimeout(lookup)
-    for(const sub of subscriptions)sub.close()
-    pool.destroy()
+    // The relay sends CLOSE on its connection promise. Let every
+    // subscription finish before closing the underlying sockets.
+    Promise.allSettled(subscriptions.map(sub=>sub.close())).then(()=>pool.destroy())
   },{once:true})
 
   let retry

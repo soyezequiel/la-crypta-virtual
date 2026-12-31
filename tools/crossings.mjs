@@ -36,6 +36,10 @@ both([3.53,5.8],[3.53,3.36])
 both([3.55,4.6],[4.64,4.6],false)
 both([1.62,5],[1.62,.1],false)
 set(1,true)
+assert.equal(doors.list[1].twin.t,0)
+both([1.22,5],[1.22,.1])
+both([2.02,5],[2.02,.1],false)
+set(doors.list.indexOf(doors.list[1].twin),true)
 both([1.62,5],[1.62,.1])
 both([1.45,2.13],[3.55,2.13],false)
 set(2,true)
@@ -88,9 +92,10 @@ for(const open of [false,true]){
 }
 assert.equal(indexOf('streetP'),-1)
 const gate=indexOf('streetL')
-assert.deepEqual(doors.list[gate].parts.map(p=>p.id),['streetL','streetR'])
+assert.equal(doors.list[gate].twin,doors.list[indexOf('streetR')])
 for(const open of [true,false]){
  set(gate,open)
+ set(indexOf('streetR'),open)
  for(const x of [3.58,4.5,5.48])assert(doors.blocks(x,-5.78,10))
  assert.equal(doors.blocks(1.74,-5.78,10),!open)
 }
@@ -118,6 +123,7 @@ set(indexOf('terraceL'),false)
 both([8.31,13.69],[8.31,16.94],false,7.64)
 cross([1.81,4.83],[1.81,3.02],false,7.64)
 set(indexOf('miniL'),true)
+set(indexOf('miniR'),true)
 cross([1.81,4.83],[1.81,3.02],true,7.64)
 cross([1.81,3.02],[1.81,4.83],true,8)
 doors.list[1].open=false
@@ -126,6 +132,7 @@ assert(doors.list[1].blocked&&doors.list[1].t>0)
 // Every group must be selectable on a real floor and must clear its own threshold.
 const failures=[]
 for(const [i,d] of doors.list.entries()){
+ if(d.twin)set(doors.list.indexOf(d.twin),true)
  const p=d.parts[0],a=-p.rest*p.turn*Math.PI/2
  const r=Math.hypot(p.dx,p.dy),u=(p.dx*Math.cos(a)-p.dy*Math.sin(a))/r,v=(p.dx*Math.sin(a)+p.dy*Math.cos(a))/r
  const x=p.x+u*r*.5*d.parts.length,y=p.y+v*r*.5*d.parts.length

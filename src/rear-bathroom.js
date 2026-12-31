@@ -1,4 +1,7 @@
+import {WorldMaterial} from './world-material.js'
 import * as T from 'three'
+import {pane} from './window-panes.js'
+import {faucet} from './plumbing.js'
 import {fixture,steel,alloy,led,fabric,walnut} from './pieces'
 import {porcelain} from './powder-room'
 import shader from './rear-bathroom.glsl?raw'
@@ -11,10 +14,33 @@ const oldFittings=new Set([5,41,43,56,76,77,81,90,96,101,104,106,135,160,164])
 
 // Retire only the bathroom finishes, shower glass and fixtures from the
 // packed meshes. Keep the floor slab, door casing and the exterior elevation.
-export function clearBathrooms({lo,size,leaf},hi,v){
+export function clearBathrooms({lo,size,leaf,glass},hi,v){
+  // The packed elevation has separate transparent cover sheets. Remove only
+  // these duplicates so an open pane no longer collides with a second shell.
+  if(glass&&!leaf){
+    const match=i=>{
+      if(v[10*i+3]!==164)return false
+      const x=lo[0]+size[0]*v[10*i]/65535,y=lo[1]+size[1]*v[10*i+1]/65535,z=lo[2]+size[2]*v[10*i+2]/65535
+      if(z>5.98&&z<8.91){
+        if(x>=4.09&&x<5.97&&y>.14&&y<.18)return true
+        if(x>2.98&&x<3.01&&y>.68&&y<2.94)return true
+        if(x>4.13&&x<6.13&&y>13&&y<13.04)return true
+      }
+      return x>7.62&&x<9.23&&y>17.34&&y<17.37&&z>3.87&&z<5.38
+    }
+    return indices=>{
+      let end=0
+      for(let i=0;i<indices.length;i+=3){
+        const a=indices[i],b=indices[i+1],c=indices[i+2]
+        if(match(a)&&match(b)&&match(c))continue
+        indices[end++]=a;indices[end++]=b;indices[end++]=c
+      }
+      return indices.subarray(0,end)
+    }
+  }
   if(leaf||lo[0]>6.31||hi[2]<6.06||lo[2]>8.13)return
   const front=hi[0]>=3.14&&hi[1]>=.38&&lo[1]<=3.42
-  const rear=hi[0]>=4.1&&hi[1]>=10.30&&lo[1]<=12.79
+  const rear=hi[0]>=4.1&&hi[1]>=10.30&&lo[1]<=13.17
   if(!front&&!rear)return
   const [sx,sy,sz]=size.map(n=>n/65535)
   let removed
@@ -22,6 +48,13 @@ export function clearBathrooms({lo,size,leaf},hi,v){
     const x=lo[0]+v[i]*sx
     if(x<3.14||x>6.31)continue
     const y=lo[1]+v[i+1]*sy,z=lo[2]+v[i+2]*sz
+    // The upper slats of the old closed shutters cover the whole clear
+    // band outside the new casements. Keep the sill and the framing.
+    if(v[i+3]===105&&x>=4.22&&x<=6.04&&y>=13.04&&y<=13.17&&z>=7.2&&z<=7.71){
+      removed??=new Uint8Array(v.length/10)
+      removed[i/10]=1
+      continue
+    }
     if(z<6.06||z>8.13||!oldFittings.has(v[i+3]))continue
     if(!(rear&&x>=4.1&&y>=10.30&&y<=12.79)&&!(front&&y>=.38&&y<=3.42))continue
     removed??=new Uint8Array(v.length/10)
@@ -70,19 +103,23 @@ function lining(f){
   for(const z of [.21,.982,1.82])rod([4.158,10.382,z],[4.158,10.382,z+.078],.007,bronze,alloy)
   rod([4.681,10.374,.972],[4.681,10.391,.972],.016,bronze,alloy)
   // Square drain between the two porcelain bases.
-  box([5.724,12.021,.005],[.147,.147,.006],0xa7a193,.003,steel)
+  box([5.724,12.021,.005],[.147,.147,.004],0xa7a193,.003,steel)
   rod([5.724,12.021,.008],[5.724,12.021,.009],.061,black,0,24)
   for(let i=-4;i<=4;i++)box([5.724,12.021+.013*i,.011],[.124,.006,.003],chrome,0,steel)
   rod([5.724,12.021,.011],[5.724,12.021,.014],.012,bronze,steel)
   f.build()
 }
 
-function windowWall(f){
+function windowWall(f,scene,home){
   const {box,rod,lathe,add}=f
-  box([5.196,12.716,1.075],[2.191,.061,2.15],ivory,0,tile)
+  // The exterior lintel begins at 7.69 m. Keep the clear band below it
+  // open right through the reveal. Plaster returns cover the solid margins.
+  for(const [z,h] of [[.576,1.152],[2.047,.206]])box([5.196,12.716,z],[2.191,.061,h],ivory,0,tile)
+  for(const [x,w] of [[4.239,.277],[5.504,.194],[6.174,.231]])box([x,12.716,1.55],[w,.061,.8],ivory,0,tile)
   // Twin casements and a separate narrow light over the WC.
   for(const [x,w,y] of [[4.62,.52,12.59],[5.153,.52,12.59],[5.837,.471,12.638]]){
-    box([x,y,1.349],[w,.026,1.222],white,0,glass)
+    box([x,y,.945],[w,.026,.414],white,0,glass)
+    pane(scene,home,fixture,'rear-'+x,[x,y,7.646],false,w-.04,.789,10)
     for(let i=1;i<4;i++){
       const u=x+w*(i/4-.5)
       rod([u,y-.019,.765],[u,y-.019,1.93],.0032,black,0,6)
@@ -152,14 +189,9 @@ function windowWall(f){
 
 export function crossTap({lathe,rod,oval},x,y,z){
   lathe([x,y,z],[[.032,0],[.031,.008],[.026,.021],[.016,.029],[.012,.053],[.017,.062],[0,.069]],chrome,steel,24)
-  for(const s of [-1,1]){
-    const a=[x-.024,y+s*.024,z+.058],b=[x+.024,y-s*.024,z+.058]
-    rod(a,b,.005,chrome,steel)
-    for(const p of [a,b])oval(p,[.009,.009,.009],chrome,steel)
-  }
 }
 
-function washstand(f){
+function washstand(f,scene,home){
   const {add,box,rod,lathe,oval,tube}=f
   const y=11.279,x=4.388
   // Flared foot, hollow basin with a rounded apron, overflow and waste.
@@ -177,6 +209,7 @@ function washstand(f){
     crossTap(f,4.194,y+s*.121,.825)
     tube([[4.199,y+s*.122,.771],[4.2,y+s*.118,.633],[4.135,y+s*.116,.61]],.009,chrome,steel)
   }
+  faucet(scene,home,'rear',[-1,1].map(s=>[4.194,y+s*.121,6.979]),[4.32,y,6.962],6.806)
   tube([[4.195,y,.823],[4.206,y,.865],[4.244,y,.889],[4.3,y,.893],[4.32,y,.876]],.017,chrome,steel,18,12)
   rod([4.32,y,.875],[4.32,y,.866],.014,chrome,steel)
   rod([4.136,y,.28],[4.372,y,.28],.018,chrome,steel)
@@ -185,17 +218,13 @@ function washstand(f){
   box([4.175,y,.922],[.078,.154,.012],white,.003)
   oval([4.178,y,.941],[.028,.053,.015],0xf38b9c)
   // The live mirror in mirrors.js sits just in front of this backing.
-  box([4.147,y,1.48],[.027,.537,.767],0x615c51,.004,steel)
+  box([4.147,y,1.48],[.024,.537,.767],0x615c51,.004,steel)
   box([4.161,y,1.48],[.003,.53,.758],0xabb9b9)
   for(const v of [10.909,11.648]){
     box([4.197,v,1.082],[.125,.177,.025],black,.007)
     box([4.147,v,1.104],[.024,.175,.063],black,.004)
     for(const s of [-1,1])box([4.203,v+s*.081,1.098],[.118,.013,.012],black,.004)
   }
-  lathe([4.21,10.909,1.095],[[0,0],[.033,0],[.038,.059],[.035,.119],[.02,.142],[.016,.147],[.016,.165],[0,.165]],white)
-  rod([4.21,10.909,1.257],[4.21,10.909,1.282],.006,white)
-  box([4.222,10.909,1.286],[.057,.021,.011],white,.004)
-  oval([4.248,10.909,1.172],[.001,.018,.005],0x34445d)
   box([4.195,11.737,1.365],[.119,.226,.218],white,.023)
   box([4.256,11.737,1.359],[.004,.012,.073],0xaaa9a4,.002)
   box([4.2,11.644,1.11],[.071,.12,.023],0x2d2430,.01,fabric)
@@ -231,7 +260,7 @@ function washstand(f){
   f.build()
 }
 
-function sanitary(f){
+function sanitary(f,scene,home){
   const {add,rod,box,oval,lathe,tube}=f
   const x=5.984,y=12.354
   for(const [u,v] of [[x,y],[6.01,11.671]]){
@@ -251,8 +280,19 @@ function sanitary(f){
     [x-.014,y,.141,.107,.419],[x-.014,y,.149,.113,.401]]),[0,0,0],white)
   for(const s of [-1,1])box([6.188,y+s*.074,.411],[.067,.034,.046],white,.008)
   rod([6.205,y-.109,.424],[6.205,y+.109,.424],.012,chrome,steel)
-  add(new T.SphereGeometry(1,32,20).scale(.021,.178,.223).rotateY(.119),[6.231,y,.631],white)
-  add(new T.SphereGeometry(1,32,20).scale(.013,.144,.185).rotateY(.119),[6.218,y,.64],ivory)
+  const lid=fixture(scene,home,'Tapa del fondo',[-6.205,-y,-.424],0,10,[1,1,1],[1,1,1],shader)
+  lid.add(new T.SphereGeometry(1,32,20).scale(.021,.178,.223).rotateY(.119),[6.231,y,.631],white)
+  lid.add(new T.SphereGeometry(1,32,20).scale(.013,.144,.185).rotateY(.119),[6.218,y,.64],ivory)
+  const cover=new T.Group()
+  cover.position.set(6.205,y,6.52)
+  lid.build(cover);scene.add(cover)
+  box([6.255,y,.991],[.037,.16,.119],chrome,.008,steel)
+  const button=new T.Mesh(new T.SphereGeometry(1,14,8),new WorldMaterial({color:white}))
+  button.scale.set(.022,.039,.039)
+  button.position.set(6.227,y,7.087)
+  scene.add(button)
+  home.wcs.push({cover,button,raisedAtRest:true,axis:'y',angle:1.6,offset:new T.Vector3(.026,0,.207),
+    flush:new T.Vector3(6.215,y,7.087),open:true,progress:1})
   rod([6.173,y,.293],[6.29,y,.293],.058,white)
   // Separate bidet with three taps and a recessed soap dish.
   const v=11.671
@@ -263,6 +303,8 @@ function sanitary(f){
     [6.01,v,.001,.001,.277]]),[0,0,0],ceramic)
   for(const u of [v-.106,v+.106])crossTap(f,6.205,u,.399)
   lathe([6.205,v,.399],[[.036,0],[.028,.021],[.015,.027],[.015,.065],[.021,.067],[.021,.079],[0,.079]],chrome,steel,24)
+  faucet(scene,home,'rear-bidet',[-1,1].map(s=>[6.205,v+s*.106,6.553]),[6.132,v,6.562],6.4)
+  tube([[6.205,v,.455],[6.153,v,.491],[6.132,v,.466]],.009,chrome,steel)
   oval([6.079,v,.296],[.024,.024,.009],bronze,steel)
   oval([5.859,v,.317],[.018,.018,.012],chrome,steel)
   box([6.264,11.532,.654],[.025,.16,.085],white,.003)
@@ -331,6 +373,6 @@ export function rearBathroom(scene,home){
   for(const [label,model] of [['revestimientos',lining],['ventanas y radiador',windowWall],
     ['lavatorio',washstand],['sanitarios',sanitary],['ducha',shower],['puerta',panelDoor]]){
     const origin=model===panelDoor?[5.655,10.226,6.096]:[0,0,6.096]
-    model(fixture(scene,home,'Baño del fondo · '+label,origin,0,10,[1,1,1],[1,1,1],shader))
+    model(fixture(scene,home,'Baño del fondo · '+label,origin,0,10,[1,1,1],[1,1,1],shader),scene,home)
   }
 }

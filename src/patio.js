@@ -20,7 +20,9 @@ function wall(kit,textures,shrubTips){
   for(const h of [-.51,.01])for(const s of [-1,1])rod([10.26,y+s*.51,z+h],[9.865,y+s*.51,z+h],.008,0x45443c)
   box([10.027,y-.784,3.045],[.14,.15,.123],0x185799,0,.012)
   box([9.947,y-.784,3.045],[.053,.064,.066],0xe8e3d8,0,.006)
-  line([[9.923,y-.785,3.05],[9.923,y-.806,2.91],[10.027,y-.95,2.052],[10.022,y-.75,1.83],[10.016,y-.495,2.288]],.005,0xded8c6)
+  // Route the sign lead in clips behind the sign, above the woodpile.
+  line([[10.02,y-.71,3.045],[10.019,y-.66,3.045],[10.02,y-.593,3.013],[10.018,y-.54,2.95],[9.863,y-.52,2.89]],.006,0x3c3936)
+  for(const u of [-.66,-.54])rod([10.02,y+u,2.98],[10.096,y+u,2.98],.009,0x484545)
   woodpile(kit,seed(419),textures,y,shrubTips)
 }
 

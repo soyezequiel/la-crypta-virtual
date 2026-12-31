@@ -42,3 +42,6 @@ for(const name of fleet){
 const header=Buffer.from(JSON.stringify(records)),length=Buffer.alloc(4)
 length.writeUInt32LE(header.length)
 fs.writeFileSync('public/fleet.bin',Buffer.concat([length,header,...blobs]))
+// Index ranges refer to the evaluated mesh, including the mirror and glazing.
+fs.writeFileSync('src/vehicle-panels.json',JSON.stringify(Object.fromEntries(fleet.map(name=>
+  [name,JSON.parse(fs.readFileSync(cache+'/'+name+'.panels'))])))+'\n')

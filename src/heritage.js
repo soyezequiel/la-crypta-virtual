@@ -166,18 +166,18 @@ function fireplace(scene,home,kit,art){
    oval([x,-.045,-.18],[.005,.002,.005],0x97775d)
  }
  for(const s of [-1,1]){
-   box([s*.659,-.002,-.613],[.275,.039,.722],stone,.008)
+   box([s*.694,-.002,-.613],[.207,.039,.722],stone,.008)
    const spandrel=new T.Shape()
    spandrel.moveTo(0,-.242)
    spandrel.lineTo(s*.612,-.242)
    spandrel.lineTo(s*.612,-.47)
-   spandrel.lineTo(s*.529,-.47)
-   spandrel.bezierCurveTo(s*.52,-.327,s*.437,-.352,0,-.271)
+   spandrel.lineTo(s*.598,-.47)
+   spandrel.bezierCurveTo(s*.589,-.327,s*.49,-.352,0,-.271)
    spandrel.closePath()
    add(new T.ExtrudeGeometry(spandrel,{depth:.036,bevelEnabled:false}).rotateX(pi/2),
      [0,-.012,0],stone)
    for(const h of [0,.025]){
-     const profile=[[0,-.25],[.37,-.312],[.48,-.346],[.526,-.406],[.532,-.529],[.532,-.916]]
+     const profile=[[0,-.25],[.42,-.312],[.542,-.346],[.591,-.406],[.598,-.529],[.598,-.916]]
      tube(profile.map(([u,z])=>[s*u,-.054,z-h]),.014,stone,0,42)
      box([s*(.728-h),-.024,-.539],[.016,.015,.86],stone,.004)
    }
@@ -187,13 +187,13 @@ function fireplace(scene,home,kit,art){
      oval([s*(.54-i*.041),-.049,-.3+i*.003],[.03,.011,.015],stone)
  }
  // A soot-stained brick lining in front of the old baked grate.
- box([0,-.022,-.621],[1.044,.008,.709],0x292425)
+ box([0,-.022,-.621],[1.18,.008,.709],0x292425)
  for(let j=0;j<9;j++){
    const n=j%2?6:5
    for(let i=0;i<n;i++){
      const x=(i-(n-1)/2)*.2
      const edge=Math.abs(x)>.49
-     box([edge?x*.91:x,-.031,-.936+j*.078],[edge?.106:.196,.012,.074],
+     box([edge?x*1.026:x*1.13,-.031,-.936+j*.078],[edge?.122:.222,.012,.074],
        j<3?0x918980:j<6?0x564f49:0x383230,.003,18)
    }
  }
@@ -202,6 +202,10 @@ function fireplace(scene,home,kit,art){
  for(let i=0;i<5;i++)box([-.269+i*.068,-.125,-.856],[.058,.039,.002],0x483b2c)
  rod([-.257,-.138,-.818],[-.149,-.071,-.81],.044,0x402d1e,walnut,13)
  rod([-.259,-.139,-.818],[-.256,-.137,-.818],.035,0xb18864)
+ for(let j=0;j<4;j++){
+   const z=-.84+j*.042,d=j%2?.11:-.11
+   rod([-.32+d,-.123,z],[.32+d,-.102,z+.026],.037,j%2?0x663724:0x442919,walnut,13)
+ }
  const depth=-.18
  for(const s of [-1,1]){
    box([.471*s,depth,-.682],[.021,.027,.585],iron,.004,steel)
@@ -210,16 +214,8 @@ function fireplace(scene,home,kit,art){
    oval([s*.471,depth,-.381],[.008,.008,.011],brass,alloy)
  }
  tube([[-.077,depth,-.39],[-.05,depth,-.381],[0,depth,-.36],[.05,depth,-.381],[.077,depth,-.39]],.005,brass,alloy)
- const mesh=canvas(1024,602,(g,w,h)=>{
-   g.fillStyle='#272428'
-   for(let x=-h;x<w+h;x+=8){
-     g.beginPath();g.moveTo(x,0);g.lineTo(x+1.5,0);g.lineTo(x+h+1.5,h);g.lineTo(x+h,h);g.fill()
-   }
-   g.font='134px Georgia';g.textAlign='center';g.fillStyle='#dab06e';g.fillText('⚜',w/2,381)
- })
- kit.face([.853-depth+.002,5.628,3.75],.93,.56,pi/2,mesh,.22)
  // Fireside stand with poker, shovel and brush
- lathe([-1.022,.014,-1.035],[[0,0],[.108,0],[.108,.012],[.088,.022],[.037,.028],[.013,.064],[.009,.6],[.027,.625],[0,.654]],iron,steel,22)
+ lathe([-1.022,.014,-1.041],[[0,0],[.108,0],[.108,.012],[.088,.022],[.037,.028],[.013,.064],[.009,.6],[.027,.625],[0,.654]],iron,steel,22)
  rod([-1.124,.014,-.495],[-.92,.014,-.495],.009,iron,steel)
  for(let i=-1;i<=1;i++){
    const x=-1.022+i*.078

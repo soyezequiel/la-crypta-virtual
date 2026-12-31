@@ -72,7 +72,7 @@ export function soundscape(walker,night,onTraffic,refresh){
     score=music(ctx,walker,rooms,spatial,night,refresh,budget,mobile?decoder:ctx,current.cross,locations)
     rooms.music.gain.value=musicVolume
     score.volume(musicVolume)
-    effects=foley(ctx,clips,rooms,spatial,walker,focus,score.gesture)
+    effects=foley(ctx,clips,rooms,spatial,walker,focus,score.gesture,budget)
     effects.musicalSteps=musicalSteps
     walker.onFootfall=effects.step
     doors.onMotion=effects.motion
@@ -248,8 +248,9 @@ export function soundscape(walker,night,onTraffic,refresh){
     get audio(){return ctx&&{ctx,rooms,spatial,master}},
     get washing(){return !!cycle},
     get score(){return score},
-    get stats(){return ctx&&{...budget.stats(),sources:rooms.sources,bytes:clips.bytes+outdoors.bytes+block.bytes+devices.bytes+score.bytes}},
+    get stats(){return ctx&&{...budget.stats(),sources:rooms.sources,bytes:effects.bytes+clips.bytes+outdoors.bytes+block.bytes+devices.bytes+score.bytes}},
     contact:(...args)=>effects?.contact(...args),
+    teleport(point){effects?.contact('teleport',point,1)},
     roll:balls=>effects?.roll(balls),
     game:(key,point,level)=>{
       if(!effects)return

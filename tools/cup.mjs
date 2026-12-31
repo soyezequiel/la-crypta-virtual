@@ -4,7 +4,8 @@ import {launchTestBrowser} from './test-browser.mjs'
 import assert from 'node:assert/strict'
 import {mkdirSync} from 'node:fs'
 
-const server=await preview({preview:{host:'127.0.0.1',port:5192,strictPort:true}})
+const server=await preview({build:{outDir:process.env.CRYPTA_TEST_DIST||'dist'},
+  preview:{host:'127.0.0.1',port:Number(process.env.CRYPTA_CUP_PORT||5192),strictPort:true}})
 const browser=await launchTestBrowser()
 mkdirSync('work/cup-qa',{recursive:true})
 try{
@@ -244,6 +245,53 @@ try{
   })
   await act('grab','e')
   await state('held')
+  // Replay the final hand pose 3 cm above the same kitchen worktop used
+  // by the jar test. Both cups must settle via the ordinary XR release path.
+  if(!mobile){
+    await p.evaluate(()=>{
+      const {walker:w,cafe,bottles}=crypta
+      w.place(['Mesa',null,[8.76,16.4,4.96],[8.63,15.81,4.402]])
+      const b=cafe.body
+      b.group.position.set(8.63,15.81,4.432+b.h/2)
+      b.group.quaternion.identity()
+      b.begin()
+      bottles.release('release',0,{velocity:b.velocity.clone(),spin:b.spin.clone()})
+      if(b.mode!=='held')throw Error('Main cup did not enter soft placement')
+    })
+    await state('rest')
+    assert(await p.evaluate(()=>{
+      const b=crypta.cafe.body
+      return b.mode==='rest'&&Math.abs(b.group.position.z-b.h/2-4.402)<.005
+    }))
+    const original=await p.evaluate(()=>{
+      const {bottles}=crypta
+      const b=bottles.items.find(x=>x.mug),volume=b.liquid.volume
+      // The edge cannot support the whole base. It must fall there.
+      b.group.position.set(8.44,15.81,4.432+b.h/2)
+      b.group.quaternion.identity()
+      if(!bottles.take(b))throw Error('Cup not available')
+      bottles.release('release',0,{velocity:b.velocity.clone(),spin:b.spin.clone()})
+      if(b.mode!=='free')throw Error('Cup snapped to unsupported ledge')
+      bottles.reset(b)
+      b.group.position.set(8.63,15.60,4.432+b.h/2)
+      b.group.quaternion.identity()
+      b.liquid.volume=volume*.4
+      if(!bottles.take(b))throw Error('Cup not available')
+      bottles.release('release',0,{velocity:b.velocity.clone(),spin:b.spin.clone()})
+      if(b.mode!=='held')throw Error('Mug did not enter soft placement')
+      return volume
+    })
+    await p.waitForFunction(()=>crypta.bottles.items.find(b=>b.mug).mode==='rest')
+    const reset=await p.evaluate(()=>{
+      const {bottles,cafe,resetLocal}=crypta
+      const b=bottles.items.find(x=>x.mug)
+      const settled=Math.abs(b.group.position.z-b.h/2-4.402)<.005
+      const ok=resetLocal()
+      return [settled,ok,b.liquid.volume,b.mode,b.group.position.equals(b.home),cafe.state,cafe.sips]
+    })
+    assert.deepEqual(reset,[true,true,original,'home',true,'empty',0])
+    console.log('Gentle XR coffee placement and local reset OK')
+  }
   assert.deepEqual(errors,[])
   console.log(mobile?'Touch':'Keyboard','water and refill OK')
   await p.close()

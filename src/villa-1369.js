@@ -14,11 +14,14 @@ export function leftNeighbor({box,face,add,flush,wall,glass,lamp}){
   // The source has old windows and condensers up to Y -4.20, and a
   // projecting side balcony up to -4.745. Set the glass entry in front of it.
   const left=-11.46,right=-.15,front=-6.09
-  slab(left,right,-4.235,-3.62,12.48,24.98,cream)
+  // These three slabs share the exposed side at x=right. Butt their edges
+  // together so the pier, lintel and wall never draw over the same pixels.
+  const facade=-4.235,soffit=2.55
+  slab(left,right,facade,-3.62,12.48,24.98,cream)
   slab(left,-11,-4.21,4.1,12.5,25,cream)
-  slab(left,-10.74,-5.84,-4.14,1.73,3.44,white)
-  slab(-.37,right,-5.81,-4.14,1.73,3.44,white)
-  slab(left,right,-5.91,-4.19,3.01,.92,cream)
+  slab(left,-10.74,-5.84,facade,(.01+soffit)/2,soffit-.01,white)
+  slab(-.37,right,-5.81,facade,(.01+soffit)/2,soffit-.01,white)
+  slab(left,right,-5.91,facade,soffit+.46,.92,cream)
   slab(left+.03,right-.03,-5.945,-4.21,2.552,.077,white)
   slab(-10.74,-.38,-5.79,-4.22,2.498,.064,shade)
   slab(-10.74,-4.784,-5.784,-4.19,.018,.03,0x777675,5)
