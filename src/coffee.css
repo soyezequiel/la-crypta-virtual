@@ -92,6 +92,17 @@
 #grip-aim.charging{filter:drop-shadow(0 1px 2px #000a)}
 #grip-aim.full{--arc:#ffda92}
 
+/* Leave the power scale on the near rail reachable. */
+#menu:not([hidden]) ~ #interaction:has(#use.pool:not([hidden])){
+ left:auto;right:var(--gutter);transform:none;bottom:20%
+}
+@media(max-aspect-ratio:1/1){
+ #menu:not([hidden]) ~ #interaction:has(#use.pool:not([hidden])){
+   left:50%;right:auto;transform:translateX(-50%);bottom:auto;top:30%
+ }
+ #interaction[data-input=touch]:has(#use.pool:not([hidden])){bottom:auto;top:30%}
+}
+
 #reward{
  position:fixed;z-index:3;left:50%;transform:translateX(-50%);background:#0c1f21ef;
  border-radius:25px;box-shadow:0 6px 28px #0004;border:1px solid #ffffff36;

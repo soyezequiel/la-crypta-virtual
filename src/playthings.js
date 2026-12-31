@@ -6,6 +6,9 @@ export function playthings(camera,table,smoke,home,layout,sound,viewer,wake,cafe
   const coals=smoke.target??new Vector3(2.56,26.57,2.07),sign=new Vector3(9.85,28.92,2.73)
   const socket=new Vector3(9.92,28.136,3.045)
   const shot={pool:true,precise:false},fire={label:'Avivar las brasas'},light={}
+  const power={pool:true,label:'Elegir fuerza'}
+  const aimPoint=new Vector3()
+  let pinned=false
   const washer=new Vector3(7.047,13.64,.57)
   const wash={},kick={label:'Patear en el metegol'}
   function target(event){
@@ -41,6 +44,10 @@ export function playthings(camera,table,smoke,home,layout,sound,viewer,wake,cafe
     if(!pool||table.moving||table.match?.blocked||!['empty','rest'].includes(cafe.state))return
     local.copy(ray.ray)
     if(table.inverse)local.applyMatrix4(table.inverse)
+    if(event&&!table.reset){
+      power.level=table.aim?.pick(local)
+      if(power.level!==undefined)return power
+    }
     shot.label=table.reset?'Rearmar la mesa':'Tirar con la blanca'
     // Accept a look across the table as well as a precise point on the felt.
     // Taps always have to hit the actual playing surface.
@@ -67,11 +74,43 @@ export function playthings(camera,table,smoke,home,layout,sound,viewer,wake,cafe
   function use(event){
     return execute(target(event))
   }
-  function execute(item){
+  function guide(item){
+    if(!table.aim)return
+    if(item!==shot||table.reset){
+      pinned=false
+      table.aim.update(null)
+      return
+    }
+    table.aim.update(pinned?aimPoint:point,eye)
+  }
+  function pin(){
+    aimPoint.copy(point)
+    pinned=true
+    viewer.resetView()
+    wake()
+  }
+  function setPower(level){
+    table.aim.power=level
+    viewer.resetView()
+    wake()
+  }
+  function execute(item,ctx){
     if(!item)return false
+    if(item===power){
+      setPower(item.level)
+      return true
+    }
+    if(item===shot&&item.precise&&table.aim&&ctx?.pointer&&ctx.inputType==='touch'){
+      pin()
+      return true
+    }
     sound.enable()
     if(item===controls.sky)controls.sky.use()
-    if(item===shot)table.shoot(point)
+    if(item===shot){
+      const targetPoint=pinned&&!ctx?.pointer?aimPoint:point
+      if(table.shoot(targetPoint,table.aim?.power))table.aim?.strike()
+      pinned=false
+    }
     if(item===wash)sound.laundry()
     if(item===kick)futbol.kick(sound,item.slope)
     if(item===fire){smoke.stoke();sound.stoke();controls.onFire?.()}
@@ -85,6 +124,15 @@ export function playthings(camera,table,smoke,home,layout,sound,viewer,wake,cafe
     wake()
     return true
   }
-  const controls={target,use,execute}
+  const controls={target,use,execute,guide,
+    resetAim(){pinned=false},
+    hover(pointer){
+      if(table.aim&&target(pointer)===shot&&shot.precise)pin()
+    },
+    adjustPower(change){
+      if(!table.aim||target()!==shot||table.reset)return false
+      setPower(table.aim.power+change)
+      return true
+    }}
   return controls
 }

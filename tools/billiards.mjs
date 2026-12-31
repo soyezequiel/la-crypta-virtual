@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {rack,poolTable,settled,billiards} from '../src/billiards.js'
+import {rack,matchRack,poolTable,settled,billiards,cueShot,predictShot} from '../src/billiards.js'
 import {Matrix4,Scene,Vector3} from 'three'
 
 // A translated and rotated table must use the same authored coordinates for
@@ -25,6 +25,34 @@ import {Matrix4,Scene,Vector3} from 'three'
 }
 
 const rebound={vx:-1.75,vy:-.4},scratch={vx:1.328,vy:-1.536}
+{
+  const table=poolTable(),target=table.balls[5]
+  const original=structuredClone(table.balls)
+  for(const invalid of [0,11,NaN,2.5])assert.equal(table.shoot(target,invalid),false)
+  const weak=predictShot(table.balls,cueShot(table.balls,target,1))
+  const strong=predictShot(table.balls,cueShot(table.balls,target,6))
+  assert.equal(weak.object.filter(p=>p.kind==='rail').length,0)
+  assert.equal(strong.object.filter(p=>p.kind==='rail').length,2)
+  assert.deepEqual(table.balls,original)
+  for(const balls of [rack(),matchRack()]){
+    table.restore(balls)
+    for(let level=1;level<=10;level++){
+      const shot=cueShot(balls,target,level)
+      assert(Math.abs(Math.hypot(shot.vx,shot.vy)-(1.29+.14*(level-1)))<1e-8)
+      table.onShot=actual=>{assert.deepEqual(actual,shot);return true}
+      assert(table.shoot(target,level))
+      const guide=predictShot(balls,shot),record={}
+      const end=settled(balls,shot,record)
+      for(const [path,index] of [[guide.white,0],[guide.object,record.first]]){
+        if(index===undefined){assert.equal(path.length,0);continue}
+        assert.equal(path.at(-1).x,end[index].x)
+        assert.equal(path.at(-1).y,end[index].y)
+        assert.equal(path.at(-1).kind==='pocket',!!end[index].fall)
+      }
+    }
+  }
+  assert.equal(predictShot(rack(),scratch).white.at(-1).kind,'pocket')
+}
 function shot(hz,impulse){
   let now=0
   const hits=[]

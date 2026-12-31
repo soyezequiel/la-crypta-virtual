@@ -1,5 +1,5 @@
 // The tour still owns movement and pointer capture. Only actions enter here.
-export function bindInput({canvas,button,portal,walker,state,send,modal,carrying,chargeSource,buttons,releaseInteract}){
+export function bindInput({canvas,button,portal,walker,state,send,modal,carrying,chargeSource,buttons,releaseInteract,play}){
   const {pick,toss,place,inspect,drop,restore,grab,fill,sip,put}=buttons
   const keys=new Map([['KeyP','travel'],['KeyQ','sit'],['KeyE','interact'],['KeyR','return'],['KeyF','charge'],['KeyG','drop']])
   let throwing=false
@@ -40,16 +40,34 @@ export function bindInput({canvas,button,portal,walker,state,send,modal,carrying
     throwing=false
   })
   canvas.addEventListener('contextmenu',e=>{if(carrying())e.preventDefault()})
+  const menu=document.querySelector('#menu'),prefs=document.querySelector('#prefs'),rooms=document.querySelector('#rooms')
+  function poolInput(){
+    return !modal()&&!carrying()&&!button.hidden&&button.classList.contains('aiming')&&
+      (state.active||state.atActivity&&prefs.hidden&&rooms.hidden)
+  }
+  menu.addEventListener('pointermove',e=>{
+    if(e.pointerType==='mouse'&&!state.active&&e.target===menu&&poolInput())play.hover(e)
+  })
   window.addEventListener('wheel',e=>{
+    if(!e.ctrlKey&&e.deltaY&&poolInput()&&play.adjustPower(-Math.sign(e.deltaY))){
+      e.preventDefault()
+      return
+    }
     if(!state.active||modal()||e.ctrlKey&&!walker.crouching)return
     const amount=e.deltaY*(e.deltaMode===0?.001:e.deltaMode===1?.035:.25)
     if(send('zoom','mouse',null,Math.max(-.18,Math.min(.18,amount))))e.preventDefault()
   },{passive:false})
   return {
-    reset(){throwing=false;send('cancel','system')},
-    rotate:(type,x,y)=>send('rotate',type,null,x,y),
+    reset(){throwing=false;play.resetAim();send('cancel','system')},
+    rotate(type,x,y){
+      play.resetAim()
+      return send('rotate',type,null,x,y)
+    },
     ownsKey:code=>keys.has(code),
     keyDown(code){
+      if((code==='Equal'||code==='NumpadAdd'||code==='Minus'||code==='NumpadSubtract')&&poolInput()){
+        return play.adjustPower(code==='Equal'||code==='NumpadAdd'?1:-1)
+      }
       const intent=keys.get(code)
       if(!intent)return false
       send(intent,'keyboard','key')

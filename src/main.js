@@ -1,6 +1,7 @@
 import {flightKey,flightSetup} from './aerial'
 import {billiards} from './billiards'
 import {poolBoard} from './pool-board.js'
+import {poolAim} from './pool-aim.js'
 import {playthings} from './playthings'
 import {wall} from './wall'
 import {meteors} from './meteors'
@@ -162,8 +163,8 @@ async function start(){
     ['Cocina del fondo',null,[8.12,14.82,4.96],[8.01,16.69,4.65],18],
     ['Barra y hornos',null,[7.63,16.18,4.96],[9.64,16.09,4.65],18])
   views[30]=['Baño de cortesía',null,[7.633,7.432,4.94],[9.88,7.359,4.581],15]
-  // In the table's original coordinates, sight along the first shot at the red ball.
-  views.push(['Mesa de billar',null,[1.32,5.18,4.6725],[3.565,5.336,3.885],18])
+  // Frame the full power scale on the near rail even in portrait orientation.
+  views.push(['Mesa de billar',null,[1.32,5.638,4.6725],[3.30,5.638,3.885],18])
   views.push(['Zabala',null,[-51,-7.57,1.56],[-71,-16,4.2],18],
     ['Universidad · Villanueva',null,[104,-7.48,1.56],[102,-31,5.12],18],
     ['Teodoro García',null,[127,-7.46,1.56],[148,-17,3.55],18])
@@ -224,6 +225,7 @@ async function start(){
   await advance(92)
   kit.moveWith('pool')
   const table=billiards(scene,home,kit,sound)
+  table.aim=poolAim(scene,home,table)
   table.board=poolBoard(scene,home,table,camera,surfaceChanged)
   kit.moveWith('')
   const fittings=kit.finish()

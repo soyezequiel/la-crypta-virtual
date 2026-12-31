@@ -61,15 +61,18 @@ function step(balls,hit,record){
       const pocket=pockets.find(p=>(p.x-b.x)**2+(p.y-b.y)**2<.081**2)
       if(pocket){
         b.x=pocket.x;b.y=pocket.y;b.fall=h;b.vx=b.vy=0
+        record?.turn?.(i,b,'pocket')
         hit('pocket',b,Math.max(.27,speed))
         continue
       }
       if(b.x<2.4||b.x>4.436){
         b.x=T.MathUtils.clamp(b.x,2.4,4.436)
+        record?.turn?.(i,b,'rail')
         hit('rail',b,Math.abs(b.vx));b.vx*=-.79
       }
       if(b.y<5.142||b.y>6.134){
         b.y=T.MathUtils.clamp(b.y,5.142,6.134)
+        record?.turn?.(i,b,'rail')
         hit('rail',b,Math.abs(b.vy));b.vy*=-.79
       }
     }
@@ -83,6 +86,10 @@ function step(balls,hit,record){
       const impulse=.968*((a.vx-b.vx)*x+(a.vy-b.vy)*y)
       if(impulse<=0)continue
       if(record&&j===0&&!record.first)record.first=i
+      if(record?.turn){
+        record.turn(j,a,'contact')
+        record.turn(i,b,'contact')
+      }
       b.vx+=impulse*x;b.vy+=impulse*y;a.vx-=impulse*x;a.vy-=impulse*y
       hit('resin',b,impulse)
     }
@@ -117,6 +124,35 @@ export function settled(initial,shot,record){
   return simulation(initial,shot,record).run(Infinity)
 }
 
+// Use the same range as the signed multiplayer impulses. Programmatic shots
+// without an explicit setting retain their original distance-based speed.
+export function cueShot(balls,target,power){
+  let dx=target.x-balls[0].x,dy=target.y-balls[0].y
+  const d=Math.hypot(dx,dy)
+  if(d<.06){
+    dx=balls.length===16?-1.3:-.59
+    dy=balls.length===16?0:-.135
+  }
+  const speed=power===undefined?Math.min(2.55,1.29+d*.85):1.29+(power-1)*.14
+  const k=speed/Math.hypot(dx,dy)
+  return {vx:dx*k,vy:dy*k}
+}
+
+// Between impacts cloth drag changes speed but never changes direction.
+export function predictShot(balls,shot){
+  const white=[balls[0]],object=[]
+  const record={
+    turn(index,{x,y},kind){
+      if(index===0)white.push({x,y,kind})
+      else if(index===record.first)object.push({x,y,kind})
+    }
+  }
+  const end=settled(balls,shot,record)
+  if(!end[0].fall)white.push(end[0])
+  if(record.first&&!end[record.first].fall)object.push(end[record.first])
+  return {white,object}
+}
+
 export function poolTable({clock=()=>performance.now(),sync=silent,hit=silent,roll}={}){
   let balls=rack(),play=null,start=0
   sync(balls)
@@ -137,19 +173,10 @@ export function poolTable({clock=()=>performance.now(),sync=silent,hit=silent,ro
       play.run(age,hit,roll)
       sync(balls)
     },
-    shoot(target){
+    shoot(target,power){
       if(this.moving||this.match?.blocked)return false
-      let shot={rack:true}
-      if(!this.reset){
-        let dx=target.x-balls[0].x,dy=target.y-balls[0].y
-        const d=Math.hypot(dx,dy)
-        if(d<.06){
-          dx=balls.length===16?-1.3:-.59
-          dy=balls.length===16?0:-.135
-        }
-        const k=Math.min(2.55,1.29+d*.85)/Math.hypot(dx,dy)
-        shot={vx:dx*k,vy:dy*k}
-      }
+      if(power!==undefined&&(!Number.isInteger(power)||power<1||power>10))return false
+      const shot=this.reset?{rack:true}:cueShot(balls,target,power)
       if(this.onShot)return this.onShot(shot)
       this.play(balls,shot)
       return true

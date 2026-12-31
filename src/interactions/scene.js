@@ -44,7 +44,7 @@ export function sceneActions({pc,sound,tip,viewer,monument,travel,bottles,walker
     {id:'play',priority:60,
       detect:({pointer})=>play.target(pointer),
       describe:(_,item)=>item,
-      execute:(_,item)=>play.execute(item)},
+      execute:(ctx,item)=>play.execute(item,ctx)},
     {id:'doors',priority:100,
       detect:({active,pointer})=>active&&(pointer?doors.hit(camera,pointer):doors.nearby(camera,walker.yaw)),
       describe:(_,door)=>door.blocked?'Dejá espacio para girar':(door.open?'Cerrar ':'Abrir ')+door.label,

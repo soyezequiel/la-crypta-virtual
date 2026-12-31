@@ -43,7 +43,7 @@ export function prepareActivities(offer){
   const nav=$('#activities'),buttons=[...nav.children]
   $('#start-here').hidden=!offer
   const hints={
-    89:'Tocá el paño para tirar o elegí equipo en el marcador de la pared.',
+    89:'Apuntá en el paño. Ajustá la fuerza con la rueda o tocando la escala del borde.',
     72:'Apuntá entre los jugadores y pateá al arco.',
     58:'Tocá las brasas para avivar el fuego.',
     52:'Leé las firmas o dejá la tuya en la pared.'

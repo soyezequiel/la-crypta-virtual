@@ -41,7 +41,11 @@ Entrá en grupo y andá a **Lugares → Marcador de pool** en el comedor. Si lle
 
 Apuntá a **Lisas** a la izquierda o **Rayadas** a la derecha y usá **E**, clic o un toque. Volvé a elegir tu lado para confirmar **Estoy listo**. Podés cambiar de equipo o salir antes del saque. Cuando todos confirman y los equipos tienen la misma cantidad de jugadores, se arma el triángulo y sacan las lisas.
 
-Apuntá al paño para dirigir la blanca. Si tocás primero una de las tuyas y embocás una propia, seguís tirando. Si fallás, tocás primero otra bola o embocás la blanca, pasa el turno. La blanca vuelve a un lugar libre. En parejas, los compañeros se alternan cada vez que recuperan el turno. Después de embocar las siete de tu equipo, ganás si metés la 8 en un tiro válido. Si entra antes o con falta, gana el rival.
+Apuntá al paño con la mira o el mouse. En el celular, tocá el punto al que querés apuntar. La línea continua muestra el recorrido de la blanca y la punteada sigue la primera bola que golpea. Las flechas indican el sentido de los rebotes. Si te ubicás detrás de la blanca, vas a ver el taco alineado con el tiro.
+
+Elegí la fuerza del 1 al 10 con la rueda del mouse o tocando la escala del borde de la mesa. La guía se recalcula al cambiar la fuerza. Para tirar, usá **E**, el clic sobre el paño o **Tirar con la blanca**. La guía es personal. Los demás ven la tacada al confirmar el tiro.
+
+Si tocás primero una de las tuyas y embocás una propia, seguís tirando. Si fallás, tocás primero otra bola o embocás la blanca, pasa el turno. La blanca vuelve a un lugar libre. En parejas, los compañeros se alternan cada vez que recuperan el turno. Después de embocar las siete de tu equipo, ganás si metés la 8 en un tiro válido. Si entra antes o con falta, gana el rival.
 
 El marcador muestra los jugadores, las bolas pendientes y el resultado. Para rendirte, elegí **Abandonar** y confirmá. Al terminar, **Nueva partida** devuelve la mesa a práctica libre. Después de tres minutos sin actividad, cualquier visitante del grupo puede liberar la mesa desde la pantalla. La inscripción, las confirmaciones y las tacadas se guardan como eventos firmados en Nostr. Cada navegador reconstruye los turnos y el resultado a partir de esos eventos.
 

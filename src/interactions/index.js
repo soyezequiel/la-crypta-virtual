@@ -50,12 +50,17 @@ export function interactions(world){
     // Let the visitor play directly from a stop, using the same priorities
     // and fresh hit test as E. Do not announce unrelated nearby objects.
     state.activityPrompt=sample=>{
-      if(!state.atActivity){if(!button.hidden)button.hidden=true;return}
+      if(!state.atActivity){
+        world.play.guide()
+        if(!button.hidden)button.hidden=true
+        return
+      }
       preview.active=false
       preview.inputType='ui'
       preview.modal=modal()
       preview.sample=sample
       const selected=actions.resolve(preview)
+      world.play.guide(selected.target)
       if(selected.status==='available'&&selected.definition.id==='play')show(selected,false,preview)
       else if(!button.hidden)button.hidden=true
       preview.sample=null
@@ -66,6 +71,7 @@ export function interactions(world){
       preview.modal=modal()
       preview.sample=sample
       const selected=actions.resolve(preview)
+      world.play.guide(selected.target)
       if(timer!==undefined&&selected.definition?.id!=='wall')cancel()
       show(selected,!touch.hidden,preview)
       showPortal(travel.enabled&&selected.status==='available'&&selected.definition.id==='obelisk')
@@ -78,6 +84,7 @@ export function interactions(world){
       return status==='executed'||status==='consumed'
     }
     const input=bindInput({state,canvas,button,walker,send,modal,releaseInteract:cancel,portal:travel.button,
+      play:world.play,
       buttons:{...bottles.buttons,...cafe.buttons},
       carrying:()=>bottles.carrying,chargeSource:()=>bottles.chargeSource})
     return {...input,modal,
