@@ -170,7 +170,7 @@ async function start(){
   views.push(['Parrilla',null,[3.2,17.37,2.92],[5.78,17.18,2.08],18])
   views.push(['Pasillo de planta baja',null,[3.547,6.255,1.56],[3.6,3.475,.808],17])
   views.push(['Pasillo del frente',null,[6.285,4.153,7.64],[3.52,3.555,7.106],17])
-  views.push(['Marcador de pool',null,[4.86,10.43,4.96],[6.16,10.43,4.93],18])
+  views.push(['Marcador de pool',null,[5.18,10.43,4.96],[6.16,10.43,4.93],18])
   removeOldStreet(scene,home)
   // Give the browser a chance to paint between CPU-heavy construction
   // phases, before attaching controls or starting the simulation.
@@ -404,6 +404,7 @@ async function start(){
     if(bottles.focused)$('#coffee').toggleAttribute('hidden',true)
     const kicking=futbol.update(now,sound)
     const rolling=table.update()||kicking
+    const boardChanging=table.board.update(delta)
     probe?.mark('simulation')
     if(state.active)state.prompt(sample)
     else {
@@ -432,7 +433,7 @@ async function start(){
     }
     const moving=state.active&&(walker.walking||walker.velocity.lengthSq()||
       walker.lift||walker.vz||walker.settling||refreshPending||doors.list.some(d=>!d.blocked&&d.t!==Number(d.open)))
-    scheduled=Boolean(test||visitors||kicking||table.moving||streak||writing||brewing||bottlesMoving||moving||!viewer.settled||smoke.animating||pc.visible||lidMoving)
+    scheduled=Boolean(test||visitors||kicking||table.moving||boardChanging||streak||writing||brewing||bottlesMoving||moving||!viewer.settled||smoke.animating||pc.visible||lidMoving)
     measure?.(now,renderer.info.render.frame!==before,state.active&&scheduled,viewer)
     if(scheduled)requestAnimationFrame(draw)
     else if(pendingTextures.size)flushTextures()

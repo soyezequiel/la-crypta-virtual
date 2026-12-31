@@ -107,6 +107,24 @@ export function controls(walker,viewer,go,views,sound,connect,recommended,destin
     state.atActivity=activities.includes(id)&&id!==52
     for(const [i,button] of [...$('#rooms').children].entries())button.classList.toggle('chosen',i===index)
   }
+  // Keep both teams in the destination view even on a portrait phone.
+  // Once walking, the visitor's own field of view takes over again.
+  function frameScoreboard(){
+    const camera=walker.camera
+    function fit(){
+      const horizontal=1.34 // frame plus clearance, at 98 cm from the wall
+      camera.fov=Math.max(+$('#fov').value,360/Math.PI*Math.atan(horizontal*innerHeight/(2*.98*innerWidth)))
+      viewer.resetView()
+    }
+    fit()
+    window.addEventListener('resize',fit)
+    walker.exitPhoto=()=>{
+      window.removeEventListener('resize',fit)
+      walker.exitPhoto=null
+      camera.fov=+$('#fov').value
+      viewer.resetView()
+    }
+  }
   function select(index){
     const next=(index+stops.length)%stops.length
     const [id,,,detail]=stops[next]
@@ -120,6 +138,7 @@ export function controls(walker,viewer,go,views,sound,connect,recommended,destin
     close()
     wallSelected=id===52
     if(detail)detailView(walker,viewer,detail,()=>go(id))
+    if(id===96)frameScoreboard()
     input.visit(id)
     if(stops[current][0]===85&&!$('#night').disabled){$('#night').checked=true;adjust();tip('Cielo nocturno · Los zaps encienden estrellas fugaces')}
     $('#enter span').textContent=state.exploreLabel??'Explorar'

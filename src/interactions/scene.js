@@ -32,7 +32,6 @@ export function sceneActions({pc,sound,tip,viewer,monument,travel,bottles,walker
       }},
     {id:'pool-board',priority:57,
       detect:({pointer})=>board?.target(pointer),
-      describe:(_,action)=>action.label,
       execute(_,action){
         if(action.op==='login'){
           pause()

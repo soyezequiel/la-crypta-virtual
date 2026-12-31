@@ -37,7 +37,9 @@ La primera vez que entrás en grupo, el micrófono queda abierto si das permiso.
 
 ## Pool por equipos
 
-Entrá en grupo y andá a **Lugares → Marcador de pool** en el comedor. Apuntá a **Lisas** a la izquierda o **Rayadas** a la derecha y usá **E**, clic o un toque. Volvé a elegir tu lado para confirmar **Estoy listo**. Podés cambiar de equipo o salir antes del saque. Cuando todos confirman y los equipos tienen la misma cantidad de jugadores, se arma el triángulo y sacan las lisas.
+Entrá en grupo y andá a **Lugares → Marcador de pool** en el comedor. Si llegás caminando, acercate y mirá el cartel de **Billar** un instante o tocalo para ver el marcador. Durante la partida también podés consultarlo mirando el cartel desde la mesa. Al apartar la vista vuelve a aparecer el cartel.
+
+Apuntá a **Lisas** a la izquierda o **Rayadas** a la derecha y usá **E**, clic o un toque. Volvé a elegir tu lado para confirmar **Estoy listo**. Podés cambiar de equipo o salir antes del saque. Cuando todos confirman y los equipos tienen la misma cantidad de jugadores, se arma el triángulo y sacan las lisas.
 
 Apuntá al paño para dirigir la blanca. Si tocás primero una de las tuyas y embocás una propia, seguís tirando. Si fallás, tocás primero otra bola o embocás la blanca, pasa el turno. La blanca vuelve a un lugar libre. En parejas, los compañeros se alternan cada vez que recuperan el turno. Después de embocar las siete de tu equipo, ganás si metés la 8 en un tiro válido. Si entra antes o con falta, gana el rival.
 

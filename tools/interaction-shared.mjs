@@ -3,6 +3,22 @@ import {scene} from './interaction-scene.mjs'
 
 await scene({dir:process.argv[2]||'work/multiplayer/site',shared:true,mobile:true},async page=>{
  await page.waitForFunction(()=>crypta.state.active)
+ // A tap from across the room reveals the board without joining a team.
+ const across=()=>page.evaluate(()=>crypta.walker.place(['pool',null,[3.3,9.1,4.96],[6.16,10.71,4.93]]))
+ await across()
+ await page.waitForFunction(()=>crypta.table.board.target()?.op==='show')
+ await page.touchscreen.tap(400,225)
+ await page.waitForFunction(()=>crypta.table.board.target()?.op==='join')
+ assert.equal(await page.evaluate(()=>crypta.table.match.game.phase),'open')
+ assert(await page.isHidden('#use'))
+ const frame=await page.evaluate(()=>{crypta.go(49);return crypta.frames})
+ await page.waitForFunction(f=>crypta.frames>f&&!crypta.table.board.target(),frame)
+ await across()
+ assert.equal(await page.evaluate(()=>crypta.table.board.target()?.op),'show')
+ await page.evaluate(()=>crypta.walker.place(['pool',null,[5.18,10.43,4.96],[6.16,10.15,4.93]]))
+ await page.waitForFunction(()=>crypta.table.board.target()?.side===1)
+ assert(await page.isHidden('#use'))
+ console.log('Pool sign, first tap, automatic close and close-up aim OK')
  const result=await page.evaluate(async()=>{
   const {multiplayer:lab,bottles,walker,state,doors}=crypta
   const {adapters,leases,log}=lab.shared
