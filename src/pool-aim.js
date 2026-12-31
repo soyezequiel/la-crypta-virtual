@@ -5,8 +5,7 @@ import {canvas} from './fittings.js'
 const centerX=3.418,centerY=5.638
 const ivory=0xfff6dc,mint=0x53ffde
 
-// Project short strips and rings on the cloth. A single batch also keeps
-// the cost independent of the number of cushion contacts.
+// Each of the two segments uses a strip, two arrow strokes and an end ring.
 function projector(){
   const material=new T.ShaderMaterial({
     transparent:true,depthWrite:false,
@@ -37,7 +36,7 @@ function projector(){
         props=vec4(0.);
       }`
   })
-  const mesh=new T.InstancedMesh(new T.PlaneGeometry(),material,96)
+  const mesh=new T.InstancedMesh(new T.PlaneGeometry(),material,8)
   mesh.setColorAt(0,new T.Color(ivory))
   mesh.frustumCulled=false
   const matrix=new T.Matrix4(),scale=new T.Vector3(),color=new T.Color()

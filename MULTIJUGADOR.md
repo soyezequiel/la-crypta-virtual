@@ -41,7 +41,7 @@ Entrá en grupo y andá a **Lugares → Marcador de pool** en el comedor. Si lle
 
 Apuntá a **Lisas** a la izquierda o **Rayadas** a la derecha y usá **E**, clic o un toque. Volvé a elegir tu lado para confirmar **Estoy listo**. Podés cambiar de equipo o salir antes del saque. Cuando todos confirman y los equipos tienen la misma cantidad de jugadores, se arma el triángulo y sacan las lisas.
 
-Apuntá al paño con la mira o el mouse. En el celular, tocá el punto al que querés apuntar. La línea continua muestra el recorrido de la blanca y la punteada sigue la primera bola que golpea. Las flechas indican el sentido de los rebotes. Si te ubicás detrás de la blanca, vas a ver el taco alineado con el tiro.
+Apuntá al paño con la mira o el mouse. En el celular, tocá el punto al que querés apuntar. La línea blanca llega hasta el primer impacto. Si la blanca golpea directamente otra bola, la línea turquesa punteada muestra hacia dónde sale esa bola. Cada línea termina al tocar una banda, otra bola o una tronera, o cuando la bola se frena. Si te ubicás detrás de la blanca, vas a ver el taco alineado con el tiro.
 
 Elegí la fuerza del 1 al 10 con la rueda del mouse o tocando la escala del borde de la mesa. La guía se recalcula al cambiar la fuerza. Para tirar, usá **E**, el clic sobre el paño o **Tirar con la blanca**. La guía es personal. Los demás ven la tacada al confirmar el tiro.
 

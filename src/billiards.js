@@ -138,18 +138,20 @@ export function cueShot(balls,target,power){
   return {vx:dx*k,vy:dy*k}
 }
 
-// Between impacts cloth drag changes speed but never changes direction.
+// Only a direct hit starts a second guide. Each line ends at its first impact.
 export function predictShot(balls,shot){
   const white=[balls[0]],object=[]
   const record={
     turn(index,{x,y},kind){
-      if(index===0)white.push({x,y,kind})
-      else if(index===record.first)object.push({x,y,kind})
+      if(index===0&&white.length===1)white.push({x,y,kind})
+      if(white[1]?.kind==='contact'&&index===record.first&&object.length<2){
+        object.push({x,y,kind})
+      }
     }
   }
   const end=settled(balls,shot,record)
-  if(!end[0].fall)white.push(end[0])
-  if(record.first&&!end[record.first].fall)object.push(end[record.first])
+  if(white.length===1)white.push(end[0])
+  if(object.length===1)object.push(end[record.first])
   return {white,object}
 }
 

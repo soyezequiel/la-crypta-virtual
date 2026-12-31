@@ -31,8 +31,21 @@ const rebound={vx:-1.75,vy:-.4},scratch={vx:1.328,vy:-1.536}
   for(const invalid of [0,11,NaN,2.5])assert.equal(table.shoot(target,invalid),false)
   const weak=predictShot(table.balls,cueShot(table.balls,target,1))
   const strong=predictShot(table.balls,cueShot(table.balls,target,6))
-  assert.equal(weak.object.filter(p=>p.kind==='rail').length,0)
-  assert.equal(strong.object.filter(p=>p.kind==='rail').length,2)
+  assert.deepEqual(weak.object[1],settled(original,cueShot(original,target,1))[5])
+  assert.equal(strong.white[1].kind,'contact')
+  assert.equal(strong.object.length,2)
+  assert.equal(strong.object[1].kind,'rail')
+  assert.equal(strong.object[1].y,5.142)
+  const bank={vx:2.49,vy:.218},bankRecord={}
+  settled(original,bank,bankRecord)
+  assert(bankRecord.first,'La blanca llega a otra bola después de rebotar')
+  const bankGuide=predictShot(original,bank)
+  assert.equal(bankGuide.white.length,2)
+  assert.equal(bankGuide.white[1].kind,'rail')
+  assert.deepEqual(bankGuide.object,[])
+  const opening=predictShot(matchRack(),{vx:-2.55,vy:0})
+  assert.equal(opening.object.length,2)
+  assert.equal(opening.object[1].kind,'contact')
   assert.deepEqual(table.balls,original)
   for(const balls of [rack(),matchRack()]){
     table.restore(balls)
@@ -41,14 +54,9 @@ const rebound={vx:-1.75,vy:-.4},scratch={vx:1.328,vy:-1.536}
       assert(Math.abs(Math.hypot(shot.vx,shot.vy)-(1.29+.14*(level-1)))<1e-8)
       table.onShot=actual=>{assert.deepEqual(actual,shot);return true}
       assert(table.shoot(target,level))
-      const guide=predictShot(balls,shot),record={}
-      const end=settled(balls,shot,record)
-      for(const [path,index] of [[guide.white,0],[guide.object,record.first]]){
-        if(index===undefined){assert.equal(path.length,0);continue}
-        assert.equal(path.at(-1).x,end[index].x)
-        assert.equal(path.at(-1).y,end[index].y)
-        assert.equal(path.at(-1).kind==='pocket',!!end[index].fall)
-      }
+      const guide=predictShot(balls,shot)
+      assert.equal(guide.white.length,2)
+      assert.equal(guide.object.length,guide.white[1].kind==='contact'?2:0)
     }
   }
   assert.equal(predictShot(rack(),scratch).white.at(-1).kind,'pocket')
