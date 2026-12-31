@@ -332,7 +332,9 @@ async function start(){
   // Hold the first frame until the graphics resources are ready. Network
   // callbacks and the initial camera placement can request a draw sooner.
   let scheduled=true,animationFrame,backgroundTimer
+  let immersive
   function nextFrame(){
+    if(immersive)return
     if(document.hidden&&!test){
       backgroundTimer=setTimeout(()=>draw(performance.now()),50)
     }else animationFrame=requestAnimationFrame(draw)
@@ -376,21 +378,23 @@ async function start(){
   // Only share the two HUD picks with the prompt in this synchronous draw.
   const sample={coffee:null,pickup:null}
   let test
-  function draw(now){
+  function draw(now,xrFrame){
     if(test&&!test.step(now))return
     if(test?.idle){nextFrame();return}
-    const background=document.hidden
+    const background=!xrFrame&&(document.hidden||!!immersive)
     const probe=test?.probe
     const elapsed=(now-last)*.001
     const delta=Math.max(0,Math.min(.08,elapsed))
     last=now
     let doorChanged=false
     if(state.active){
+      if(xrFrame)immersive.move()
       // The first rAF timestamp may precede the input that woke us.
       if(walker.advance(elapsed)){
         doorChanged=true
         refreshPending=true
       }
+      if(xrFrame)immersive.track(xrFrame,now)
       if(!background&&refreshPending && (now-shadowTime>175||doors.list.every(d=>d.blocked||d.t===Number(d.open)))){
         viewer.refreshShadows()
         shadowTime=now
@@ -413,7 +417,9 @@ async function start(){
     const rolling=table.update()||kicking
     const boardChanging=table.board.update(delta)
     probe?.mark('simulation')
-    if(state.active)state.prompt(sample)
+    if(xrFrame)immersive.input(now)
+    else if(immersive)play.guide()
+    else if(state.active)state.prompt(sample)
     else {
       state.portalPrompt()
       state.activityPrompt(sample)
@@ -421,13 +427,18 @@ async function start(){
     sample.pickup=null
     const writing=mural.update(now,state.wallVisible())
     const streak=skyShow.update(now)
-    const reflectionChanged=!background&&viewer.mirrors.update(observer,window.crypta.multiplayer,now)
+    const reflectionChanged=!xrFrame&&!background&&viewer.mirrors.update(observer,window.crypta.multiplayer,now)
     const visitors = window.crypta.multiplayer?.frame?.(delta)
     const dynamic=pc.update(delta)||rolling||brewing||bottlesMoving||writing||streak||visitors||reflectionChanged
     const before=renderer.info.render.frame
     const changed=smoke.update(now,layout.active)
     const lidMoving=asados.update(delta)
     home.fireHeat.value=smoke.heat
+    if(xrFrame){
+      window.crypta.tris=immersive.render()
+      window.crypta.frames++
+      return
+    }
     // Keep simulation and multiplayer running while the browser withholds
     // animation frames. The next visible frame redraws the scene.
     if(background){
@@ -466,6 +477,7 @@ async function start(){
     $('#loading').hidden=true
   }
   document.addEventListener('visibilitychange',()=>{
+    if(immersive)return
     cancelAnimationFrame(animationFrame)
     clearTimeout(backgroundTimer)
     if(!document.hidden){
@@ -477,5 +489,16 @@ async function start(){
   })
   scheduled=false
   wake()
+  if(!testing&&navigator.xr&&isSecureContext){
+    import('./xr/session.js').then(({offerVR})=>offerVR(window.crypta,scene,draw,session=>{
+      cancelAnimationFrame(animationFrame)
+      clearTimeout(backgroundTimer)
+      immersive=session
+      scheduled=!!session
+      last=performance.now()
+      cut=true
+      if(!session)wake()
+    })).catch(error=>console.warn('WebXR no disponible',error))
+  }
 }
 start().catch(e=>{console.error(e);$('#status').textContent='No se pudo abrir el recorrido. '+e.message;$('#retry').hidden=false;$('#retry').onclick=()=>location.reload()})

@@ -142,6 +142,24 @@ export class Walker {
     this.keys.clear();this.stick.set(0,0);this.velocity.set(0,0)
     this.crouchLocked=false
   }
+  // Physical steps and thumbstick travel must cross the same collision
+  // cells. Sweep short segments so neither can skip a thin closed door.
+  travel(dx,dy){
+    const pos=this.camera.position
+    const steps=Math.ceil(Math.hypot(dx,dy)/.015)
+    for(let i=0;i<steps;i++){
+      for(const axis of ['x','y']){
+        const target=pos[axis]+(axis==='x'?dx:dy)/steps
+        const nx=axis==='x'?target:pos.x,ny=axis==='y'?target:pos.y
+        const next=this.height(nx,ny,this.level,pos)
+        if(next!==null&&(!this.lift||this.lift+(this.level-next)*.04<=this.headroom(nx,ny,next))){
+          pos[axis]=target
+          if(this.lift>0)this.lift=Math.max(0,this.lift+(this.level-next)*.04)
+          this.level=next
+        }
+      }
+    }
+  }
   // Slow frames still represent real walking time. Keep movement and door
   // sweeps interleaved, with a bounded catch-up after a long stall.
   advance(elapsed){
@@ -180,20 +198,7 @@ export class Walker {
     if(!x&&!y&&this.velocity.lengthSq()<1e-5)this.velocity.set(0,0)
     const pos=this.camera.position
     const startX=pos.x,startY=pos.y
-    const steps=Math.ceil(this.velocity.length()*dt/.015)
-    for(let i=0;i<steps;i++){
-      for(const axis of ['x','y']){
-        const old=pos[axis]
-        const target=old+this.velocity[axis]*dt/steps
-        const nx=axis==='x'?target:pos.x,ny=axis==='y'?target:pos.y
-        const next=this.height(nx,ny,this.level,pos)
-        if(next!==null&&(!this.lift||this.lift+(this.level-next)*.04<=this.headroom(nx,ny,next))){
-          pos[axis]=target
-          if(this.lift>0)this.lift=Math.max(0,this.lift+(this.level-next)*.04)
-          this.level=next
-        }
-      }
-    }
+    this.travel(this.velocity.x*dt,this.velocity.y*dt)
     const travel=Math.hypot(pos.x-startX,pos.y-startY)
     this.meters+=travel
     this.groundTarget=this.level/25+1.16

@@ -70,9 +70,10 @@ export function basicRig(model,offset=0) {
       const bend=sign>0?gesture.leftWrist:gesture.rightWrist
       const stride=sign*pose.arm
       arm.rotation.set((.36+.15*run)*stride-.43*reach-.61*crouch-.34*sitting,0,sign*(.025+.18*reach+.019*idle+.052*walk+.89*down+.19*crouch))
+      elbow.rotation.z=0
       elbow.rotation.y=-sign*.21*bend
       elbow.rotation.x=-.17-.92*bend-.15*walk-.5*run+.07*stride-.22*down-.85*crouch-.89*sitting
-      hand.rotation.z=sign*(.026*idle+.18*bend)
+      hand.rotation.set(0,0,sign*(.026*idle+.18*bend))
       const target=sign>0?pose.left:pose.right
       const leg=sitting?seatedLeg:squat(crouch,sign*step,target.lift,target.travel,pose.rise,target.height)
       const lateral=(target.side-pose.shift)*1.92

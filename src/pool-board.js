@@ -1,3 +1,4 @@
+import {aimRay} from './interactions/ray.js'
 import {PlaneGeometry,Raycaster,Vector3} from 'three'
 import {fixture,led,steel,walnut} from './pieces'
 import {canvas} from './fittings'
@@ -184,7 +185,6 @@ export function poolBoard(scene,home,table,camera,invalidate){
   frame.build()
   const ctx=display.image.getContext('2d')
   const ray=new Raycaster()
-  const ndc={x:0,y:0}
   let open=false,fade=0,dwell=0,hold=0,moving=false
   function paint(){
     moving=table.moving
@@ -210,19 +210,18 @@ export function poolBoard(scene,home,table,camera,invalidate){
   }
   const hit={x:0,y:0}
   function intersect(pointer,margin=0){
-    const eye=camera.position
+    const eye=pointer?.ray?.origin??camera.position
     const d=ray.ray.direction
     if(pointer){
       camera.updateMatrixWorld()
-      ndc.x=2*pointer.clientX/innerWidth-1
-      ndc.y=1-2*pointer.clientY/innerHeight
-      ray.setFromCamera(ndc,camera)
+      aimRay(ray,camera,pointer)
     }else d.set(0,0,-1).applyQuaternion(camera.quaternion)
     if(d.x<=0)return
     const t=(center.x-eye.x)/d.x
-    if(t>5.8)return
+    if(t<0||t>5.8)return
     const x=center.y-eye.y-t*d.y,y=center.z-eye.z-t*d.z
     if(Math.abs(x)>width/2+margin||Math.abs(y)>height/2+margin)return
+    if(pointer?.ray)pointer.distance=t
     hit.x=(.5+x/width)*1600
     hit.y=(.5+y/height)*900
     return hit

@@ -33,12 +33,13 @@ export function gestures(lab){
   editor.after(bar)
   life.add(()=>bar.remove())
   const [wave,five,decline,status]=bar.children
-  const busy=()=>!state.active||document.hidden||lab.dialog.open||game.pay.active||
+  const busy=()=>!state.active||!(state.immersive?.visible??!document.hidden)||lab.dialog.open||game.pay.active||
     game.mural.active||!editor.hidden
   const active=new Map(),reports=new Map(),lastInvite=new Map()
   let pending,feedback,timer
-  const local=()=>({x:camera.position.x,y:camera.position.y,z:camera.position.z,
-    yaw:walker.yaw,floor:walker.level/25-.4,crouch:walker.crouch,seat:walker.seated,fellAt:lab.fall})
+  const local=()=>({x:camera.position.x,y:camera.position.y,
+    z:walker.xrPose?walker.groundEye+walker.lift:camera.position.z,
+    yaw:walker.yaw,floor:walker.level/25-.4,crouch:walker.xrPose?walker.xrCrouch:walker.crouch,seat:walker.seated,fellAt:lab.fall})
   const eligible=p=>connected(p)&&mesh.peers.get(p.id)===p&&meeting(local(),p.pose,doors)
   const send=(peer,action,fields={})=>{
     if(!connected(peer))return false
@@ -215,7 +216,7 @@ export function gestures(lab){
   function frame(now){
     const flying=lab.coin?.frame(now)
     const action=sample(self,now)
-    if(!action||(!state.active&&action.kind!=='coin')||lab.fall){
+    if(!action||state.immersive||(!state.active&&action.kind!=='coin')||lab.fall){
       if(!hands?.group.visible)return !!flying
       hands.group.visible=false
       hands.hide()

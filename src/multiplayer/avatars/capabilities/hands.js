@@ -33,15 +33,18 @@ export function bindHands(model,skeleton){
     joint.quaternion.slerp(q,weight)
     joint.updateWorldMatrix(false,false)
   }
-  return (gesture,now,position,yaw,firstPerson=false)=>{
-    const t=(now-gesture.start)/1000
+  function reachHand(gesture,now,position,yaw,firstPerson,sign,tracked){
+    const t=tracked?0:(now-gesture.start)/1000
     if(t<0)return
     const wave=gesture.kind==='wave'
-    const sign=gesture.left?1:-1
     const {arm,lower,hand,axis,upper,fore,height,width}=sign>0?left:right
     const reach=upper+fore
     let weight
-    if(gesture.kind==='coin'){
+    if(tracked){
+      weight=1
+      wrist.fromArray(tracked)
+      tip.fromArray(tracked,3).normalize().multiplyScalar(.13)
+    }else if(gesture.kind==='coin'){
       weight=ease(t/.26)
       const release=gesture.throwing?ease((t-.05)/.24):0
       const catchPull=gesture.catching?ease((t-.74)/.25):0
@@ -105,5 +108,13 @@ export function bindHands(model,skeleton){
     aim(lower,wrist,weight)
     hand.localToWorld(from.copy(axis))
     aim(hand,tip,weight)
+  }
+  return (gesture,now,position,yaw,firstPerson=false)=>{
+    if(gesture.kind==='xr'){
+      head?.rotateX(-gesture.pitch)
+      head?.rotateZ(-gesture.roll)
+      if(gesture.left)reachHand(gesture,now,position,yaw,false,1,gesture.left)
+      if(gesture.right)reachHand(gesture,now,position,yaw,false,-1,gesture.right)
+    }else reachHand(gesture,now,position,yaw,firstPerson,gesture.left?1:-1)
   }
 }

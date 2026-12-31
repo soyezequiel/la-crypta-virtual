@@ -1,3 +1,4 @@
+import {aimRay} from '../interactions/ray.js'
 import * as T from 'three'
 
 // Civil date in Buenos Aires (UTC−3), apparent solar time and horizon.
@@ -56,7 +57,7 @@ export function selector(game,change) {
     target(event){
       if(camera.position.distanceTo(plate.position)>2.5)return
       camera.updateMatrixWorld()
-      ray.setFromCamera(event?{x:event.clientX/innerWidth*2-1,y:1-event.clientY/innerHeight*2}:{x:0,y:0},camera)
+      aimRay(ray,camera,event)
       if(ray.ray.distanceToPoint(plate.position)<.225)return this
     },
     get label(){return home.night.value?'Hacer de día · 15 min':'Hacer de noche · 15 min'},

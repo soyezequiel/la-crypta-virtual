@@ -1,3 +1,4 @@
+import {aimRay} from './interactions/ray.js'
 import * as T from 'three'
 import {surroundings,collider,advance} from './bottle-collisions.js'
 import {serving} from './fluid-physics.js'
@@ -19,7 +20,7 @@ export function bottleControls(home,walker,sound,wake,cafe,objects){
  cup.follow=dt=>wrist.move(cup,dt,bodies(),power())
  for(const b of fragile)b.play=sound.contact
  const ray=new T.Raycaster(),point=new T.Vector3(),hit=new T.Vector3()
- const direction=new T.Vector3(),device=new T.Vector2()
+ const direction=new T.Vector3()
  const lights=new Map(props.map(b=>[b,pickupLight(b.group)]))
  const hud=document.querySelector('#interaction'),reticle=document.querySelector('#grip-aim')
  const ui=document.createElement('div')
@@ -95,6 +96,7 @@ export function bottleControls(home,walker,sound,wake,cafe,objects){
       lastPoint.distanceToSquared(p)<.0036)return clear
    tested=b;revision=doors.revision
    eye.copy(camera.position);lastPoint.copy(p)
+   ray.ray.origin.copy(eye)
    ray.ray.direction.subVectors(p,eye).normalize()
    ray.far=eye.distanceTo(p)-b.r
    clear=!firstHit(ray,objects,true)
@@ -103,7 +105,7 @@ export function bottleControls(home,walker,sound,wake,cafe,objects){
  function seatTarget(b){
    if(walker.seated)return walker.seated
    if(walker.lift||walker.vz||carrying())return
-   if(!b)b=controls.seats?.aim(camera,objects,walker.level/25-.4)
+   if(!b)b=controls.seats?.aim(camera,objects,walker.level/25-.4,walker.xrPointer)
    if(!(b?.chair||b?.place)||!['home','rest'].includes(b.mode))return
    if(b.stack&&b.mode==='home'&&chairs.some(o=>o!==b&&o.stack===b.stack&&o.mode==='home'))return
    const {position,quaternion:q}=b.group
@@ -124,8 +126,7 @@ export function bottleControls(home,walker,sound,wake,cafe,objects){
    function prepare(){
      if(ready)return
      camera.updateMatrixWorld()
-     device.set(event?event.clientX/innerWidth*2-1:0,event?1-event.clientY/innerHeight*2:0)
-     ray.setFromCamera(device,camera)
+     aimRay(ray,camera,event)
      ready=true
    }
    for(const b of items){
@@ -228,7 +229,7 @@ export function bottleControls(home,walker,sound,wake,cafe,objects){
    cancel()
    if(b===cup&&action==='return')return cafe.act('return')
    if(b===cup&&action==='interact'){
-     if(cafe.act('fill')||cafe.act('interact'))return true
+     if(cafe.act('fill',walker.xrPointer)||cafe.act('interact'))return true
    }else if(!b.chair&&(action==='place'||action==='interact')){
      const placed=wrist.place(b,bodies(),objects)
      if(placed)return true
@@ -254,8 +255,8 @@ export function bottleControls(home,walker,sound,wake,cafe,objects){
      b.spin.clampLength(0,.45)
    }else{b.velocity.setScalar(0);b.spin.setScalar(0)}
    if(action==='throw'){
-     camera.getWorldDirection(direction)
-     hit.copy(camera.position).addScaledVector(direction,2.6)
+     if(walker.xrPointer)walker.xrPointer.ray.at(2.6,hit)
+     else hit.copy(camera.position).addScaledVector(camera.getWorldDirection(direction),2.6)
      b.velocity.subVectors(hit,p).setLength(throwSpeed(b,force))
      b.velocity.z+=.8+.76*force
      b.spin.set(-1,.24,.27).applyQuaternion(camera.quaternion).multiplyScalar((b.chair?1.55:b.r>.1?4.7:9)*(.75+force))

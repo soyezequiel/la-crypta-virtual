@@ -10,7 +10,7 @@ export function sceneActions({pc,sound,tip,viewer,monument,travel,bottles,walker
           wall.open(item)
           return
         }
-        if(inputType==='ui'&&!pointer)return wallInput.open()
+        if(inputType==='xr'||inputType==='ui'&&!pointer)return wallInput.open()
         if(inputType==='keyboard'&&!pointer)wallInput.hold()
         return 'consumed'
       },

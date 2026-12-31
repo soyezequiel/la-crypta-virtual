@@ -1,3 +1,4 @@
+import {aimRay} from './interactions/ray.js'
 import {contacts} from './contacts'
 import * as T from 'three'
 import {fixture,steel,led} from './pieces'
@@ -115,7 +116,7 @@ export function postnet(scene,home,camera,invalidate,onPaid,onZap){
   const nearPos=screen.visible&&p.distanceToSquared(screen.position)<6.25
   if(!nearTV&&!nearPos)return
   camera.updateMatrixWorld()
-  ray.setFromCamera(event?{x:event.clientX/innerWidth*2-1,y:1-event.clientY/innerHeight*2}:{x:0,y:0},camera)
+  aimRay(ray,camera,event)
   if(nearPos&&ray.ray.distanceToPoint(screen.position)<(event ? .146 : .215))return 'pos'
   if(nearTV&&ray.intersectObject(panel).length)return 'tv'
  }

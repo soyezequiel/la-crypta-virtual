@@ -58,6 +58,10 @@ export function bindInput({canvas,button,portal,walker,state,send,modal,carrying
     if(send('zoom','mouse',null,Math.max(-.18,Math.min(.18,amount))))e.preventDefault()
   },{passive:false})
   return {
+    xr(intent,pointer){
+      if(intent==='interact'&&carrying())pointer=null
+      return send(intent,'xr','controller',0,0,pointer)
+    },
     reset(){throwing=false;play.resetAim();send('cancel','system')},
     rotate(type,x,y){
       play.resetAim()

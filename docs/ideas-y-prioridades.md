@@ -11,7 +11,7 @@ La primera entrega propuesta es la **mesa de ideas del patio** con una vista par
 | 5 | Pool competitivo y después metegol | Alto | El pool ya tiene tacadas compartidas. Su inscripción y marcador se pueden reutilizar para el metegol. |
 | 6 | Galería paga y después banderas de sponsors | Alto | La galería permite probar la revisión de imágenes y las devoluciones. Las banderas suman cobro mensual y coordinación con la sede física. |
 | 7 | Avatares, ropa y accesorios a la venta | Alto | Requiere preparar los modelos y guardar qué compró cada cuenta. |
-| 8 | WebXR en Meta Quest | Alto | Exige validar rendimiento en el visor y sincronizar los brazos con mandos y seguimiento de manos. |
+| 8 | WebXR en Meta Quest | Alto | Integrado con multijugador. Falta validar rendimiento y controles en Quest 3 físicas. |
 
 ## 1. Mesa de ideas del patio
 
@@ -102,8 +102,8 @@ La página de compra, la página de gestión, la pizarra y las comandas consulta
 
 ## 8. WebXR para Meta Quest
 
-- Entrar a La Crypta desde el navegador del visor, recorrerla en realidad virtual y usar los controles de Quest.
-- Hacer que los brazos del avatar imiten los movimientos de la persona y que los demás jugadores puedan verlos. Probar primero con mandos y después con seguimiento de manos sin mandos. Validar el rendimiento en el visor antes de ampliar la experiencia.
+- [Entrar en VR](../README.md#meta-quest-3-y-webxr) desde el navegador permite caminar, apuntar, usar objetos y jugar en la misma sala con PC y celular. Los mandos y las manos controlan los brazos del avatar.
+- Queda medir la fluidez en Quest 3 y probar la comodidad de los giros, los agarres y las pinzas en el visor físico. Los formularios se completan en el navegador.
 
 ## Referencias del proyecto
 

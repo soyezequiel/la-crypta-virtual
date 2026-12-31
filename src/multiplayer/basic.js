@@ -69,7 +69,8 @@ function pose(rig,root,distance,walking,down,yaw,now,game,audio) {
   const voice=state.active && distance<18 && audio && (audio.gain?.gain.value??1)>0 ? audio.level?.() || 0 : 0
   if (idle && !near && !voice && !rig.open) return false
   let x=0,y=0
-  if (near && !down && game.localPlayer) y=-game.walker.pitch
+  if (root.gesture?.kind==='xr') x=y=0
+  else if (near && !down && game.localPlayer) y=-game.walker.pitch
   else if (near && !down) {
     const dx=camera.position.x-root.position.x,dy=camera.position.y-root.position.y
     const angle=yaw-Math.atan2(dx,dy)
@@ -149,7 +150,7 @@ export function basicBatch(game,name='Visitantes') {
       matrix.multiplyMatrices(root.matrix,upright)
       bounds.center.set(0,.89,0).applyMatrix4(matrix)
       if (!frustum.intersectsSphere(bounds) && !game.viewer.mirrors?.intersects(bounds)) return false
-      showArm?.(root.gesture?.left)
+      showArm?.(root.gesture?.left,root.gesture?.kind==='xr'&&!!root.gesture.left&&!!root.gesture.right)
       const rig=avatar.basic ??= instance(template)
       const changed=pose(rig,root,distance,walking,down,yaw,now,game,audio)
       if (rig.near) this.delay=34

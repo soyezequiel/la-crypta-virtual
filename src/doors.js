@@ -1,3 +1,4 @@
+import {aimRay} from './interactions/ray.js'
 import {Raycaster} from 'three'
 import {overlapsChair} from './chairs.js'
 import {depotSwing,depotHinge} from './depot-layout.js'
@@ -123,7 +124,7 @@ export class Doors{
     camera.updateMatrixWorld()
     const ray=this.pointerRay
     ray.far=Infinity
-    ray.setFromCamera({x:event.clientX*2/innerWidth-1,y:1-event.clientY*2/innerHeight},camera)
+    aimRay(ray,camera,event)
     let choice
     const {x,y,z}=camera.position
     for(const d of this.list){

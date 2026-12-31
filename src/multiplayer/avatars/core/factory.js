@@ -69,7 +69,8 @@ function createAnimal({model:name,clothing,capabilities,dimensions:{eyes,height}
       wasNear=near
       last=now
       let x=0,y=0
-      if (near && !down && game.localPlayer) y=-game.walker.pitch
+      if (root.gesture?.kind==='xr') x=y=0
+      else if (near && !down && game.localPlayer) y=-game.walker.pitch
       else if (near && !down) {
         const target=game.focus??camera.position
         const dx=target.x-body.position.x,dy=target.y-body.position.y

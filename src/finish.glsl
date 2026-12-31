@@ -13,7 +13,12 @@ float noise(vec2 v){return fract(52.982*fract(dot(v,vec2(.06711056,.00583715))))
 float distanceZ(vec2 uv){
   return (.03*farPlane)/(farPlane-texture(depth,uv).r*(farPlane-.03));
 }
+#ifdef IMMERSIVE
+uniform vec2 projectionOffset;
+vec3 positionAt(vec2 uv){return vec3((uv*2.-1.+projectionOffset)*lens,-1.)*distanceZ(uv);}
+#else
 vec3 positionAt(vec2 uv){return vec3((uv*2.-1.)*lens,-1.)*distanceZ(uv);}
+#endif
 vec3 sampleSky(vec3 d){
   vec2 uv=vec2(fract(.5-atan(d.y,d.x)/6.283185-.374),.5+asin(d.z)/3.14159265);
   vec3 daylight=texture(sky,uv).rgb*1.35+vec3(.32,.42,.62);
@@ -67,12 +72,18 @@ void main(){
   float seed=fract(noise(gl_FragCoord.xy)+.61803399*frame);
   vec3 rgb=textureLod(imageTex,st,0.).rgb;
   vec4 props=texture(attrs,st);
+  #ifdef IMMERSIVE
+  float exposure=exp2(bias)*mix(1.09,1.82,night);
+  #else
   float exposure=texelFetch(meter,ivec2(0),0).r*exp2(bias);
+  #endif
   // Composite the grille after tone mapping, including pixels backed by sky.
   float grille=props.z< -1.5?props.x:0.;
   if(p.z<2.-farPlane) rgb=mix(sampleSky(ray),vec3(.009,.017,.042),night);
   else{
+    #ifndef IMMERSIVE
     if(grille==0.)rgb*=contact(p,props.xyz,seed);
+    #endif
     #if REFLECTION_STEPS > 0
     if(props.w<.41&&props.z>0.&&p.z> -12.){
       vec3 refl=reflect(normalize(p),normalize(props.xyz));
@@ -99,6 +110,9 @@ void main(){
   if(night<1.)rgb+=scattering(ray,length(p),seed)*(1.-night)*mix(.45,1.,smoothstep(-5.,1.,eye.y));
   #endif
   if(night>.5)rgb=meteorLighting(rgb,ray,eye+mat3(world)*p,mat3(world)*props.xyz,p.z<2.-farPlane);
+  #ifdef IMMERSIVE
+  rgb*=exposure;
+  #else
   vec3 bloom=vec3(0.);
   for(int i=2;i<=7;i++){
     bloom+=max(textureLod(imageTex,st,float(i)).rgb-.46,vec3(0.));
@@ -106,14 +120,19 @@ void main(){
   rgb=(rgb+bloom*finishSettings.y)*exposure;
   vec2 r=(st-.5)*vec2(1.,.83);
   rgb*=1.-smoothstep(.04,.52,dot(r,r))*.48;
+  #endif
   vec3 film=AgXToneMapping(rgb);
   film=mix(vec3(dot(film,vec3(.22,.7,.08))),film,finishSettings.z);
   film=pow(max(film,vec3(0.)),vec3(finishSettings.w));
   film*=mix(shadowTint.rgb,lightTint.rgb,smoothstep(shadowTint.a,lightTint.a,film.g));
   film=mix(film,vec3(.003),grille);
+  #ifdef IMMERSIVE
+  gl_FragColor=linearToOutputTexel(vec4(film,1.));
+  #else
   if(frame>0.){
     vec3 cached=texelFetch(historyTex,ivec2(gl_FragCoord.xy),0).rgb;
     film=mix(cached,film,1./(frame+1.));
   }
   gl_FragColor=vec4(film,1.);
+  #endif
 }

@@ -1,3 +1,4 @@
+import {aimRay} from '../interactions/ray.js'
 import {Raycaster,Vector3,PlaneGeometry,CatmullRomCurve3,TubeGeometry,Shape,ExtrudeGeometry,
   Group,Box3,Ray,Matrix4,TorusGeometry} from 'three'
 import {canvas} from '../fittings.js'
@@ -217,7 +218,7 @@ export function asadoBoard(walker,{display,lid},changed){
     if(active||Math.abs(eye.x-origin[0])>3.4||Math.abs(eye.y-origin[1])>3.6||
       eye.z<origin[2]||eye.z>origin[2]+2.7)return false
     camera.updateMatrixWorld()
-    ray.setFromCamera(pointer?{x:2*pointer.clientX/innerWidth-1,y:1-2*pointer.clientY/innerHeight}:{x:0,y:0},camera)
+    aimRay(ray,camera,pointer)
     lid.updateMatrixWorld()
     local.copy(ray.ray).applyMatrix4(inverse.copy(lid.matrixWorld).invert())
     const lidHit=local.intersectBox(cover,impact)

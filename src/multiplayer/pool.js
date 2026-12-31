@@ -50,7 +50,8 @@ function shareAim(lab,table){
   }
   function tick(now){
     const ready=available()
-    const shot=ready&&!table.match.blocked&&!lab.fall&&!globalThis.document?.hidden&&!lab.dialog?.open?table.aim.shot:null
+    const visible=lab.game.state?.immersive?.visible??!globalThis.document?.hidden
+    const shot=ready&&visible&&!table.match.blocked&&!lab.fall&&!lab.dialog?.open?table.aim.shot:null
     if(shot!==sent||shot&&now-lastSent>=500){
       mesh.broadcast({type:'pool-aim',seq:++sequence,at:Date.now(),generation:lab.generation,
         head:log.head('pool'),power:0,...shot},!!shot&&!!sent&&shot!==sent)

@@ -35,6 +35,13 @@ for(const def of [...characters.values(),visitor]){
     }
     assert(point(palm).y<1.05)
   }
+  reset()
+  const tracked={kind:'xr',pitch:.17,roll:-.2,left:[.32,1.41,.32,0,1,0],right:[-.29,1.26,.35,0,0,1]}
+  apply(tracked,0,origin,0,true)
+  for(const [side,name] of [['left','HandL'],['right','HandR']]){
+    const error=point(skeleton.getBoneByName(name)).distanceTo(new Vector3().fromArray(tracked[side]))
+    assert(error<.04,def.model+' '+side+' XR missed by '+error)
+  }
   const mesh=scene.getObjectByName(def.model)
   const full=mesh.geometry
   const only=armView(mesh,skeleton)
@@ -52,5 +59,7 @@ for(const def of [...characters.values(),visitor]){
     assert(hasPalm,def.model+' missing palm')
   }
   assert(mesh.geometry.attributes.position.count<full.attributes.position.count)
+  only(true,true)
+  assert.equal(mesh.geometry.drawRange.count,mesh.geometry.index.count)
   console.log(def.model,'OK')
 }

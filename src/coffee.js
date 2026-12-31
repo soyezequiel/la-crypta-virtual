@@ -1,3 +1,4 @@
+import {aimRay} from './interactions/ray.js'
 import * as T from 'three'
 import {firstHit} from './interaction-geometry.js'
 import {fixture,pickupLight,steel,alloy,smoked,crystal,walnut,water} from './pieces'
@@ -227,11 +228,9 @@ export function coffee(scene,home,walker,sound,wake,furniture){
   const reach=point===spot&&surface==='glass'?2.45:1.9
   return camera.position.distanceToSquared(point)<reach*reach&&Math.abs(camera.position.z-point.z)<(point===spot?1.8:1.48)
  }
- const ndc=new T.Vector2()
  function aim(event){
   camera.updateMatrixWorld()
-  ndc.set(event?event.clientX/innerWidth*2-1:0,event?1-event.clientY/innerHeight*2:0)
-  ray.setFromCamera(ndc,camera)
+  aimRay(ray,camera,event)
  }
  function atTap(event){
   let ready=false
@@ -274,7 +273,7 @@ export function coffee(scene,home,walker,sound,wake,furniture){
   camera.updateMatrixWorld()
   const test=new T.Raycaster()
   test.far=2.45
-  test.setFromCamera({x:0,y:0},camera)
+  aimRay(test,camera,walker.xrPointer)
   const nearby=home.clusters.concat(furniture).filter(({bounds,m,leaf})=>!leaf&&m.visible&&
     bounds.distanceToPoint(camera.position)<2.5)
   function first(){
@@ -320,7 +319,7 @@ export function coffee(scene,home,walker,sound,wake,furniture){
    transition('rest')
    if(!sips&&queue){queue--;brew()}
   }else if((action==='put'||action==='interact')&&state==='held'){
-   const s=atTap()
+   const s=atTap(walker.xrPointer)
    if(s)select(s)
    const next=s?{pos:tap,material:'metal'}:near(table)?{pos:table,material:'wood'}:
      near(tray)?{pos:tray,material:'metal'}:support()
@@ -356,6 +355,7 @@ export function coffee(scene,home,walker,sound,wake,furniture){
   const d=T.MathUtils.lerp(distance,.147,amount)
   dest.set((1-amount)*d*scale*wide*.49,-d*scale*(.68-.12*amount)-.024*amount,-d)
   dest.applyQuaternion(camera.quaternion).add(camera.position)
+  if(walker.xrGrip)dest.lerp(walker.xrGrip.position,1-amount)
   rotation.setFromAxisAngle(right,-pi/2+.24+amount*.91).premultiply(camera.quaternion)
   if(physics&&sips){
    // Keep the wrist upright when looking around. Only tilt to the lip to drink.

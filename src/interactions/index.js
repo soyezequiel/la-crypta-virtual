@@ -77,16 +77,33 @@ export function interactions(world){
       showPortal(travel.enabled&&selected.status==='available'&&selected.definition.id==='obelisk')
       preview.sample=null
     }
-    state.interactions={register:list.register,group:list.group,enable:list.enable,send}
-    function send(intent,type,source,x,y){
+    function xrPrompt(pointer){
+      pointer.distance=undefined
+      const ctx=context('interact','xr',state.active,modal(),pointer)
+      const selected=actions.resolve(ctx)
+      world.play.guide(selected.target)
+      if(selected.status!=='available')return ''
+      const {definition,target}=selected
+      if(definition.id==='pickup')return 'Agarrar '+(target.name||'objeto')
+      if(definition.id==='held')return 'Apoyar o soltar'
+      if(definition.id==='coffee'&&target!=='panel')return target==='fill'?'Llenar taza':'Agarrar taza'
+      if(definition.id==='wall')return 'Abrir muro'
+      if(definition.id==='pool-board')return 'Marcador de pool'
+      if(target.precise)return 'Tirar con la blanca · Potencia '+world.play.power
+      const info=definition.describe?.(ctx,target)
+      return typeof info==='string'?info:info?.label||'Usar'
+    }
+    state.interactions={register:list.register,group:list.group,enable:list.enable,send,xrPrompt}
+    function send(intent,type,source,x,y,pointer=null){
       if(intent==='cancel'){list.cancel();return true}
-      const status=actions.dispatch(context(intent,type,state.active,modal(),null,source,x,y))
+      const status=actions.dispatch(context(intent,type,state.active,modal(),pointer,source,x,y))
       return status==='executed'||status==='consumed'
     }
     const input=bindInput({state,canvas,button,walker,send,modal,releaseInteract:cancel,portal:travel.button,
       play:world.play,
       buttons:{...bottles.buttons,...cafe.buttons},
       carrying:()=>bottles.carrying,chargeSource:()=>bottles.chargeSource})
+    state.interactions.xr=input.xr
     return {...input,modal,
       point(event){
         const ctx=context('interact',event.pointerType||'mouse',state.active,modal(),event)

@@ -1,3 +1,4 @@
+import {aimRay} from './interactions/ray.js'
 import * as T from 'three'
 import {advance} from './bottle-collisions.js'
 import {firstHit} from './interaction-geometry.js'
@@ -80,7 +81,11 @@ export function grip(walker,nearby,impact){
    const side=inspecting?0:.43*(1-.84*clamp(extension/.75,0,1))
    target.set(d*scale*wide*side,-d*scale*(inspecting?.04:.31+power*.08),-d)
      .applyQuaternion(camera.quaternion).add(camera.position)
-   if(inspecting){
+   if(walker.xrGrip){
+     target.copy(walker.xrGrip.position)
+     orientation.copy(walker.xrGrip.quaternion)
+       .multiply(delta.setFromAxisAngle(axis.set(1,0,0),-Math.PI/2))
+   }else if(inspecting){
      orientation.copy(camera.quaternion).multiply(inspection)
        .multiply(delta.setFromAxisAngle(axis.set(1,0,0),-Math.PI/2))
    }else{
@@ -169,7 +174,7 @@ export function grip(walker,nearby,impact){
  function place(b,bodies,objects){
    camera.updateMatrixWorld()
    const test=new T.Raycaster()
-   test.setFromCamera({x:0,y:0},camera);test.far=1.95
+   aimRay(test,camera,walker.xrPointer);test.far=1.95
    const first=firstHit(test,objects)
    // No horizontal surface in reach (null) is different from an unsafe
    // placement (false). E can release into open air without dropping on clutter.

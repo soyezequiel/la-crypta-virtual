@@ -1,3 +1,4 @@
+import {aimRay} from './interactions/ray.js'
 import * as T from 'three'
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
 import {canvas} from './fittings'
@@ -87,7 +88,7 @@ export function laptop(scene,{add,box,rod,bead},camera,sound){
   function hit(event){
     if(!reachable())return false
     camera.updateMatrixWorld()
-    ray.setFromCamera({x:event.clientX/innerWidth*2-1,y:1-event.clientY/innerHeight*2},camera)
+    aimRay(ray,camera,event)
     return !!ray.ray.intersectBox(bounds,aim)
   }
   function click(event){

@@ -1,3 +1,4 @@
+import {aimRay} from './interactions/ray.js'
 import {houseInstrument} from './house-instrument.js'
 import {samples} from './samples.js'
 import layers from './audio/ensemble.json' with {type:'json'}
@@ -26,7 +27,7 @@ export function stageTarget(camera,{stage,inverse,hidden}=eventLocations()){
   return function aimed(event){
     const p=camera.position
     if(hidden.stage||p.distanceToSquared(stage)>42)return false
-    if(event)ray.setFromCamera({x:event.clientX/innerWidth*2-1,y:1-event.clientY/innerHeight*2},camera)
+    if(event)aimRay(ray,camera,event)
     else {
       camera.getWorldDirection(ray.ray.direction)
       ray.ray.origin.copy(p)

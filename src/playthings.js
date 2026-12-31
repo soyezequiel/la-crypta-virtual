@@ -1,8 +1,9 @@
+import {aimRay} from './interactions/ray.js'
 import {Raycaster,Vector3,Ray} from 'three'
 import {nearTable} from './billiards.js'
 
 export function playthings(camera,table,smoke,home,layout,sound,viewer,wake,cafe,futbol){
-  const ray=new Raycaster(),point=new Vector3(),ndc={x:0,y:0}
+  const ray=new Raycaster(),point=new Vector3()
   const local=new Ray(),eye=new Vector3()
   const coals=smoke.target??new Vector3(2.56,26.57,2.07),sign=new Vector3(9.85,28.92,2.73)
   const socket=new Vector3(9.92,28.136,3.045)
@@ -25,9 +26,7 @@ export function playthings(camera,table,smoke,home,layout,sound,viewer,wake,cafe
     const nearGame=futbol&&!futbol.hidden&&!futbol.active&&p.distanceToSquared(futbol.center)<5.1
     if(!(pool||nearFire||nearSign||nearWash||nearGame))return
     camera.updateMatrixWorld()
-    ndc.x=event?2*event.clientX/innerWidth-1:0
-    ndc.y=event?1-2*event.clientY/innerHeight:0
-    ray.setFromCamera(ndc,camera)
+    aimRay(ray,camera,event)
     const d=ray.ray.direction
     if(nearWash&&ray.ray.distanceSqToPoint(washer)<.166){
       wash.label=sound.washing?'Detener lavarropas':'Iniciar lavarropas'
@@ -53,8 +52,11 @@ export function playthings(camera,table,smoke,home,layout,sound,viewer,wake,cafe
     // Accept a look across the table as well as a precise point on the felt.
     // Taps always have to hit the actual playing surface.
     if(d.z<-.01){
-      local.at((3.885-eye.z)/d.z,point)
+      const distance=(3.885-local.origin.z)/local.direction.z
+      if(distance<0)return
+      local.at(distance,point)
       if(Math.abs(point.x-3.418)<1.16&&Math.abs(point.y-5.638)<.61){
+        if(event?.ray)event.distance=distance
         shot.precise=!table.reset
         return shot
       }
@@ -126,12 +128,13 @@ export function playthings(camera,table,smoke,home,layout,sound,viewer,wake,cafe
     return true
   }
   const controls={target,use,execute,guide,
+    get power(){return table.aim?.power},
     resetAim(){pinned=false},
     hover(pointer){
       if(table.aim&&target(pointer)===shot&&shot.precise)pin()
     },
-    adjustPower(change){
-      if(!table.aim||target()!==shot||table.reset)return false
+    adjustPower(change,pointer){
+      if(!table.aim||target(pointer)!==shot||table.reset)return false
       setPower(table.aim.power+change)
       return true
     }}

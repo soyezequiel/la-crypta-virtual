@@ -306,6 +306,15 @@ export function optics(renderer,scene,camera,{clusters,walls,sun,sky,night,dayli
  const budget=visibilityBudget()
  let index=0,submitMs=0
  let cameraMoving=false
+ function updateLighting(){
+   daylight.update(camera.position,night.value)
+   chairShadows()
+   for(let i=0;i<candles.length;i++){
+     const {group}=candles[i]
+     if(group.visible)group.position.toArray(candleCenters,3*i)
+     else candleCenters[3*i+2]=0
+   }
+ }
  function render(dt,cut=false,dynamic=false,plume=false,holdVideo=false,probe){
    const far=camera.position.y< -5.7?265:120
    if(camera.far!==far){
@@ -330,15 +339,7 @@ export function optics(renderer,scene,camera,{clusters,walls,sun,sky,night,dayli
    const start=performance.now()
    const level=budget(dt,moved,cut,submitMs)
    u.frame.value=frame
-   if(!frame){
-     daylight.update(camera.position,night.value)
-     chairShadows()
-     for(let i=0;i<candles.length;i++){
-       const {group}=candles[i]
-       if(group.visible)group.position.toArray(candleCenters,3*i)
-       else candleCenters[3*i+2]=0
-     }
-   }
+   if(!frame)updateLighting()
    if(frame){
      const offsets=camera.projectionMatrix.elements
      offsets[8]=((frame*.754877666%1)-.5)*1.8/u.size.value.x
@@ -418,7 +419,77 @@ export function optics(renderer,scene,camera,{clusters,walls,sun,sky,night,dayli
    // enabling input so even the first interaction has its acceleration data.
    await Promise.all([submitted(renderer.getContext()),buildIndices(indexJobs)])
  }
- return {render,u,mirrors,refreshShadows,resetView,addStatic,prepare,
+ // The house shaders write two color attachments. Keep that pass offscreen,
+ // then resolve directly into each WebXR viewport without temporal history.
+ function stereo(layer){
+   const source=target(1,1,{count:2,depthTexture:new T.DepthTexture(1,1)})
+   const output=new T.WebGLRenderTarget(layer.framebufferWidth,layer.framebufferHeight,{depthBuffer:false})
+   output.isXRRenderTarget=true
+   output.texture.colorSpace=T.SRGBColorSpace
+   output.scissorTest=true
+   const offset=new T.Vector2()
+   const resolve=quad(post.material.fragmentShader,{...u,projectionOffset:{value:offset},
+     imageTex:{value:source.texture},attrs:{value:source.textures[1]},depth:{value:source.depthTexture}})
+   resolve.material.defines={...effects(profiles.performance),IMMERSIVE:1}
+   const eye=new T.PerspectiveCamera()
+   eye.layers.mask=camera.layers.mask
+   resolve.material.uniforms.world={value:eye.matrixWorld}
+   resolve.material.uniforms.eye={value:eye.position}
+   const orientation=new T.Matrix4()
+   return {
+     draw(pose,origin,overlay){
+       updateLighting()
+       // Use the wide head frustum once for the CPU visibility pass. Three
+       // still clips the selected geometry against each asymmetric eye.
+       view.update()
+       u.frame.value=0
+       u.farPlane.value=camera.far
+       let triangles=0
+       try{
+         view.select('performance',true,1)
+         prime()
+         batches.select(view.viewProjection,view.candidates)
+         renderer.setRenderTargetFramebuffer(output,layer.framebuffer)
+         for(const view of pose.views){
+           const {x,y,width,height}=layer.getViewport(view)
+           source.setSize(width,height)
+           orientation.fromArray(view.transform.matrix).premultiply(origin)
+           orientation.decompose(eye.position,eye.quaternion,eye.scale)
+           eye.projectionMatrix.fromArray(view.projectionMatrix)
+           eye.projectionMatrixInverse.copy(eye.projectionMatrix).invert()
+           const p=eye.projectionMatrix.elements
+           u.lens.value.set(1/p[0],1/p[5])
+           offset.set(p[8],p[9])
+           renderer.setRenderTarget(source)
+           renderer.render(scene,eye)
+           triangles+=renderer.info.render.triangles
+           output.viewport.set(x,y,width,height)
+           output.scissor.copy(output.viewport)
+           renderer.setRenderTarget(output)
+           renderer.render(resolve,screen)
+           const clear=renderer.autoClear
+           renderer.autoClear=false
+           try{renderer.render(overlay,eye)}
+           finally{renderer.autoClear=clear}
+         }
+       }finally{
+         batches.restore()
+         visibility.restore()
+         renderer.setRenderTarget(null)
+       }
+       return triangles
+     },
+     dispose(){
+       renderer.properties.remove(output)
+       output.dispose()
+       source.dispose()
+       resolve.geometry.dispose()
+       resolve.material.dispose()
+       resize()
+     }
+   }
+ }
+ return {render,stereo,u,mirrors,refreshShadows,resetView,addStatic,prepare,
    get automatic(){return automatic},get cameraMoving(){return cameraMoving},
    setTestScale(scale){testScale=scale;resize()},
    inView:view.inView,

@@ -1,3 +1,4 @@
+import {aimRay} from './interactions/ray.js'
 import * as T from 'three'
 import {fixture,alloy} from './pieces'
 import {canvas} from './fittings'
@@ -104,7 +105,7 @@ export function obelisk(scene,home,camera){
   }
   function hit(event){
     if(!reachable())return false
-    ray.setFromCamera({x:event.clientX/innerWidth*2-1,y:1-event.clientY/innerHeight*2},camera)
+    aimRay(ray,camera,event)
     return ray.ray.intersectsBox(bounds)
   }
   const box=bounds.clone()

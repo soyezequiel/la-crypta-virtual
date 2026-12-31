@@ -32,5 +32,8 @@ export function armView(mesh,skeleton){
   geometry.setIndex(indices[0].concat(indices[1]))
   mesh.geometry=geometry
   mesh.layers.set(3)
-  return left=>geometry.setDrawRange(left?indices[0].length:0,indices[left?1:0].length)
+  return (left,both=false)=>{
+    if(both)geometry.setDrawRange(0,geometry.index.count)
+    else geometry.setDrawRange(left?indices[0].length:0,indices[left?1:0].length)
+  }
 }

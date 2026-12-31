@@ -53,12 +53,12 @@ export function mirrorPlayer(game,view,scene,firstPerson=false) {
     last=-Infinity
     return changed
   }
-  function update(lab,now,frustum) {
+  function update(lab,now,frustum,tracked) {
     const {position}=camera
     const down=lab?.fall||0
     const turned=root.rotation.z!==-walker.yaw
     root.position.copy(position)
-    const crouch=(walker.crouch||0)*(1-down)
+    const crouch=(tracked?walker.xrCrouch:walker.crouch||0)*(1-down)
     const sitting=!!walker.seated&&!down
     const bending=root.crouch!==crouch||root.sitting!==sitting
     root.sitting=sitting
@@ -72,7 +72,7 @@ export function mirrorPlayer(game,view,scene,firstPerson=false) {
     const next=colors?.model || ''
     const outfit=colors?.cloth || (next?'':lab?.defaultColor || 0x439b8c)
     const tone=colors?.skin || baseSkin
-    const gesture=lab?.gestures?.sample(lab.identity?.session,now)
+    const gesture=tracked??lab?.gestures?.sample(lab.identity?.session,now)
     const gesturing=!!gesture||!!root.gesture
     root.gesture=gesture
     const changed=!visible || next!==id || outfit!==cloth || tone!==skin
@@ -84,7 +84,7 @@ export function mirrorPlayer(game,view,scene,firstPerson=false) {
       self.skin.set(skin)
       character?.setClothing?.(cloth)
     }
-    showArm?.(gesture?.left)
+    showArm?.(gesture?.left,!!tracked?.left&&!!tracked?.right)
     visible=true
     const walking=walker.velocity.lengthSq()>.003
     const interval=gesturing ? 16 : lab?.voice?.track?.enabled ? 32 : 80
@@ -105,5 +105,5 @@ export function mirrorPlayer(game,view,scene,firstPerson=false) {
     batch.dispose()
     group.removeFromParent()
   }
-  return {group,get visible(){return visible},update,hide,dispose}
+  return {group,get visible(){return visible},get ready(){return !!character||!!self.basic},update,hide,dispose}
 }

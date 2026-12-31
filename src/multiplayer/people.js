@@ -8,6 +8,28 @@ import {basicBatch} from './basic.js'
 import {palette} from './basic-rig.js'
 import {baseSkin,colorsFor,visitorLighting} from './colors.js'
 
+// The optional XR pose contains pitch, roll and two wrist targets relative
+// to the avatar. No joint names, device data or local room coordinates.
+function validTracking(xr){
+  const hand=v=>v===null||Array.isArray(v)&&v.length===6&&v.every(n=>Number.isFinite(n)&&Math.abs(n)<=2.5)
+  return xr&&Number.isFinite(xr.pitch)&&Math.abs(xr.pitch)<=1.58&&Number.isFinite(xr.roll)&&
+    Math.abs(xr.roll)<=Math.PI&&hand(xr.left)&&hand(xr.right)
+}
+function tracking(model,a,b,t){
+  if(!b)return
+  if(!a||a===b)return b
+  const pose=model.tracked??={kind:'xr',left:null,right:null}
+  pose.pitch=T.MathUtils.lerp(a.pitch,b.pitch,t)
+  pose.roll=T.MathUtils.lerp(a.roll,b.roll,t)
+  for(const side of ['left','right']){
+    if(!b[side]){pose[side]=null;continue}
+    const dest=pose[side]??=[]
+    const start=a[side]||b[side]
+    for(let i=0;i<6;i++)dest[i]=T.MathUtils.lerp(start[i],b[side][i],t)
+  }
+  return pose
+}
+
 // One draw call for the entire group. The small transform hierarchy stays
 // on the CPU so each visitor can still walk, turn and fall independently.
 function fallbackModels(scene,night={value:0}) {
@@ -208,9 +230,12 @@ export function startVisit(lab) {
   }
   function pose() {
     const seat=walker.seated?walker.seated.body.place??lab.ids.get(walker.seated.body):undefined
-    if (!state.active && lastPose && lastPose.seat===seat && !lab.fall && !lastPose.fellAt) return lastPose
+    if (!state.active && lastPose && !lastPose.xr && lastPose.seat===seat && !lab.fall && !lastPose.fellAt) return lastPose
     const {x,y,z} = camera.position
-    return {type:'pose',x,y,z:z+(lab.fall||0)*1.08,floor:walker.level/25-.4,seat,yaw:walker.seated?.yaw??walker.yaw,crouch:walker.crouch,
+    const xr=state.active?walker.xrPose:undefined
+    const crouch=xr?walker.xrCrouch:walker.crouch
+    const height=xr&&!seat?walker.groundEye+walker.lift-.62*crouch:z+(lab.fall||0)*1.08
+    return {type:'pose',x,y,z:height,floor:walker.level/25-.4,seat,yaw:walker.seated?.yaw??walker.yaw,crouch,xr,
       fellAt:lab.fall?lab.fellAt:undefined,fallYaw:lab.fallYaw||0}
   }
   function sendPose(force=false) {
@@ -252,7 +277,9 @@ export function startVisit(lab) {
     if(typeof m.seat!=='string'||!lab.objects.get(m.seat)?.chair&&!game.bottles.seats?.all.has(m.seat))m.seat=undefined
     m.crouch=Number.isFinite(m.crouch)?Math.max(0,Math.min(1,m.crouch)):0
     const model = avatars.get(peer.id)
-    if (peer.pose && ['x','y','z','floor','yaw','fellAt','crouch','seat'].every(k=>peer.pose[k]===m[k])) {
+    if(validTracking(m.xr))m.xr={kind:'xr',pitch:m.xr.pitch,roll:m.xr.roll,left:m.xr.left,right:m.xr.right}
+    else delete m.xr
+    if (peer.pose && !peer.pose.xr && !m.xr && ['x','y','z','floor','yaw','fellAt','crouch','seat'].every(k=>peer.pose[k]===m[k])) {
       peer.pose.seq=m.seq
       return
     }
@@ -339,7 +366,7 @@ export function startVisit(lab) {
       root.rotation.x=-down*1.5
       if (down) {root.position.z=p.floor+.23*down;moving=true}
       root.visible = distance > .45
-      root.gesture=lab.gestures?.sample(peer.id,now)
+      root.gesture=lab.gestures?.sample(peer.id,now)??tracking(model,from.xr,to.xr,fraction)
       if (character) {
         if (character.update(root,distance,walking,down,yaw,now,game,lab.voice?.sources.get(peer.id))) moving=true
         if (character.body.visible && state.active && distance<18)

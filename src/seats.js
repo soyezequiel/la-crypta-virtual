@@ -1,4 +1,5 @@
-import {Object3D,Raycaster,Vector2,Box3} from 'three'
+import {aimRay} from './interactions/ray.js'
+import {Object3D,Raycaster,Box3} from 'three'
 import {firstHit} from './interaction-geometry.js'
 
 // Facing is the rotation of a chair whose back points towards +Y.
@@ -18,7 +19,7 @@ const profiles={
 
 export function furnitureSeats(items){
   const all=new Map(),groups=new Map()
-  const ray=new Raycaster(undefined,undefined,0,2.25),center=new Vector2()
+  const ray=new Raycaster(undefined,undefined,0,2.25)
   for(const [id,[seat,angle,offsets=[0],shift=.075]] of Object.entries(profiles)){
     const piece=items.get(id)
     if(!piece)continue
@@ -45,14 +46,14 @@ export function furnitureSeats(items){
       }
     }
   }
-  function aim(camera,objects,floor){
+  function aim(camera,objects,floor,pointer){
     const eye=camera.position
     let ready=false
     for(const {piece,bounds} of groups.values()){
       if(piece.hidden||piece.stored||Math.abs(piece.floor-floor)>.13||bounds.distanceToPoint(eye)>ray.far)continue
       if(!ready){
         camera.updateMatrixWorld()
-        ray.setFromCamera(center,camera)
+        aimRay(ray,camera,pointer)
         ready=true
       }
       if(!ray.ray.intersectsBox(bounds))continue

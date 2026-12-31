@@ -54,6 +54,7 @@
     "start": "node launch.mjs",
     "test:browser": "node tools/interaction.mjs",
     "test:controls": "node tools/controls.mjs",
+    "test:webxr": "node tools/webxr.mjs",
     "test:visit": "node tools/visit.mjs",
     "test:video": "node tools/video.mjs",
     "test:payments": "node --test tools/payments/*.test.mjs",

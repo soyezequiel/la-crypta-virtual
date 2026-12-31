@@ -1,3 +1,4 @@
+import {aimRay} from './interactions/ray.js'
 import {Vector3,Raycaster,Plane} from 'three'
 import {wallNetwork,npubEncode} from './wall-network'
 import {paint,slotAt} from './wall-paint'
@@ -100,7 +101,7 @@ export function wall(texture,walker,sound,invalidate,pay,focus,selected){
   const p=camera.position
   if(p.x<.35||p.x>3.55||p.z<3.6||p.z>5.98||p.y<7.95||p.y>11.94)return
   camera.updateMatrixWorld()
-  ray.setFromCamera(e?{x:e.clientX/innerWidth*2-1,y:1-e.clientY/innerHeight*2}:{x:0,y:0},camera)
+  aimRay(ray,camera,e)
   if(!ray.ray.intersectPlane(plane,hit)||p.distanceTo(hit)>(exploring?2:3.9))return
   const u=((hit.y-10.06)/3.35+.5)*2048,v=(.5-(hit.z-4.76)/1.96)*1200
   if(u<0||u>2048||v<0||v>1200)return

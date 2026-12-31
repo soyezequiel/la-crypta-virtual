@@ -1,3 +1,4 @@
+import {aimRay} from '../interactions/ray.js'
 import {Raycaster,Vector3} from 'three'
 
 export function ideaTable(walker,table){
@@ -10,8 +11,8 @@ export function ideaTable(walker,table){
     const eye=camera.position
     if(Math.abs(x-eye.x)>2.8||Math.abs(y-eye.y)>2.8||eye.z<z+.42||eye.z>z+2.2)return false
     camera.updateMatrixWorld()
-    ray.setFromCamera(pointer?{x:2*pointer.clientX/innerWidth-1,y:1-2*pointer.clientY/innerHeight}:{x:0,y:0},camera)
-    const distance=(z+1.79-table.origin[3]-eye.z)/ray.ray.direction.z
+    aimRay(ray,camera,pointer)
+    const distance=(z+1.79-table.origin[3]-ray.ray.origin.z)/ray.ray.direction.z
     if(!(distance>0&&distance<2.8))return false
     ray.ray.at(distance,point)
     const dx=point.x-x,dy=point.y-y,c=Math.cos(angle),s=Math.sin(angle)

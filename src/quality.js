@@ -25,7 +25,7 @@ export function graphicsSettings(gl){
   const software=/swiftshader|llvmpipe|software|basic render/i.test(gpu)
   // Start conservatively on unknown adapters and integrated Macs. Only try
   // 4x MSAA on a known desktop GPU with enough room for both shadow maps.
-  const limited=software||(navigator.deviceMemory||8)<=4||(navigator.hardwareConcurrency||8)<=4||
+  const limited=software||/OculusBrowser|Quest/i.test(navigator.userAgent)||(navigator.deviceMemory||8)<=4||(navigator.hardwareConcurrency||8)<=4||
     /Intel.*(?:UHD|HD Graphics)|Mali-(?:T\d+|G(?:31|51|52))\b|Adreno.*\b[45]\d\d\b/i.test(gpu)
   const fast=!mobile&&/GeForce RTX|Radeon RX [6-9][6-9]\d\d|Apple M\d+ (Max|Ultra)/i.test(gpu)
   const recommended=limited?'performance':fast?'high':'balanced'

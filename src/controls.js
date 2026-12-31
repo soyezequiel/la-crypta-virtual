@@ -315,11 +315,13 @@ export function controls(walker,viewer,go,views,sound,connect,recommended,destin
   }
   let startingKey,startingShift,resumeCrouched=false
   function pauseForWall(){
+    const fromVR=state.immersive
     const mobile=!touch.hidden,crouched=walker.crouchLocked
     pause()
     close()
     return ()=>{
       resumeCrouched=crouched
+      if(fromVR)return
       if(mobile)begin(true)
       else enter()
     }
@@ -351,6 +353,7 @@ export function controls(walker,viewer,go,views,sound,connect,recommended,destin
     recapture=false
     if(!state.active)return
     state.active=false;action.hidden=true
+    state.immersive?.end()
     syncKeyboardLock()
     sound.explore(false)
     touch.hidden=true;menu.hidden=false;$('#tip').hidden=true
@@ -360,6 +363,24 @@ export function controls(walker,viewer,go,views,sound,connect,recommended,destin
     state.labelPosition()
     state.refreshEntry?.()
     $('#enter span').textContent='Continuar'
+  }
+  state.beginVR=session=>{
+    clearTimeout(unlockTimer)
+    recapture=false
+    state.immersive=session
+    if(document.pointerLockElement)document.exitPointerLock()
+    begin(false)
+    hud.dataset.input='vr'
+  }
+  state.endVR=()=>{
+    state.immersive=null
+    pause()
+  }
+  state.xrPlaces=()=>stops.filter(([id,,,detail])=>!detail&&go.available(id))
+  state.xrGo=id=>{
+    if(!state.immersive||!go.available(id)||go(id)===false)return false
+    label(stopFor(id))
+    return true
   }
   state.labelPosition=()=>{
     const p=walker.camera.position
@@ -391,6 +412,7 @@ export function controls(walker,viewer,go,views,sound,connect,recommended,destin
   // release in a focused game should act like Escape.
   let unlockTimer,recapture=false
   function releaseInputs(){
+    if(state.immersive)return
     startingKey=startingShift=null
     clearTimeout(unlockTimer)
     if(!state.active)return
@@ -400,11 +422,13 @@ export function controls(walker,viewer,go,views,sound,connect,recommended,destin
     walker.crouchLocked=crouched
   }
   function focusGame(){
+    if(state.immersive)return
     if(!state.active||document.hidden||!document.hasFocus())return
     recapture=touch.hidden&&document.pointerLockElement!==canvas
     if(recapture)tip('Hacé clic para volver a mover la cámara')
   }
   document.addEventListener('pointerlockchange',()=>{
+    if(state.immersive)return
     clearTimeout(unlockTimer)
     if(document.pointerLockElement===canvas){
       recapture=false
