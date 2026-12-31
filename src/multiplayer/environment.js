@@ -56,7 +56,7 @@ export function environment(lab) {
     const playing=media.playing && !(position>=end) && (kind!=='stage'||layout.active)
     if (kind==='video') {
       sound.score.align(null)
-      if (playing && video.paused && !video.ended && !document.hidden && video.readyState!==1) pc.playLocal()
+      if (playing && video.paused && !video.ended && video.readyState!==1) pc.playLocal()
       if (!playing && !video.paused) video.pause()
       if (Number.isFinite(video.duration) && Math.abs(position-video.currentTime)>.35 && !video.seeking)
         video.currentTime=Math.min(video.duration,position)

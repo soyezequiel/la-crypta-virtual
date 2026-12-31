@@ -331,12 +331,17 @@ async function start(){
   // Let the browser sleep after convergence. Input and media events wake a single loop.
   // Hold the first frame until the graphics resources are ready. Network
   // callbacks and the initial camera placement can request a draw sooner.
-  let scheduled=true
+  let scheduled=true,animationFrame,backgroundTimer
+  function nextFrame(){
+    if(document.hidden&&!test){
+      backgroundTimer=setTimeout(()=>draw(performance.now()),50)
+    }else animationFrame=requestAnimationFrame(draw)
+  }
   function wake(){
     if(scheduled)return
     scheduled=true
     last=performance.now()
-    requestAnimationFrame(draw)
+    nextFrame()
   }
   walker.onInput=wake
   const wallBounds=fittings.find(({m})=>m.material.uniforms.art.value===ink)?.bounds
@@ -352,7 +357,6 @@ async function start(){
     window.addEventListener(type,wake)
   document.addEventListener('pointerlockchange',wake)
   $('#prefs').addEventListener('input',wake)
-  document.addEventListener('visibilitychange',()=>{if(!document.hidden){last=performance.now();viewer.resetView();wake()}})
   for(const type of ['play','playing','pause','ended','seeked','error'])pc.video.addEventListener(type,wake)
   window.crypta={plan,sound,table,play,bottles,mural,skyShow,cafe,pay,monument,doors,walker,go,views,viewer,camera,renderer,state,pc,layout,frames:0}
   const multiplayerTest=import.meta.env.MODE==='multiplayer-test' || import.meta.env.MODE==='multiplayer-local'
@@ -374,7 +378,8 @@ async function start(){
   let test
   function draw(now){
     if(test&&!test.step(now))return
-    if(test?.idle){requestAnimationFrame(draw);return}
+    if(test?.idle){nextFrame();return}
+    const background=document.hidden
     const probe=test?.probe
     const elapsed=(now-last)*.001
     const delta=Math.max(0,Math.min(.08,elapsed))
@@ -386,7 +391,7 @@ async function start(){
         doorChanged=true
         refreshPending=true
       }
-      if(refreshPending && (now-shadowTime>175||doors.list.every(d=>d.blocked||d.t===Number(d.open)))){
+      if(!background&&refreshPending && (now-shadowTime>175||doors.list.every(d=>d.blocked||d.t===Number(d.open)))){
         viewer.refreshShadows()
         shadowTime=now
         refreshPending=false
@@ -416,13 +421,19 @@ async function start(){
     sample.pickup=null
     const writing=mural.update(now,state.wallVisible())
     const streak=skyShow.update(now)
-    const reflectionChanged=viewer.mirrors.update(observer,window.crypta.multiplayer,now)
+    const reflectionChanged=!background&&viewer.mirrors.update(observer,window.crypta.multiplayer,now)
     const visitors = window.crypta.multiplayer?.frame?.(delta)
     const dynamic=pc.update(delta)||rolling||brewing||bottlesMoving||writing||streak||visitors||reflectionChanged
     const before=renderer.info.render.frame
     const changed=smoke.update(now,layout.active)
     const lidMoving=asados.update(delta)
     home.fireHeat.value=smoke.heat
+    // Keep simulation and multiplayer running while the browser withholds
+    // animation frames. The next visible frame redraws the scene.
+    if(background){
+      nextFrame()
+      return
+    }
     probe?.mark('world')
     window.crypta.tris=viewer.render(delta,cut,dynamic||trafficChanged||doorChanged||lidMoving,changed,pc.visible||cafe.steaming,probe)
     probe?.finish(renderer.info.render.frame!==before)
@@ -437,7 +448,7 @@ async function start(){
       walker.lift||walker.vz||walker.settling||refreshPending||doors.list.some(d=>!d.blocked&&d.t!==Number(d.open)))
     scheduled=Boolean(test||visitors||kicking||table.moving||boardChanging||streak||writing||brewing||bottlesMoving||moving||!viewer.settled||smoke.animating||pc.visible||lidMoving)
     measure?.(now,renderer.info.render.frame!==before,state.active&&scheduled,viewer)
-    if(scheduled)requestAnimationFrame(draw)
+    if(scheduled)nextFrame()
     else if(pendingTextures.size)flushTextures()
   }
   $('#progress').value=95
@@ -454,6 +465,16 @@ async function start(){
     test=frameTest(window.crypta)
     $('#loading').hidden=true
   }
+  document.addEventListener('visibilitychange',()=>{
+    cancelAnimationFrame(animationFrame)
+    clearTimeout(backgroundTimer)
+    if(!document.hidden){
+      cut=true
+      viewer.resetView()
+    }
+    if(scheduled)nextFrame()
+    else wake()
+  })
   scheduled=false
   wake()
 }

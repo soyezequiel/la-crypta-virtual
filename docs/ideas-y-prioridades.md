@@ -23,7 +23,7 @@ La primera entrega propuesta es la **mesa de ideas del patio** con una vista par
 - **Naranja** administra la casa, los roles, los modelos y las ideas.
 - **Gorila** puede asignar modelos a otras cuentas con su clave pública de Nostr. La gestión de asados, patrocinios y galería queda para las entregas correspondientes.
 - **Animales asignados.** La asignación habilita el modo constructor. Cada cambio firmado identifica los muebles que modifica. El editor avisa si alguien cambió una pieza del borrador antes de guardarlo.
-- **Micrófono.** Se abre por defecto en grupo con permiso del navegador. Una pulsación de `V` activa o silencia la voz. La entrada, la ganancia y el modo se conservan al recargar. El chat usa `T`.
+- **Micrófono.** Arranca apagado y el botón de voz se ilumina al entrar. Una pulsación de `V` activa o silencia la voz. El micrófono abierto sigue transmitiendo en segundo plano. La entrada y la ganancia se conservan al recargar. El chat usa `T`.
 - **Asientos.** Usá `Q` o el botón para sentarte y levantarte. Las plazas se comparten con los demás jugadores.
 - **Saludo.** Usá `1` para saludar y `2` para invitar a chocar las manos o aceptar. El movimiento incluye el torso, la cabeza y las manos.
 

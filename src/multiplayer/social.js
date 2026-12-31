@@ -30,7 +30,11 @@ export function social(lab) {
     settings.querySelector('summary').focus()
   }
   bar.id='talk'
-  bar.innerHTML=`<button type="button">Micrófono</button>
+  bar.innerHTML=`<button type="button" id="voice-action" aria-pressed="false">
+      <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="13" rx="3"/>
+        <path d="M5 10v2a7 7 0 0 0 14 0v-2m-7 9v3"/><path class="slash" d="M2 2l20 20"/></svg>
+      <span>Micrófono</span>
+    </button>
     <button type="button">T · Escribir</button>
     <small hidden id="chat-range" role="status"></small>
     <div hidden id="chat-editor">
@@ -40,12 +44,22 @@ export function social(lab) {
     </div>`
   document.body.append(bar)
   const [mic,chat,range,editor]=bar.children
+  const micLabel=mic.querySelector('span')
+  const touch=matchMedia('(pointer:coarse)').matches
+  let prompted=false
   const [field,send,close]=editor.children
-  let sendFailed=false
+  let sendFailed=false,entered=false
   const muted=new Set(), sources=new Map()
   life.add(sounds.stop)
   function notify(event,account=lab.identity.account) {
     sounds.play(event,event==='join'||event==='leave' ? soundModel(lab.admin,account) : undefined)
+  }
+  function announceEntrance(){
+    // Both the avatar assignment and the audio graph can arrive after login.
+    if(lab.loaded&&sound.audio&&!entered){
+      entered=true
+      notify('join')
+    }
   }
   function nearbyCue(peer,event) {
     if (muted.has(peer.account)) return
@@ -138,15 +152,23 @@ export function social(lab) {
     }
   }
   function update() {
-    const active=!!track && !document.hidden && state.active
+    announceEntrance()
+    const active=!!track && state.active
     if (!state.active && !editor.hidden) writing(false)
     const live=input.setLive(active && (mode.value==='open'||mode.value==='push'&&pressed))
     mic.classList.toggle('live',live)
     const level=live?Math.round((lab.voice?.local.level()||0)*20)*5:0
     mic.style.setProperty('--voice',level+'%')
-    const label=input.error?'Revisar micrófono':mode.value==='push'?(live?'Hablando':'V · Hablar'):
-      mode.value==='open'?(live?'V · Silenciar':'V · Esperando…'):'V · Activar'
-    if (mic.textContent!==label) mic.textContent=label
+    const shortcut=touch?'':'V · '
+    const label=input.error?'Revisar micrófono':mode.value==='push'?(live?'Hablando':shortcut+'Hablar'):
+      mode.value==='open'?(live?shortcut+'Silenciar':'Esperando permiso…'):shortcut+'Activar micrófono'
+    if (micLabel.textContent!==label) micLabel.textContent=label
+    if(mic.ariaPressed!==String(live))mic.ariaPressed=String(live)
+    if(!prompted&&state.active&&!document.hidden&&!lab.dialog.open){
+      prompted=true
+      if(mode.value==='off'&&!input.error)mic.classList.add('invite')
+    }
+    if(mode.value!=='off'||input.error)mic.classList.remove('invite')
     let nearby=0,ready=0
     for (const p of mesh.peers.values()) {
       // Keep the disabled output attached between push-to-talk turns. The
@@ -205,6 +227,7 @@ export function social(lab) {
     update()
   }
   mic.onclick=()=>{if (mode.value!=='push'||!track) speak()}
+  mic.onanimationend=()=>mic.classList.remove('invite')
   mic.onpointerdown=e=>{
     if (!track||mode.value!=='push') return
     mic.setPointerCapture(e.pointerId)
@@ -279,13 +302,8 @@ export function social(lab) {
     game.wake()
   }
   const roster=lab.updateMembers
-  let entered=false
   lab.updateMembers=()=>{
-    // Wait for signed avatar assignments before playing our own entrance.
-    if (lab.loaded && !entered) {
-      entered=true
-      notify('join')
-    }
+    announceEntrance()
     roster()
     panel.lastChild.replaceChildren()
     for (const p of mesh.peers.values()) {

@@ -1,4 +1,5 @@
-import {rack,settled} from '../billiards.js'
+import {Vector3} from 'three'
+import {nearTable,rack,settled} from '../billiards.js'
 import {advanceMatch,idleLimit,lobby,shooter} from './pool-rules.js'
 
 function playerName(name){
@@ -6,8 +7,75 @@ function playerName(name){
 }
 
 function impulse(v){
+  if(!Number.isFinite(v.vx)||!Number.isFinite(v.vy))return false
   const speed=Math.hypot(v.vx,v.vy)
-  return Number.isFinite(v.vx)&&Number.isFinite(v.vy)&&speed<=2.550001&&speed>=1.289999
+  return speed<=2.550001&&speed>=1.289999
+}
+
+// This preview travels only over WebRTC. The signed shot remains the sole
+// authority for starting the simulation, even if a preview arrives late.
+function shareAim(lab,table){
+  const {mesh,shared}=lab
+  const {log}=shared
+  const eye=new Vector3()
+  const samples=new Map()
+  let sent=null,lastSent=0,sequence=0
+  function available(){
+    return lab.loaded&&!lab.incomplete&&!table.moving&&!table.hidden&&!table.reset
+  }
+  function eligible(peer){
+    const game=table.match.game
+    return mesh.peers.get(peer.id)===peer&&!peer.limited&&peer.channel?.readyState==='open'&&
+      peer.pose&&!peer.pose.fellAt&&nearTable(eye.copy(peer.pose).applyMatrix4(table.inverse))&&
+      (game.phase==='open'||game.phase==='playing'&&shooter(game).key===peer.account)
+  }
+  function receive(peer,m){
+    if(!available()||!eligible(peer)||m.head!==log.head('pool')||m.generation!==lab.generation)return
+    const previous=samples.get(peer)
+    if(!Number.isSafeInteger(m.at)||!Number.isSafeInteger(m.seq)||m.seq<=(previous?.seq??0))return
+    const age=(lab.environment?.peerTime(peer.id)??Date.now())-m.at
+    if(age>1500||age< -600)return
+    const now=performance.now()
+    let shot
+    if(m.power!==0){
+      if(!impulse(m)||!Number.isInteger(m.power)||m.power<1||m.power>10)return
+      const {vx,vy,power}=m
+      // A stationary player's heartbeat must not take focus from someone
+      // adjusting a different shot in free practice.
+      shot=previous?.shot
+      if(!shot||shot.vx!==vx||shot.vy!==vy||shot.power!==power)shot={vx,vy,power,author:peer.id}
+    }
+    const changed=previous&&previous.shot===shot?previous.changed:now
+    samples.set(peer,{seq:m.seq,shot,seen:now,changed})
+  }
+  function tick(now){
+    const ready=available()
+    const shot=ready&&!table.match.blocked&&!lab.fall&&!globalThis.document?.hidden&&!lab.dialog?.open?table.aim.shot:null
+    if(shot!==sent||shot&&now-lastSent>=500){
+      mesh.broadcast({type:'pool-aim',seq:++sequence,at:Date.now(),generation:lab.generation,
+        head:log.head('pool'),power:0,...shot},!!shot&&!!sent&&shot!==sent)
+      sent=shot
+      lastSent=now
+    }
+    let latest
+    for(const [peer,sample] of samples){
+      if(!ready||!eligible(peer)||now-sample.seen>1500){
+        samples.delete(peer)
+        continue
+      }
+      if(sample.shot&&(!latest||sample.changed>latest.changed))latest=sample
+    }
+    if(table.match.preview!==latest?.shot){
+      table.match.preview=latest?.shot
+      shared.refresh()
+    }
+  }
+  function clear(){
+    samples.clear()
+    sent=null
+    table.match.preview=undefined
+  }
+  return {receive,tick,clear}
 }
 
 export function pool(lab){
@@ -78,6 +146,8 @@ export function pool(lab){
     display()
   }
   function write(value,_,event){
+    const aiming=table.match?.preview?.author
+    lab.poolAim?.clear()
     pending=null
     if(!event){
       game=lobby()
@@ -94,7 +164,9 @@ export function pool(lab){
         pending=state.game
         game=before.game
       }
-      table.play(before.balls,value,Math.max(0,now-value.at))
+      const age=Math.max(0,now-value.at)
+      if(aiming===event.pubkey&&!value.rack)table.aim.remoteStrike(age)
+      table.play(before.balls,value,age)
       if(pending&&!table.moving)return settle()
     }else table.restore(state.balls)
     display()
@@ -122,6 +194,7 @@ export function pool(lab){
       return game.phase!=='playing'||shooter(game).key!==account
     }
   }
+  if(table.aim)lab.poolAim=shareAim(lab,table)
   table.onShot=shot=>{
     if(lab.disconnecting)return false
     if(game.phase==='open')return log.commit('pool',{v:1,at:Date.now(),...shot})
@@ -129,6 +202,7 @@ export function pool(lab){
   }
   lab.lifecycle.add(()=>{
     clearTimeout(expiry)
+    delete lab.poolAim
     delete table.onShot
     delete table.match
     table.board?.refresh()

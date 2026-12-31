@@ -174,43 +174,40 @@ function meter(){
   return {mesh,place,pick,set}
 }
 
-export function poolAim(scene,home,table){
+function shotGuide(scene,home,table,name){
   const root=new T.Group()
+  root.name=name
   root.matrixAutoUpdate=false
   root.visible=false
-  const guide=projector(),cue=cueStick(home.night),gauge=meter()
-  root.add(guide.mesh,cue,gauge.mesh)
+  const guide=projector(),cue=cueStick(home.night)
+  root.add(guide.mesh,cue)
   root.traverse(part=>part.layers.set(1))
   scene.add(root)
   const axis=new T.Vector3(0,1,0),back=new T.Vector3(),towardEye=new T.Vector3()
-  let level=6,lastBalls,lastShot,stroke
-  function pullback(){
-    return .037+.013*level
-  }
-  function strike(){
+  let lastBalls,lastShot,stroke,pullback
+  function strike(age=0){
     if(root.visible&&cue.visible&&lastBalls){
-      stroke={start:performance.now(),white:lastBalls[0]}
+      stroke={start:performance.now()-age,white:lastBalls[0]}
     }
   }
-  function update(target,eye){
-    if(!target){
+  function update(shot,eye){
+    if(!shot){
       const elapsed=stroke?performance.now()-stroke.start:Infinity
       root.visible=table.moving&&!table.hidden&&elapsed<190
       if(root.visible){
-        guide.mesh.visible=gauge.mesh.visible=false
+        guide.mesh.visible=false
         const follow=Math.min(1,elapsed/55)
-        const distance=pullback()*(1-follow)**2+.35*(elapsed/190)**2
+        const distance=pullback*(1-follow)**2+.35*(elapsed/190)**2
         cue.position.copy(stroke.white).addScaledVector(back,distance)
       }else stroke=null
-      lastBalls=null
+      lastBalls=lastShot=null
       return
     }
     stroke=null
-    root.visible=guide.mesh.visible=gauge.mesh.visible=true
+    root.visible=guide.mesh.visible=true
     root.matrix.copy(table.inverse).invert()
     root.matrixWorldNeedsUpdate=true
-    gauge.place(eye)
-    const balls=table.balls,shot=cueShot(balls,target,level)
+    const balls=table.balls
     const white=balls[0]
     const changed=balls!==lastBalls||lastShot.vx!==shot.vx||lastShot.vy!==shot.vy
     if(changed){
@@ -220,15 +217,35 @@ export function poolAim(scene,home,table){
       back.set(-shot.vx,-shot.vy,0).normalize()
       back.z=.19
       back.normalize()
-      cue.position.copy(white).addScaledVector(back,pullback())
+      pullback=.037+.013*shot.power
+      cue.position.copy(white).addScaledVector(back,pullback)
       cue.quaternion.setFromUnitVectors(axis,back)
     }
-    towardEye.subVectors(eye,white).setZ(0).normalize()
-    cue.visible=back.dot(towardEye)>.6
+    // Spectators see the cue from the side and from across the table.
+    cue.visible=!eye||back.dot(towardEye.subVectors(eye,white).setZ(0).normalize())>.6
+  }
+  return {root,update,strike,get shot(){return lastBalls===table.balls?lastShot:null}}
+}
+
+export function poolAim(scene,home,table){
+  const local=shotGuide(scene,home,table,'Puntería local')
+  const remote=shotGuide(scene,home,table,'Puntería compartida')
+  const gauge=meter()
+  gauge.mesh.layers.set(1)
+  local.root.add(gauge.mesh)
+  let level=6
+  function update(target,eye){
+    gauge.mesh.visible=!!target
+    if(target)gauge.place(eye)
+    const shot=target?{...cueShot(table.balls,target,level),power:level}:null
+    local.update(shot,eye)
+    const shared=table.match?.preview
+    remote.update(!table.hidden&&!table.moving&&shared?shared:null)
   }
   return {
-    update,strike,
-    pick:ray=>root.visible?gauge.pick(ray):undefined,
+    update,strike:local.strike,remoteStrike:remote.strike,
+    get shot(){return local.shot},
+    pick:ray=>gauge.mesh.visible?gauge.pick(ray):undefined,
     get power(){return level},
     set power(value){
       const next=T.MathUtils.clamp(value,1,10)

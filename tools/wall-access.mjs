@@ -90,7 +90,7 @@ for(const mobile of [false,true])await scene({mobile},async page=>{
     await page.evaluate(()=>window.dispatchEvent(new Event('blur')))
     await page.keyboard.up('e')
     await page.waitForTimeout(650)
-    assert(await page.evaluate(()=>!crypta.mural.active&&!crypta.state.active&&document.querySelector('#wall-dock').hidden))
+    assert(await page.evaluate(()=>!crypta.mural.active&&crypta.state.active&&document.querySelector('#wall-dock').hidden))
   }
   console.log(mobile?'Touch':'Desktop','wall access, cancellation, toolbar and return OK')
 })

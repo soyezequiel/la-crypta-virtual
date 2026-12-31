@@ -15,15 +15,14 @@ export function microphone(sound) {
   const unsupported=!window.isSecureContext?'Abrí La Crypta por HTTPS para usar el micrófono.':
     !media?.getUserMedia||!window.AudioContext?'Probá con un navegador actualizado que admita el micrófono.':''
   let selected='',capture,testing=false,pending=false,error='',request=0,scan=0,frame,changed
-  let privateContext,preferred='open'
+  let privateContext
   try {
     const saved=JSON.parse(localStorage.getItem(key))
     if (typeof saved?.device==='string') selected=saved.device
     if (Number.isFinite(saved?.gain)) gain.value=saved.gain
-    if (['off','muted','push','open'].includes(saved?.mode)) preferred=saved.mode
   } catch {}
   function save() {
-    try {localStorage.setItem(key,JSON.stringify({device:selected,gain:+gain.value,mode:preferred}))} catch {}
+    try {localStorage.setItem(key,JSON.stringify({device:selected,gain:+gain.value}))} catch {}
   }
   function applyGain() {
     $('micPercent').textContent=gain.value+'%'
@@ -195,12 +194,11 @@ export function microphone(sound) {
     } else stopTest()
   }
   media?.addEventListener?.('devicechange',()=>{if (panel.open) devices()})
-  document.addEventListener('visibilitychange',()=>{if (document.hidden) stopTest()})
   window.addEventListener('pagehide',stopTest)
   function setMode(value) {
     if (!changed||!['off','muted','push','open'].includes(value)) return
     testing=false
-    mode.value=preferred=value
+    mode.value=value
     save()
     return restart()
   }
@@ -211,11 +209,11 @@ export function microphone(sound) {
     get info(){return error||$('micSource').textContent},
     get error(){return error},
     get mode(){return mode.value},
-    get preferred(){return preferred},
     attach(notify) {
       changed=notify
       mode.parentElement.hidden=false
-      mode.value=preferred
+      // A saved or restored visit always needs a fresh decision to transmit.
+      mode.value='off'
       restart()
       return ()=>{
         changed=null
@@ -231,8 +229,7 @@ export function microphone(sound) {
     toggleMute() {
       const next=mode.value==='open'?'muted':'open'
       if (!capture||testing) return setMode(next)
-      mode.value=preferred=next
-      save()
+      mode.value=next
       render()
     },
     // Only the processed track can go to WebRTC. Testing never enables it.

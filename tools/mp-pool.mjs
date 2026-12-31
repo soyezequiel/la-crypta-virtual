@@ -1,5 +1,6 @@
 import {beginSession} from '../src/multiplayer/session.js'
 import assert from 'node:assert/strict'
+import {Matrix4} from 'three'
 import {generateSecretKey,finalizeEvent} from 'nostr-tools/pure'
 import {authorize} from '../src/multiplayer/identity.js'
 import {poolTable,rack,settled} from '../src/billiards.js'
@@ -13,10 +14,12 @@ async function client(){
   const key=generateSecretKey()
   const identity=await authorize(topic,{signEvent:event=>finalizeEvent(event,key)})
   const table=poolTable({clock:()=>time})
+  table.inverse=new Matrix4()
+  table.aim={shot:null,remoteStrike(){}}
   const game={table,doors:{list:[]},bottles:{chairs:[]},viewer:{resetView(){}},wake(){}}
   const messages=[]
   const lab={topic,identity,game,generation:'initial',messages,table,
-    mesh:{broadcast:m=>messages.push(m),publish(){}},
+    mesh:{peers:new Map(),broadcast:m=>messages.push(m),publish(){}},
     ids:new Map(),objects:new Map([['pool',table]]),status(){},trace(){}}
   beginSession(lab)
   share(lab)
@@ -111,8 +114,38 @@ try{
   assert.equal(a.table.balls[8].y,5.638)
   assert(!b.table.shoot(target))
   assert(!b.table.match.act('reset'))
+  const peer={id:a.identity.session,account:a.identity.account,channel:{readyState:'open'},
+    pose:{x:1.32,y:5.638,z:4.67}}
+  b.mesh.peers.set(peer.id,peer)
+  const packet={type:'pool-aim',generation:b.generation,head:b.shared.log.head('pool'),
+    at:Date.now(),seq:2,power:6,vx:-1.99,vy:0}
+  function preview(change={}){
+    b.message(peer,{...packet,...change})
+    b.poolAim.tick(performance.now())
+    return b.table.match.preview
+  }
+  for(const invalid of [{head:null},{generation:'other'},{power:11},{vx:NaN},{at:0}])
+    assert.equal(preview(invalid),undefined)
+  peer.account=b.identity.account
+  assert.equal(preview(),undefined)
+  peer.account=a.identity.account
+  assert.equal(preview().author,peer.id)
+  assert.equal(preview({seq:1,power:0}).power,6)
+  assert.equal(preview({seq:3,power:0}),undefined)
+  assert.equal(preview(),undefined)
+  assert.equal(preview({seq:4}).power,6)
+  b.poolAim.tick(performance.now()+1600)
+  assert.equal(b.table.match.preview,undefined)
+  assert.equal(preview({seq:5}).power,6)
+  peer.pose.x=8
+  b.poolAim.tick(performance.now())
+  assert.equal(b.table.match.preview,undefined)
+  peer.pose.x=1.32
+  assert.equal(preview({seq:6}).power,6)
+  assert.equal(b.shared.log.head('pool'),packet.head)
   assert(a.table.shoot({x:2.894,y:5.638}))
   b.event(a.messages.at(-1).event)
+  assert.equal(b.table.match.preview,undefined)
   for(const l of [a,b])finish(l)
   assert.deepEqual(a.table.match.game,b.table.match.game)
   const late=await client()

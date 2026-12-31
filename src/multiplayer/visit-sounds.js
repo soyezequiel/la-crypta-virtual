@@ -78,7 +78,7 @@ export function visitSounds(sound) {
       {budget:voiceBudget(6),maxLate:1.5})
   }
   function play(event,model,testing=false) {
-    if (document.hidden || !enabled.checked || !+volume.value || !testing && !options[event].checked) return
+    if (!enabled.checked || !+volume.value || !testing && !options[event].checked) return
     prepare()
     if (!bank) return
     function emit(id,level,opts) {

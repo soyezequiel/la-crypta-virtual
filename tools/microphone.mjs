@@ -86,14 +86,38 @@ try {
   await signal()
   await page.click('#join')
   assert(await page.evaluate(()=>inputs.at(-1).readyState==='ended'))
+  const beforeJoin=await page.evaluate(()=>inputs.length)
   await page.click('#simulate')
   await page.waitForFunction(()=>crypta.state.active)
+  await page.waitForSelector('#voice-action.invite')
+  assert.equal(await page.inputValue('#voice'),'off')
+  assert.equal(await page.evaluate(()=>inputs.length),beforeJoin)
+  await page.keyboard.press('v')
   await page.waitForFunction(()=>crypta.multiplayer.voice.track?.enabled)
   assert.equal(await page.inputValue('#voice'),'open')
+  assert.equal(await page.getAttribute('#voice-action','aria-pressed'),'true')
+  assert(!await page.isVisible('#voice-action.invite'))
+  const start=await page.evaluate(()=>{
+    const {sound,table}=crypta
+    window.dispatchEvent(new Event('blur'))
+    Object.defineProperty(document,'hidden',{value:true,configurable:true})
+    document.dispatchEvent(new Event('visibilitychange'))
+    table.shoot({x:3.565,y:5.336},1)
+    return {clock:sound.audio.ctx.currentTime,x:table.balls[0].x}
+  })
+  await page.waitForFunction(({clock,x})=>crypta.sound.audio.ctx.currentTime>clock+.35&&
+    crypta.table.balls[0].x!==x,start,{polling:50,timeout:4000})
+  assert(await page.evaluate(()=>crypta.state.active&&crypta.multiplayer.voice.track.enabled&&
+    crypta.sound.audio.ctx.state==='running'&&document.querySelector('#menu').hidden))
+  await page.evaluate(()=>{
+    delete document.hidden
+    document.dispatchEvent(new Event('visibilitychange'))
+  })
   await page.keyboard.press('v')
   assert(await page.evaluate(()=>!crypta.multiplayer.voice.track.enabled&&!inputs.at(-1).enabled))
+  await page.evaluate(()=>localStorage.setItem('crypta.audio.microphone',JSON.stringify({mode:'open',gain:150})))
   await page.reload()
-  await page.waitForFunction(()=>window.crypta?.multiplayer?.identity&&document.querySelector('#voice')?.value==='muted',null,{timeout:90000})
+  await page.waitForFunction(()=>window.crypta?.multiplayer?.identity&&document.querySelector('#voice')?.value==='off',null,{timeout:90000})
   assert.equal(await page.evaluate(()=>inputs.length),0)
   await page.click('#enter')
   await page.click('#talk button:first-child')

@@ -1,4 +1,5 @@
 import {Raycaster,Vector3,Ray} from 'three'
+import {nearTable} from './billiards.js'
 
 export function playthings(camera,table,smoke,home,layout,sound,viewer,wake,cafe,futbol){
   const ray=new Raycaster(),point=new Vector3(),ndc={x:0,y:0}
@@ -17,7 +18,7 @@ export function playthings(camera,table,smoke,home,layout,sound,viewer,wake,cafe
     const p=camera.position
     eye.copy(p)
     if(table.inverse)eye.applyMatrix4(table.inverse)
-    const pool=!table.hidden&&eye.z>4.05&&eye.z<5.48&&eye.x>1.19&&eye.x<5.79&&eye.y>3.91&&eye.y<8.1
+    const pool=!table.hidden&&nearTable(eye)
     const nearFire=layout.active&&!smoke.hidden&&p.distanceToSquared(coals)<5.3
     const nearSign=p.distanceToSquared(sign)<8.6
     const nearWash=p.distanceToSquared(washer)<4.4&&p.x>6.5&&p.y>12.46

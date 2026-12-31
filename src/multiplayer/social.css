@@ -1,3 +1,17 @@
+#talk #voice-action {gap:7px}
+#voice-action svg {width:17px;height:17px;flex:none}
+#voice-action.live .slash {display:none}
+#talk #voice-action.invite {animation:mic-invite 1.25s ease-out .55s 2}
+@keyframes mic-invite {
+  20% {background:#ffce8b;color:#241c14;border-color:#ffe1b4;box-shadow:0 0 0 0 #ffbe6480}
+  70% {box-shadow:0 0 0 9px #ffbe6400}
+}
+@media (prefers-reduced-motion:reduce) {
+  #talk #voice-action.invite {animation:none;color:#ffce8b;border-color:#ffce8b}
+}
+@media (pointer:coarse) {
+  #talk #voice-action {min-height:44px}
+}
 #talk:has(#chat-editor:not([hidden])) {width:min(90vw,410px);align-items:center}
 #chat-range {
   flex:1;color:#ffdfab;background:#19140ef2;border-radius:16px;

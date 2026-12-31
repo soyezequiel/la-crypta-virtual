@@ -347,6 +347,8 @@ export function controls(walker,viewer,go,views,sound,connect,recommended,destin
     }
   }
   function pause(){
+    clearTimeout(unlockTimer)
+    recapture=false
     if(!state.active)return
     state.active=false;action.hidden=true
     syncKeyboardLock()
@@ -385,9 +387,46 @@ export function controls(walker,viewer,go,views,sound,connect,recommended,destin
     if(!$('#prefs').hidden||!$('#rooms').hidden)close()
     else if(!input.point(e))enter(e)
   }
-  document.addEventListener('pointerlockchange',()=>document.pointerLockElement===canvas?begin(false):pause())
-  window.addEventListener('blur',()=>{startingKey=startingShift=null;pause()})
-  document.addEventListener('visibilitychange',()=>{if(document.hidden)pause()})
+  // Browsers may release pointer lock just before switching tabs. Only a
+  // release in a focused game should act like Escape.
+  let unlockTimer,recapture=false
+  function releaseInputs(){
+    startingKey=startingShift=null
+    clearTimeout(unlockTimer)
+    if(!state.active)return
+    recapture=touch.hidden
+    const crouched=walker.crouchLocked
+    resetInput()
+    walker.crouchLocked=crouched
+  }
+  function focusGame(){
+    if(!state.active||document.hidden||!document.hasFocus())return
+    recapture=touch.hidden&&document.pointerLockElement!==canvas
+    if(recapture)tip('Hacé clic para volver a mover la cámara')
+  }
+  document.addEventListener('pointerlockchange',()=>{
+    clearTimeout(unlockTimer)
+    if(document.pointerLockElement===canvas){
+      recapture=false
+      if(!state.active)begin(false)
+      else{
+        mouseSettlesAt=performance.now()+captureGraceMs
+        syncKeyboardLock()
+      }
+    }else if(state.active&&touch.hidden){
+      if(document.hidden||!document.hasFocus())releaseInputs()
+      else if(!recapture)unlockTimer=setTimeout(()=>{
+        if(document.hidden||!document.hasFocus())releaseInputs()
+        else pause()
+      },80)
+    }
+  })
+  window.addEventListener('blur',releaseInputs)
+  window.addEventListener('focus',focusGame)
+  document.addEventListener('visibilitychange',()=>document.hidden?releaseInputs():focusGame())
+  canvas.addEventListener('click',event=>{
+    if(recapture&&state.active&&touch.hidden&&!input.modal()&&!document.pointerLockElement)enter(event)
+  })
   window.addEventListener('resize',()=>{
     if(!state.active)return
     if(!touch.hidden)resetInput()

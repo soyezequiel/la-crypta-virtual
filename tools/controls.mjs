@@ -32,6 +32,20 @@ try{
  await k.press('Escape')
  await p.click('#enter')
  await wait(()=>crypta.state.active)
+ await p.evaluate(()=>{
+   Object.defineProperty(document,'hidden',{value:true,configurable:true})
+   document.dispatchEvent(new Event('visibilitychange'))
+   document.exitPointerLock()
+ })
+ await wait(()=>!document.pointerLockElement)
+ await p.evaluate(()=>{
+   delete document.hidden
+   document.dispatchEvent(new Event('visibilitychange'))
+ })
+ assert(await p.evaluate(()=>crypta.state.active&&document.querySelector('#menu').hidden))
+ await p.mouse.click(683,384)
+ await wait(()=>document.pointerLockElement===document.querySelector('#world'))
+ assert(await p.evaluate(()=>crypta.state.active&&!crypta.bottles.held))
  await p.evaluate(()=>{window.jar=crypta.bottles.items.find(b=>b.name==='Frasco')})
  await k.press('e')
  await wait(()=>crypta.bottles.held===jar&&jar.velocity.length()<.01&&jar.group.position.distanceTo(crypta.camera.position)<.65)

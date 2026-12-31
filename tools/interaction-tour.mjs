@@ -102,8 +102,9 @@ for(const mobile of [false,true])await scene({dir,mobile},async page=>{
   key('KeyF')
   window.dispatchEvent(new Event('blur'))
   window.dispatchEvent(new KeyboardEvent('keyup',{code:'KeyF'}))
-  const cancelled=!state.active&&bottles.held===jar
+  const cancelled=state.active&&bottles.held===jar&&!bottles.chargeSource
   key('KeyR')
+  document.querySelector('#pause').click()
   // Competing detectors at the same camera position, no external dialog.
   const calls=[]
   mural.target=()=>true

@@ -34,7 +34,6 @@ export function share(lab) {
   // Network timers can keep firing while the entire renderer is suspended.
   let frameNumber=0
   function progress(now=performance.now()) {
-    if (globalThis.document?.hidden) return false
     frameNumber++
     let moving=false
     for (const [id,lease] of leases) {
@@ -201,6 +200,7 @@ export function share(lab) {
   lab.resync = () => mesh.broadcast({type:'resync'})
   lab.left = peer=>{releasePeer(peer);lab.peerLeft?.(peer)}
   lab.message = (peer,m)=>{
+    if (m.type==='pool-aim') return lab.poolAim?.receive(peer,m)
     if (m.type==='clock' || m.type==='time') return lab.clockMessage?.(peer,m)
     if (m.type === 'resync') return send(peer)
     if (m.type === 'change') {
@@ -211,6 +211,7 @@ export function share(lab) {
   let nextInspection=0
   const timer = setInterval(()=>{
     const now=performance.now()
+    lab.poolAim?.tick(now)
     if (now>=nextInspection) {
       lab.inspectWorld?.()
       nextInspection=now+80

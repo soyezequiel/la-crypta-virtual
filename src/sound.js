@@ -84,7 +84,9 @@ export function soundscape(walker,night,onTraffic,refresh){
     outdoors.play('fire',coals,.32,{loop:true,priority:10})
     outdoors.play('flame',flames,.55,{loop:true,priority:10})
     setInterval(update,50)
-    document.addEventListener('visibilitychange',()=>document.hidden?ctx.suspend():ctx.resume())
+    document.addEventListener('visibilitychange',()=>{
+      if(!document.hidden&&ctx.state!=='running')ctx.resume().catch(()=>{})
+    })
   }
   function moveVideo(center,angle,hidden){
     if(!media)return

@@ -193,8 +193,7 @@ export function mount(lab) {
   button.onclick = () => {
     if (dialog.open || pageLeft) return
     lab.game.state.microphone.stopTest()
-    find('#voice-notice').textContent=lab.game.state.microphone.preferred==='open'
-      ?'Si das permiso, quienes estén cerca podrán oírte. Usá V para silenciarte.':''
+    find('#voice-notice').textContent='Entrás con el micrófono apagado. Si lo activás, seguís transmitiendo al cambiar de pestaña.'
     if (!lab.identity) accessOptions()
     const stored=lab.identity && readVisit(storageKey)===activeVisit?.record
     notice(lab.identity ? (stored?'':'Esta visita no se recuperará al recargar.') :
