@@ -3,14 +3,15 @@ import {createReadStream} from 'node:fs'
 import {readdir,stat} from 'node:fs/promises'
 import {join,extname,relative,sep} from 'node:path'
 import {randomBytes} from 'node:crypto'
+import {attachments} from './store.mjs'
 import {pipeline} from 'node:stream/promises'
 
 const types={'.js':'text/javascript','.css':'text/css','.json':'application/json','.html':'text/html',
   '.jpg':'image/jpeg','.webp':'image/webp','.svg':'image/svg+xml','.png':'image/png','.webm':'audio/webm',
-  '.mp4':'video/mp4','.wasm':'application/wasm','.woff2':'font/woff2','.ogg':'audio/ogg','.mp3':'audio/mpeg'}
+  '.mp4':'video/mp4','.wasm':'application/wasm','.woff2':'font/woff2','.ogg':'audio/ogg','.mp3':'audio/mpeg','.wav':'audio/wav','.m4a':'audio/mp4'}
 async function send(req,res,path){
   const {size}=await stat(path)
-  res.setHeader('Content-Type',path.endsWith('.video.webm')?'video/webm':types[extname(path)]||'application/octet-stream')
+  res.setHeader('Content-Type',/\.(video|before)\.webm$/.test(path)?'video/webm':types[extname(path).toLowerCase()]||'application/octet-stream')
   const range=/^bytes=(\d+)-(\d*)$/.exec(req.headers.range)
   const start=range?+range[1]:0,end=range?.[2]?Math.min(size-1,+range[2]):size-1
   if(start>end){res.writeHead(416);res.end();return}
@@ -25,12 +26,14 @@ async function send(req,res,path){
 }
 async function parse(req){
   const headers=req.headers
-  if(!/^multipart\/form-data;/.test(headers['content-type'])||!(Number(headers['content-length'])<=56e6))
+  if(!/^multipart\/form-data;/.test(headers['content-type'])||!(Number(headers['content-length'])<=112e6))
     throw Object.assign(Error('Tamaño o formato inválido'),{status:413})
   const form=await new Request('http://localhost/',{method:'POST',headers,body:req,duplex:'half'}).formData()
   const file=async name=>form.has(name)?Buffer.from(await form.get(name).arrayBuffer()):undefined
   const data=form.get('data')
-  return {id:form.get('id'),status:form.get('status'),text:form.get('text')||'',
+  const extras={}
+  for(const key of Object.keys(attachments))if(form.has(key))extras[key]=await file(key)
+  return {extras,id:form.get('id'),status:form.get('status'),text:form.get('text')||'',
     data:data?JSON.parse(data):null,image:await file('image'),audio:await file('audio'),video:await file('video'),
     audioFromVideo:form.get('audioFromVideo')==='1'}
 }
@@ -65,10 +68,11 @@ export async function serve({site,store,version,port=5196}){
       }
       if(req.headers.authorization!=='Bearer '+key||(!read&&req.headers.origin!==origin))return fail(403)
       if(path==='/notes'){
+        if(req.method==='HEAD'){res.setHeader('Content-Type','application/json');return res.end()}
         if(read)return json(await store.all())
         if(req.method==='POST')return json(await store.save({...await parse(req),version}))
       }
-      const match=/^\/notes\/(\d{3,10})\/(\d{1,6})\.(json|jpg|webm|video\.webm|retry)$/.exec(path)
+      const match=/^\/notes\/(\d{3,10})\/(\d{1,6})\.(json|jpg|webm|(?:video|before|game|mix)\.webm|(?:clean|objects|depth|collision)\.jpg|retry)$/.exec(path)
       if(match){
         const [,id,index,ext]=match
         if(ext==='retry'&&req.method==='POST'){await store.retry(id,+index);return json(true)}

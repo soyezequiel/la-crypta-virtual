@@ -4,7 +4,14 @@ import * as T from 'three'
 const spots=[[4.152,5.471],[4.232,5.862],[2.648,5.961],[2.628,5.767],
   [2.764,6.018],[3.565,5.336],[2.996,5.324]]
 const radius=.029, bed=3.856, height=bed+radius
-const pockets=[2.352,3.418,4.484].flatMap(x=>[5.087,6.189].map(y=>({x,y})))
+export const pockets=[2.352,3.418,4.484].flatMap(x=>[5.087,6.189].map(y=>({x,y})))
+const netBottom=3.60+radius, netTop=3.833
+
+// Keep the mouth coordinates and the signed 350 ms pocket marker for replays.
+// Old snapshots continued the free fall through the bottom of the net.
+function copyBalls(initial){
+  return initial.map(b=>({...b,z:b.fall?Math.max(netBottom,b.z):b.z}))
+}
 
 export function nearTable(eye){
   return eye.z>3.84&&eye.z<5.65&&eye.x>1.19&&eye.x<5.79&&eye.y>3.91&&eye.y<8.1
@@ -54,7 +61,7 @@ function step(balls,hit,record){
   for(const [i,b] of balls.entries()){
     if(b.fall){
       b.fall=Math.min(.35,b.fall+h)
-      b.z=height-4.9*b.fall*b.fall
+      b.z=Math.max(netBottom,height-4.9*b.fall*b.fall)
       continue
     }
     b.x+=h*b.vx;b.y+=h*b.vy
@@ -101,10 +108,10 @@ function step(balls,hit,record){
   return balls.some(b=>b.vx||b.vy||b.fall&&b.fall<.35)
 }
 
-function simulation(initial,shot,record){
-  const balls=shot.rack?rack():initial.map(b=>({...b}))
+function simulation(initial,shot,record,index=0){
+  const balls=shot.rack?rack():copyBalls(initial)
   let tick=0,moving=!shot.rack
-  if(moving)Object.assign(balls[0],{vx:shot.vx,vy:shot.vy})
+  if(moving)Object.assign(balls[index],{vx:shot.vx,vy:shot.vy})
   return {
     balls,
     get moving(){return moving},
@@ -160,18 +167,80 @@ export function predictShot(balls,shot){
 }
 
 export function poolTable({clock=()=>performance.now(),sync=silent,hit=silent,roll}={}){
-  let balls=rack(),play=null,start=0
+  let balls=rack(),play=null,start=0,free=null
+  const point=new T.Vector3()
+  function flight(now){
+    const {ball,index,home,velocity}=free
+    const dt=Math.min(2,(now-start)/1000)
+    ball.x+=velocity.x*dt
+    ball.y+=velocity.y*dt
+    ball.z+=velocity.z*dt-4.905*dt*dt
+    velocity.z-=9.81*dt
+    start=now
+    if(ball.z>height)return
+    if(ball.x<2.32||ball.x>4.52||ball.y<5.05||ball.y>6.23){
+      // A stray ball drops to the floor before returning to its last spot.
+      if(ball.z>3.045)return
+      Object.assign(ball,home)
+    }else{
+      ball.z=height
+      hit('resin',ball,Math.abs(velocity.z))
+      const mouth=pockets.find(p=>Math.hypot(ball.x-p.x,ball.y-p.y)<.081)
+      if(mouth){
+        Object.assign(ball,mouth,{fall:h})
+        velocity.setScalar(0)
+        hit('pocket',ball,.4)
+      }else{
+        ball.x=T.MathUtils.clamp(ball.x,2.4,4.436)
+        ball.y=T.MathUtils.clamp(ball.y,5.142,6.134)
+      }
+      play=simulation(balls,{vx:velocity.x,vy:velocity.y},null,index)
+      balls=play.balls
+    }
+    free=null
+  }
   sync(balls)
   return {
     get balls(){return balls},
-    get moving(){return !!play?.moving},
+    get moving(){return !!free||!!play?.moving},
+    grabBall(hand){
+      if(this.hidden||this.moving||this.match&&this.match.game.phase!=='open')return
+      const local=()=>point.set(hand.side==='left'?.052:-.052,0,-.029)
+        .applyQuaternion(hand.quaternion).add(hand.position).applyMatrix4(this.inverse)
+      local()
+      let index=-1,nearest=.107
+      for(const [i,b] of balls.entries()){
+        if(b.fall)continue
+        const d=point.distanceTo(b)
+        if(d<nearest){index=i;nearest=d}
+      }
+      if(index<0)return
+      play=null
+      const ball=balls[index],grip=free={index,ball,home:{...ball}}
+      return {
+        heldBody:{handheld:true,r:radius},
+        move:()=>{
+          if(free!==grip)return
+          const {x,y,z}=local()
+          Object.assign(ball,{x,y,z:Math.max(z,height)})
+          sync(balls)
+        },
+        release:moving=>{
+          if(free!==grip)return
+          grip.velocity=new T.Vector3()
+          if(moving)grip.velocity.copy(hand.velocity).applyMatrix3(new T.Matrix3().setFromMatrix4(this.inverse)).clampLength(0,2.55)
+          start=clock()
+        }
+      }
+    },
     get reset(){return balls[0].fall>0||balls.slice(1).every(b=>b.fall)},
     restore(initial){
-      play=null
-      balls=initial.map(b=>({...b}))
+      free=play=null
+      balls=copyBalls(initial)
       sync(balls)
     },
     play(initial,shot,age=0){
+      free=null
       play=simulation(initial,shot)
       start=clock()-age
       balls=play.balls
@@ -189,7 +258,10 @@ export function poolTable({clock=()=>performance.now(),sync=silent,hit=silent,ro
     },
     update(){
       if(!this.moving)return false
-      play.run(clock()-start,hit,roll)
+      if(free){
+        if(!free.velocity)return false
+        flight(clock())
+      }else play.run(clock()-start,hit,roll)
       sync(balls)
       if(!this.moving)this.match?.settle()
       return true
@@ -198,6 +270,11 @@ export function poolTable({clock=()=>performance.now(),sync=silent,hit=silent,ro
 }
 
 export function billiards(scene,home,kit,sound){
+  for(const {x,y} of pockets){
+    const lining=[[.06,0],[.06,.188],[.061,.202],[.058,.204],[.055,.19],[.054,0]]
+    kit.add(new T.LatheGeometry(lining.map(([r,h])=>new T.Vector2(r,h)),32).rotateX(Math.PI/2),[x,y,3.70],0x291912)
+    kit.add(new T.TorusGeometry(.059,.002,6,32),[x,y,3.904],0xb17544)
+  }
   // Rest the cue on the far rail, clear of the ball paths.
   kit.rod([2.72,4.98,3.913],[3.11,4.98,3.913],.014,0x45241a)
   kit.rod([3.11,4.98,3.913],[4.12,4.98,3.913],.009,0xc99d65)
@@ -249,6 +326,8 @@ export function billiards(scene,home,kit,sound){
   }
   const matrix=new T.Matrix4(),axis=new T.Vector3(),turn=new T.Quaternion()
   const rolls=Array.from({length:16},()=>new T.Quaternion())
+  const stacks=new Uint8Array(pockets.length)
+  const caught=[]
   const colors=[0xfff5dc,0xffc122,0x2460d1,0xee3325,0x6934b2,0xff7323,0x00875e,0x932742,0x10121a]
   let count=0
   const transform=new T.Matrix4(),inverse=home.poolInverse
@@ -256,7 +335,7 @@ export function billiards(scene,home,kit,sound){
     const {x,y,z}=new T.Vector3(b.x,b.y,b.z).applyMatrix4(transform)
     return {...b,x,y,z}
   }
-  function sync(balls){
+  function sync(balls,quiet=false){
     if(count!==balls.length){
       count=mesh.count=shade.count=balls.length
       for(let i=0;i<count;i++){
@@ -266,11 +345,26 @@ export function billiards(scene,home,kit,sound){
       }
       mesh.instanceColor.needsUpdate=true
     }
-    sound.roll(balls.map(world))
+    mesh.frustumCulled=!balls.some(b=>!b.fall&&b.z!==height)
+    if(!quiet)sound.roll(balls.map(world))
+    // Keep the order of entry even when the next ball has a lower number.
+    for(let i=caught.length-1;i>=0;i--)if(!balls[caught[i]]?.fall)caught.splice(i,1)
+    for(let i=0;i<count;i++)if(balls[i].fall&&!caught.includes(i))caught.push(i)
+    stacks.fill(0)
     for(const [i,b] of balls.entries()){
-      matrix.makeRotationFromQuaternion(rolls[i]).setPosition(b.x,b.y,b.z)
-      mesh.setMatrixAt(i,matrix)
-      shade.setMatrixAt(i,matrix.makeTranslation(b.x,b.y,b.fall?3.4:bed+.001))
+      if(!b.fall)mesh.setMatrixAt(i,matrix.makeRotationFromQuaternion(rolls[i]).setPosition(b.x,b.y,b.z))
+      shade.setMatrixAt(i,b.fall||b.z>height+.01||b.z<bed?matrix.makeScale(0,0,0):matrix.makeTranslation(b.x,b.y,bed+.001))
+    }
+    // The six linen bags curve away from the felt under the wooden rail.
+    // Stack inside the bag and retire excess balls once it is full.
+    for(const i of caught){
+      const b=balls[i],index=pockets.findIndex(p=>p.x===b.x&&p.y===b.y)
+      const slot=index<0?0:stacks[index]++
+      const z=Math.max(b.z,netBottom+2*radius*slot)
+      const depth=T.MathUtils.clamp((netTop-z)/(netTop-3.60),0,1)
+      const offset=(.103+.051*Math.sin(Math.PI*depth))*T.MathUtils.smoothstep(3.742-z,0,.084)
+      const y=b.y+(b.y>5.638?offset:-offset)
+      mesh.setMatrixAt(i,slot>=4?matrix.makeScale(0,0,0):matrix.makeRotationFromQuaternion(rolls[i]).setPosition(b.x,y,z))
     }
     mesh.instanceMatrix.needsUpdate=shade.instanceMatrix.needsUpdate=true
   }
@@ -282,6 +376,11 @@ export function billiards(scene,home,kit,sound){
     rolls[i].premultiply(turn.setFromAxisAngle(axis.set(-b.vy,b.vx,0).normalize(),speed*dt/radius))
   }
   const table=poolTable({sync,hit,roll})
+  if(import.meta.env?.MODE==='director'){
+    mesh.name='Billar · Bola'
+    shade.name='Billar · Sombra'
+    table.preview=balls=>sync(balls,true)
+  }
   table.inverse=inverse
   table.move=(matrix,angle,hidden=false)=>{
     table.hidden=hidden

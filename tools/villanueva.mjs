@@ -16,8 +16,8 @@ walker.street=street
 for(const [x,y] of [...parking,...roadCones,...streetTrees,...poles.map(x=>[x,-7.125]),...lights.map(x=>[x-.6,-20.36]),
  [141,-20.61],[-18.36,-19.19],[-25.36,-8.85],pickupFootprint,[binX,binY],[-61,-15],[146,-13],[5,-23],[95,-6]])assert.equal(walker.height(x,y,10),null,[x,y].join())
 for(let i=0;i<300;i++)street.traffic(i*.15,{x:23.05,y:-14.2},1/60)
-assert(Math.abs(street.car-20)<1e-6)
-assert.equal(walker.height(20,-14.2,8),null)
+assert(Math.abs(street.car-18.70)<1e-6)
+assert.equal(walker.height(18.7,-14.2,8),null)
 for(let i=0;i<1200;i++)street.traffic(null,{x:23.05,y:-12},1/60)
 assert.equal(street.car,null)
 assert.equal(walker.height(20,-14.2,8),8)
@@ -45,22 +45,23 @@ function route({walker:w,doors}){
       distance+=d
     }
   }
-  gate.open=false
+  gate.open=gate.twin.open=false
   doors.step(1,{x:9,y:8,z:1.56})
   w.place(['garage',null,[1.74,-3.98,1.56],[1.74,-8,1.56]])
   travel(1.74,-7.78,true)
   travel(1.74,-3.98)
-  gate.open=true
+  gate.open=gate.twin.open=true
   doors.step(1,p)
   check(gate.t===1,'gate did not open')
   travel(1.74,-6.52)
-  travel(-59,-6.52)
-  travel(-59,-21.98)
-  travel(137,-21.98)
-  travel(137,-6.52)
+  travel(-17.45,-6.52)
+  travel(-17.45,-21.98)
+  travel(15.1,-21.98)
+  travel(15.1,-6.52)
+  for(const y of [-6.52,-14,-21.98])for(const x of [-18.1,20.1])check(w.height(x,y,10)===null,'street boundary')
   travel(1.74,-6.52)
   travel(1.74,-3.98)
-  gate.open=false
+  gate.open=gate.twin.open=false
   doors.step(1,p)
   check(gate.t===0,'gate failed to close')
   return {steps,metres:distance,end:p.toArray()}

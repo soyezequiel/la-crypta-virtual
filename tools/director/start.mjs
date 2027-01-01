@@ -1,6 +1,6 @@
 import {build} from 'vite'
 import {join} from 'node:path'
-import {existsSync,writeFileSync,rmSync} from 'node:fs'
+import {existsSync,readFileSync,writeFileSync,rmSync} from 'node:fs'
 import {execFileSync} from 'node:child_process'
 import {createServer} from 'node:net'
 import {base,openStore} from './store.mjs'
@@ -11,6 +11,26 @@ const port=5196
 const quest=process.argv.includes('--quest')
 const win={windowsHide:true,encoding:'utf8'}
 const stopFile=join(base,'cerrar-director')
+const sessionFile=join(base,'sesion-local')
+const questFile=join(base,'conectar-quest')
+const origin='http://127.0.0.1:'+port
+const prefix=origin+'/#director='
+function openBrowser(url){
+  execFileSync('rundll32.exe',['url.dll,FileProtocolHandler',url],win)
+}
+async function activeSession(){
+  // Las sesiones iniciadas antes de este cambio solo tienen el enlace en el registro.
+  for(const file of [sessionFile,join(base,'launch-local.log')]){
+    if(!existsSync(file))continue
+    const line=readFileSync(file,'utf8').split(/\r?\n/).find(s=>s.startsWith(prefix))
+    const key=line?.slice(prefix.length)
+    if(!/^[a-f0-9]{48}$/.test(key))continue
+    const response=await fetch(origin+'/notes',{
+      method:'HEAD',headers:{Authorization:'Bearer '+key},redirect:'error',signal:AbortSignal.timeout(5000)
+    })
+    if(response.ok&&response.headers.get('content-type')==='application/json')return line
+  }
+}
 if(process.argv.includes('--stop')){
   if(existsSync(base))writeFileSync(stopFile,'')
   process.exit(0)
@@ -19,8 +39,21 @@ if(process.argv.includes('--stop')){
 const probe=createServer()
 await new Promise((resolve,reject)=>{
   probe.once('error',reject).listen(port,'127.0.0.1',()=>probe.close(resolve))
-}).catch(error=>{
+}).catch(async error=>{
   if(error.code!=='EADDRINUSE')throw error
+  if(process.argv.includes('--reuse')){
+    const url=await activeSession().catch(()=>null)
+    if(url){
+      if(quest){
+        if(!existsSync(sessionFile))throw Error('Cerrá la versión anterior con Cerrar Director.cmd y volvé a abrir Director Quest.cmd')
+        writeFileSync(questFile,'')
+        console.log('Se solicitó conectar el visor a la sesión abierta. Revisá la conexión ADB si no aparece.')
+      }
+      if(process.argv.includes('--open'))openBrowser(url)
+      console.log('Sesión local del Director disponible. En PC elegí Explorar y pulsá F8.')
+      process.exit(0)
+    }
+  }
   console.error('El puerto 5196 está ocupado. Cerrá la sesión anterior con Ctrl+C antes de iniciar otra.')
   process.exit(1)
 })
@@ -36,6 +69,8 @@ try{
 }catch{}
 const store=openStore()
 const {url,server}=await serve({site,store,version,port})
+writeFileSync(sessionFile,url,{mode:0o600})
+process.once('exit',()=>rmSync(sessionFile,{force:true}))
 let unlinkQuest
 function close(){
   try{unlinkQuest?.()}catch{}
@@ -45,7 +80,12 @@ function close(){
 process.once('SIGINT',close)
 process.once('SIGTERM',close)
 rmSync(stopFile,{force:true})
+rmSync(questFile,{force:true})
 const checkClose=setInterval(()=>{
+  if(existsSync(questFile)){
+    rmSync(questFile,{force:true})
+    connectQuest()
+  }
   if(!existsSync(stopFile))return
   clearInterval(checkClose)
   rmSync(stopFile,{force:true})
@@ -53,8 +93,9 @@ const checkClose=setInterval(()=>{
 },1000)
 checkClose.unref()
 console.log('\nModo Director · Abrí esta dirección privada en esta PC\n'+url+'\n\nDatos locales en '+store.root+'\nCtrl+C para cerrar')
-if(process.argv.includes('--open'))execFileSync('rundll32.exe',['url.dll,FileProtocolHandler',url],win)
-if(quest){
+if(process.argv.includes('--open'))openBrowser(url)
+if(quest)connectQuest()
+function connectQuest(){
   const adb=process.env.DIRECTOR_ADB||[join(base,'platform-tools','adb.exe'),
     join(process.env.LOCALAPPDATA||'','Android','Sdk','platform-tools','adb.exe')].find(existsSync)||'adb'
   const run=(...args)=>execFileSync(adb,args,{...win,timeout:15000,stdio:['ignore','pipe','pipe']})

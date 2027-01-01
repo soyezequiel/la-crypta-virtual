@@ -168,6 +168,17 @@ test('A07 shake requires a reversal and ignores tracking jumps and handoff',()=>
   }
   assert.deepEqual(sounds,['coffeeBeans','pinRattle'])
 })
+test('El pasador del matafuego responde a las sacudidas en PC y se calla al parar',()=>{
+  const w=player(),b={rattle:'pinRattle',group:new Group(),velocity:v()},sounds=[]
+  w.xrGrip=null
+  const feedback=propFeedback({contact:key=>sounds.push(key)})
+  for(const speed of [.8,-.8,.8,0]){
+    b.velocity.x=speed
+    for(let i=0;i<20;i++)feedback(b,w,1/72)
+  }
+  assert.deepEqual(sounds,['pinRattle','pinRattle'])
+})
+
 test('A08 original short, bounded sound effects fade to silence',()=>{
   const lengths=new Set()
   for(const key of ['mateSip','teleport','pinRattle','coffeeBeans','sizzle']){

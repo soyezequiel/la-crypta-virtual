@@ -3,6 +3,7 @@ import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
 import {fixture,steel,walnut,fabric,alloy} from './pieces'
 import {maps,panel,uvMap} from './prints'
 import {loadFigurines} from './mantel'
+import {consoleCenter} from './vestibule.js'
 import ledge from './surfaces/repisa.webp'
 import sheets from './surfaces/afiches.webp'
 import study from './surfaces/estudio.webp'
@@ -11,21 +12,20 @@ import adorno from './surfaces/adorno.webp'
 import halloween from './surfaces/halloween.webp'
 import ektar from './surfaces/ektar.webp'
 import fiat from './surfaces/fiat.webp'
-import velas from './surfaces/velas.webp'
 import floron from './surfaces/floron.webp'
 import calcos from './surfaces/calcos.webp'
 
 const pi=Math.PI,cream=0xefe6ce,wal=0x402b22
 export async function decorationMaps(){
  const [art,figurines]=await Promise.all([
-   maps({ledge,sheets,study,adorno,threshold,halloween,ektar,fiat,velas,floron,calcos}),
+   maps({ledge,sheets,study,adorno,threshold,halloween,ektar,fiat,floron,calcos}),
    loadFigurines().catch(error=>{console.warn(error);return null})
  ])
  return {...art,figurines}
 }
 
 function entry(scene,home,art){
- const f=fixture(scene,home,'Zaguán · seis cuadros y monograma',[9.919,2.085,4.601],-pi/2,1,
+ const f=fixture(scene,home,'Zaguán · seis cuadros y monograma',[9.919,consoleCenter,4.601],-pi/2,1,
   [2.03,1.801,1.627],[1.49,1.03,.61])
  const {box,rod,add,oval,tube}=f
  // Local -Y faces the hall. Keep small frames independent of the canvases behind them.
@@ -46,7 +46,7 @@ function entry(scene,home,art){
    const frame=fixture(scene,home,'Foto del zaguán',[0,0,0],0,1,[2,1.8,1.62],[1.49,1.03,.61])
    frame.add(plane,[0,0,0],0xffffff,0,art)
    const group=new T.Group()
-   group.position.set(9.905,2.085-x,4.601+h/2);group.rotation.z=-pi/2
+   group.position.set(9.905,consoleCenter-x,4.601+h/2);group.rotation.z=-pi/2
    frame.build(group);scene.add(group)
    home.frames??=[]
    home.frames.push({group,origin:group.position.clone(),progress:0})
@@ -55,12 +55,13 @@ function entry(scene,home,art){
    [.364,.237,.266,-.11,[374,130,441,129,373,211,440,214]]]){
    const pos=(l,y,z)=>[x+l*Math.cos(rotation)-y*Math.sin(rotation),-.199+l*Math.sin(rotation)+y*Math.cos(rotation),z]
    const edge=(l,y,z,a,b,d,c)=>add(new T.BoxGeometry(a,b,d).rotateZ(rotation),pos(l,y,z),c,walnut)
-   edge(0,0,h/2,w,.031,h,0xc5a480)
+   // Recess the backing behind the print and keep the rail ends clear of the stiles.
+   edge(0,.012,h/2,w-.01,.022,h-.01,0xc5a480)
    for(const s of [-1,1]){
      edge(s*(w-.022)/2,-.012,h/2,.022,.032,h,cream)
-     edge(0,-.012,h/2+s*(h-.022)/2,w-.044,.032,.022,cream)
+     edge(0,-.0118,h/2+s*(h-.022)/2,w-.044,.0316,.022,cream)
    }
-   add(panel(w-.042,h-.042,550,219,points).rotateZ(rotation),pos(0,-.017,h/2),0xffffff,0,art)
+   add(panel(w-.043,h-.043,550,219,points).rotateZ(rotation),pos(0,-.022,h/2),0xffffff,0,art)
  }
  box([-.417,-.241,.004],[.1,.139,.006],0x716a61,.002)
  box([0,-.141,-.016],[1.646,.449,.03],0xb58f62,.004)

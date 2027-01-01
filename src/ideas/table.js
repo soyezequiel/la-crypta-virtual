@@ -77,6 +77,7 @@ export function ideaTable(walker,table,scene){
   }
   return {target,open,openXR,closeXR,
     get screenXR(){return book?.panel},
+    grabXR:hand=>book?.grab(hand),
     updateXR:()=>book?.update(),pageXR:pointer=>book?.target(pointer),
     actXR:pointer=>book?.select(pointer),touchXR:hand=>book?.touch(hand),
     get active(){return active}}

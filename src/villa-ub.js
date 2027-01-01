@@ -66,8 +66,13 @@ export function campusTower({box,face,pole,add,flush,tree,wall,glass,lamp,bush,l
       block(u,-11.65,5.87,.387,.292,.209,0xd3e6a3,lamp)
     }
   }
-  label([0,912,1024,1008],...p(-2.15,-2.13,8.31),27.1,1.906,a)
-  block(-2.15,-2.057,8.31,27.26,.1,2.009,slate)
+  // The printed face owns the front of the sign at street-view distances.
+  label([0,912,1024,1008],...p(-2.15,-2.202,8.31),27.1,1.906,a)
+  block(-2.15,-2.002,8.31,27.26,.21,2.009,slate)
+  for(const sign of [-1,1]){
+    block(-2.15+sign*13.59,-2.15,8.31,.08,.105,2.009,slate)
+    block(-2.15,-2.15,8.31+sign*.978,27.1,.105,.05,slate)
+  }
   flush('Zabala 1837 · Torre Universitaria')
 
   // Preserve the cross street and outer footway. The last tread and

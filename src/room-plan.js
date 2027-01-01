@@ -1,4 +1,6 @@
+import {fireSource} from './extinguisher.js'
 import {onTable} from './loose-props.js'
+import {yardInteractions} from './yard-actions.js'
 import {Vector3} from 'three'
 import {worldEntity,tourView} from './world-entity.js'
 import {furnitureSeats} from './seats.js'
@@ -58,6 +60,16 @@ export function roomPlan({home,scene,walker,doors,sound,smoke,table,pc,futbol,pa
   const lamp=home.stageLamp.clone()
   const [gx,gy,,gz]=patioGravel,gravelCenter=new Vector3()
   home.gravelCover.set(gx,gy,1,0)
+  function fireLight(){
+    home.firePoint.value.copy(smoke.target).setW(smoke.hidden||!smoke.burner.lit?0:1)
+  }
+  function fireAudio(){sound.moveFire(smoke.target,smoke.hidden||!smoke.burner.lit)}
+  smoke.burner=fireSource(home,'garden',smoke.target,[-.38,-.38,-.08],[.38,.38,.35],lit=>{
+    if(!lit)smoke.extinguish()
+    fireLight()
+    fireAudio()
+    walker.onInput?.()
+  },()=>!!home.party.value&&!smoke.hidden)
   const definitions={
     stage:{view:53,walkable:true,footprint:[5.66,34.76,-.3525,1.35,3.98,1.94],
       components:[speaker('stage'),{move(matrix,angle,hidden){
@@ -65,16 +77,13 @@ export function roomPlan({home,scene,walker,doors,sound,smoke,table,pc,futbol,pa
         if(hidden)home.stageLamp.z=-100
       }}]},
     coin:{view:81,footprint:[8.145,34.335,-.507,1.35,1.33,.15],components:[speaker('coin')]},
-    brazier:{view:58,components:[smoke,{
-      move(matrix,angle,hidden){home.firePoint.value.copy(smoke.target).setW(hidden?0:1)},
-      commit(){sound.moveFire(smoke.target,smoke.hidden)}
-    }]},
+    brazier:{view:58,components:[smoke,{move:fireLight,commit:fireAudio}]},
     pool:{view:89,components:[table]},
     glass:{view:57,components:[pc]},
     game:{view:72,components:[futbol]},
     shelf:{components:[onTable(home,'shelf')]},
     pos:{view:82,components:[pay,onTable(home,'pos')]},
-    obelisk:{view:79,components:[monument,speaker('obelisk')]},
+    obelisk:{view:79,components:[monument,speaker('obelisk'),onTable(home,'obelisk')]},
     rattanGravel:{footprint:patioGravel,groundCover:true,components:[{
       move(matrix,angle,hidden){
         gravelCenter.set(gx,gy,gz).applyMatrix4(matrix)
@@ -135,5 +144,6 @@ export function roomPlan({home,scene,walker,doors,sound,smoke,table,pc,futbol,pa
     doors.revision++
     return true
   }
-  return {items,seats,apply,updateFloor,grid:nav.grid,extras,destinations}
+  const yard=yardInteractions({home,walker,items,seats,doors,smoke})
+  return {items,seats,apply,updateFloor,grid:nav.grid,extras,destinations,...yard}
 }

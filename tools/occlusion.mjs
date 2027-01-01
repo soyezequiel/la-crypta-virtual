@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
-import {BufferAttribute,BufferGeometry,Mesh,PerspectiveCamera} from 'three'
+import {BufferAttribute,BufferGeometry,Mesh,PerspectiveCamera,InstancedMesh,Matrix4,InstancedBufferAttribute} from 'three'
 import {spatialIndex,filterIndices} from '../src/visible-indices.js'
-import {fixtureRuns,occlusion,panels,runs} from '../src/visibility.js'
+import {fixtureRuns,occlusion,panels,runs,streetTree} from '../src/visibility.js'
 import {buildIndices} from '../src/warm-materials.js'
 
 const camera=new PerspectiveCamera(65,2,.03,120)
@@ -26,6 +26,115 @@ assert.equal(hidden(),true)
 camera.near=.95
 camera.updateProjectionMatrix()
 assert.equal(hidden(),false)
+
+// Reusing a visible result can cost an extra draw, but a previous hit
+// must never hide an edge revealed by a small shift of the head.
+{
+ const view=new PerspectiveCamera(80,1,.03,100)
+ const panel={...wall,mesh:{visible:true}}
+ const v=occlusion([panel]),target={}
+ const test=x=>{
+   view.position.x=x
+   v.prepare(view,2,null,true)
+   return !!v.hidden(target,[2.79,-.01,-3.01],[2.8,.01,-3])
+ }
+ assert.equal(test(0),true)
+ assert.equal(test(.15),false)
+ assert.equal(test(.05),false)
+ for(let i=0;i<16;i++)test(.05+i*.001)
+ assert.equal(test(.05),true)
+ assert.equal(test(.15),false)
+ assert.equal(test(-.22),true)
+ panel.mesh.visible=false
+ assert.equal(test(-.21),false)
+}
+
+// Two different walls can cover an entire view together. A gap, a missing
+// wall or a wall behind the object must leave it in the draw list.
+for(const sign of [-1,1]){
+ const view=new PerspectiveCamera(80,1,.03,100)
+ const left={mesh:{visible:true},k:1,u:2,v:0,plane:2*sign,x:-.6,X:.6,y:-1,Y:.16}
+ const right={...left,mesh:{visible:true},plane:2.5*sign,y:-.16,Y:1}
+ const lo=[-.9,sign*4-.05,-.35],hi=[.9,sign*4+.05,.35]
+ const check=(a,b,stereo=true)=>{
+   const v=occlusion([a,b]),item={m:{}}
+   v.prepare(view,2,null,stereo)
+   return !!v.hidden(item,lo,hi)
+ }
+ assert.equal(check(left,right),true)
+ assert.equal(check(left,right,false),false)
+ assert.equal(check({...left,Y:-.001},{...right,y:.001}),false)
+ assert.equal(check({...left,Y:.01},{...right,y:-.01}),false)
+ assert.equal(check(left,{...right,plane:sign*4.2}),false)
+ assert.equal(check(left,{...right,mesh:{visible:false}}),false)
+ assert.equal(check(left,{...right,nx:1,ny:1}),false)
+ const v=occlusion([left,right]),item={m:{}}
+ v.prepare(view,2,null,true)
+ assert.ok(!v.hidden({count:3},lo,hi))
+ assert.ok(v.hidden(item,lo,hi))
+ right.mesh.visible=false
+ assert.ok(!v.hidden(item,lo,hi))
+ right.mesh.visible=true
+ // The center ray clears the near plane, but an eye can clip the wall.
+ view.near=1.26
+ view.updateProjectionMatrix()
+ assert.equal(check(left,right),false)
+}
+
+// A translated street tree has one instance. Test against world coordinates
+// and restore the unindexed geometry after a partial and an empty view.
+{
+ const g=new BufferGeometry(),points=new Float32Array(9000*9)
+ for(let i=0;i<points.length;i+=3)points[i]=Math.floor(i/27000)*5
+ g.setAttribute('position',new BufferAttribute(points,3))
+ g.setAttribute('surface',new InstancedBufferAttribute(new Float32Array([9]),1))
+ const m=new InstancedMesh(g,undefined,1)
+ m.position.x=10
+ m.setMatrixAt(0,new Matrix4().makeTranslation(5,0,0))
+ m.userData.street=true
+ const cluster={m,tree:streetTree(m)},v=occlusion([])
+ v.prepare(camera,2,null,true)
+ for(const [x,count] of [[16,9000],[14,0],[21,18000],[16,9000]]){
+   v.trim(cluster,{intersectsBox:b=>b.min.x<x},false)
+   assert.equal(g.drawRange.count,count)
+   v.restore()
+   assert.equal(g.index,null)
+   assert.equal(g.drawRange.count,Infinity)
+ }
+}
+
+// #099: the street sits behind the house when seen from the garden.
+{
+ const eye=new PerspectiveCamera(100,1,.03,120)
+ eye.position.set(7,25,3)
+ const rear={mesh:{visible:true},k:1,u:2,v:0,plane:10,x:1,y:5,X:5,Y:9}
+ const v=occlusion([rear])
+ const covered=x=>!!v.hidden({},[x,-5.01,3],[x+.002,-5,3.01])
+ v.prepare(eye,2,null,true)
+ assert.equal(covered(7),true)
+ assert.equal(covered(10.97),false,'retain near-edge details visible to the right eye')
+ assert.equal(covered(11.2),false)
+ rear.mesh.visible=false
+ eye.position.y+=.1
+ v.prepare(eye,2,null,true)
+ assert.equal(covered(7),false)
+}
+
+// #099: a side wall seen from the garden can be split at its diagonal.
+// A point just behind the seam may still be visible from the other eye.
+{
+ const eye=new PerspectiveCamera(100,1,.03,120)
+ eye.position.set(7,25,3)
+ const side={mesh:{visible:true},k:0,u:1,v:2,plane:-6,x:23,y:1,X:27,Y:5,nx:.25,ny:.25}
+ const v=occlusion([side])
+ const covered=y=>!!v.hidden({},[-19,y,3],[-18.999,y+.001,3.001])
+ v.prepare(eye,2,null,true)
+ assert.equal(covered(23),true)
+ assert.equal(covered(24.95),false)
+ assert.equal(covered(26),false)
+ v.prepare(eye,2,null,false)
+ assert.equal(covered(23),false)
+}
 
 // A wall split between chunks must leave its missing half open. Exercise
 // all four orientations, including rays outside the central slope bins.
@@ -163,6 +272,30 @@ for(const n of [2,1,0,2]){
    assert.equal(geo.index,full)
  }
 }
+// Reject only pure grass beyond its fade. Resolution changes while standing
+// still must bring it back, and mixed cells must always survive.
+{
+ const pos=new Uint16Array(90),n=8193*3
+ for(let i=0;i<9;i++){
+   pos[i*10]=Math.floor(i/3)*25000
+   pos[i*10+3]=i===8?102:29
+ }
+ const ix=Uint16Array.from({length:n},(_,i)=>i%9)
+ const ranges=runs({lo:[0,19,1.35],size:[6,1,1]},pos,ix,0,n)
+ const geo=new BufferGeometry().setIndex(new BufferAttribute(ix,1))
+ const scene=occlusion([]),part={m:new Mesh(geo),ranges}
+ const head=new PerspectiveCamera(65,2,.03,120)
+ head.position.set(0,19,1.6)
+ geo.setDrawRange(0,n)
+ for(const focal of [120,600,120,0]){
+   scene.prepare(head,2,null,!!focal,focal)
+   scene.trim(part,{intersectsBox:()=>true},false)
+   assert.equal(geo.drawRange.count,focal===120?n*2/3:n)
+   if(focal===120)assert.deepEqual(Array.from(geo.index.array.slice(0,6)),[0,1,2,6,7,8])
+   scene.restore()
+   assert.equal(geo.drawRange.count,n)
+ }
+}
 // Even interleaved triangles must keep their order, with or without an
 // original index. Include a prefix outside the active draw range.
 for(const indexed of [false,true]){
@@ -235,6 +368,29 @@ for(const indexed of [false,true]){
  update([1,3,4,6],0)
  update([],null)
  update([1,4],0)
+}
+// Inheriting a region's clip mask must leave per-cell occlusion intact.
+{
+ const cells=Array.from({length:4},(_,id)=>({id,first:id,count:3,box:{id}}))
+ const regions=[0,2].map(i=>({box:{id:i},cells:cells.slice(i,i+2),count:6}))
+ const plan={cells,regions,start:0,count:12,ids:[0,1,2,3],ends:[3,6,9,12],mask:new Uint8Array(4)}
+ const geo=new BufferGeometry().setAttribute('position',new BufferAttribute(new Float32Array(36),3))
+ let clip=0,blocked=-1
+ const view={regionMask:box=>box.id===2?-1:clip,intersectsCell:box=>box.id===1}
+ const hidden=item=>item.id===blocked
+ const draw=()=>{
+   geo.setIndex(null)
+   assert(filterIndices(plan,geo,view,hidden,true))
+   return Array.from(geo.index.array.slice(0,geo.drawRange.count))
+ }
+ assert.deepEqual(draw(),[0,1,2,3,4,5])
+ blocked=1
+ assert.deepEqual(draw(),[0,1,2])
+ blocked=-1
+ clip=1
+ assert.deepEqual(draw(),[3,4,5])
+ clip=0
+ assert.deepEqual(draw(),[0,1,2,3,4,5])
 }
 // Alternate sparse, dense and empty selections over thousands of interleaved
 // spans, including spans on opposite sides of a 32-bit word boundary.

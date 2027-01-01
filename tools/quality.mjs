@@ -14,7 +14,8 @@ try{
  ]){
   const mac=gpu.includes('Apple')
   const viewport=mobile?{width:390,height:844}:mac?{width:1470,height:776}:{width:960,height:540}
-  const p=await browser.newPage({viewport,isMobile:mobile,hasTouch:mobile,deviceScaleFactor:mobile?3:mac?2:1})
+  // Keep the fireplace still while measuring convergence at the parquet viewpoints.
+  const p=await browser.newPage({viewport,reducedMotion:'reduce',isMobile:mobile,hasTouch:mobile,deviceScaleFactor:mobile?3:mac?2:1})
   // Exercise existing preferences on the first load, then let the UI own storage.
   if(initial!=='balanced')await p.addInitScript(value=>{
     if(!sessionStorage.seeded){
@@ -40,7 +41,7 @@ try{
    const status=await p.evaluate(()=>{
     const {viewer:v,renderer:r}=crypta,gl=r.getContext()
     const map=crypta.doors.list.flatMap(d=>d.parts).flatMap(part=>part.meshes)
-      .find(({m})=>m.material.uniforms.map0).m.material.uniforms.map0.value
+      .find(({m})=>m.material?.uniforms?.map0).m.material.uniforms.map0.value
     return [v.quality,document.querySelector('#quality').value,gl.drawingBufferWidth,gl.drawingBufferHeight,
       v.u.windowDepth.value.image.width,v.u.frame.value,map.image.width,v.u.useFXAA.value,gl.getError()]
    })
@@ -56,10 +57,17 @@ try{
   await p.goto(server.resolvedUrls.local[0])
   await check(initial,initial==='balanced')
   async function checkMotion(){
+    // Run the regular scene updates at the destination first. Otherwise the
+    // aiming guide and the fire still have their visibility from the last view.
+    const start=await p.evaluate(()=>{
+      crypta.go(4)
+      crypta.walker.onInput()
+      return crypta.frames
+    })
+    await p.waitForFunction(start=>crypta.frames>=start+2&&crypta.viewer.settled,start)
     const result=await p.evaluate(()=>{
-      const {viewer,camera,go,doors,renderer}=crypta
+      const {viewer,camera,doors,renderer}=crypta
       const width=()=>viewer.u.imageTex.value.image.width
-      go(4)
       viewer.render(1/60,true)
       camera.rotateY(.01)
       const moving=viewer.render(1/60),travel=width()
@@ -71,6 +79,10 @@ try{
       viewer.render(1/60,false,true)
       const swing=width()
       viewer.render(1/60)
+      // Every profile must start at the same door angle and with the same occlusion.
+      door.open=!door.open
+      doors.step(1,{x:-100,y:-100,z:0})
+      viewer.refreshShadows()
       const files=performance.getEntriesByType('resource').map(e=>e.name.split('/').pop())
       return {moving,still,travel,full,swing,rest:width(),error:renderer.getContext().getError(),
         compact:files.some(f=>f.startsWith('motion-')),original:files.includes('dark_wood.jpg')}
@@ -116,6 +128,8 @@ try{
       v.setTestScale(.5)
       const size=v.u.size.value.toArray()
       v.setTestScale(1)
+      // The idle menu sleeps until input wakes the renderer after the synthetic resize.
+      crypta.walker.onInput()
       return size
     })
     assert.deepEqual(size,[1364,720])
@@ -144,7 +158,7 @@ try{
      const result=await p.evaluate(async()=>{
        const {viewer,renderer,doors}=crypta
        const uniforms=doors.list.flatMap(d=>d.parts).flatMap(part=>part.meshes)
-         .find(({m})=>m.material.uniforms.map0).m.material.uniforms
+         .find(({m})=>m.material?.uniforms?.map0).m.material.uniforms
        const widths=()=>Array.from({length:5},(_,i)=>uniforms['map'+i].value.image.width)
        const upload=renderer.initTexture
        let canceled=false

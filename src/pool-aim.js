@@ -60,11 +60,7 @@ function projector(){
           mark(x-.021*Math.cos(arrow),y-.021*Math.sin(arrow),.045,.031,arrow,tint)
         }
       }
-      if(b.kind==='pocket')mark(b.x,b.y,.197,.197,0,0xffc34d,3.919)
-      else{
-        const size=b.kind==='contact'?.084:b.kind==='rail'?.052:.068
-        mark(b.x,b.y,size,size,0,tint)
-      }
+      if(b.kind==='contact')mark(b.x,b.y,.084,.084,0,tint)
     }
   }
   function update({white,object}){
@@ -180,6 +176,10 @@ function shotGuide(scene,home,table,name){
   root.matrixAutoUpdate=false
   root.visible=false
   const guide=projector(),cue=cueStick(home.night)
+  if(import.meta.env?.MODE==='director'){
+    guide.mesh.name='Billar · Guía de tiro'
+    cue.name='Billar · Taco'
+  }
   root.add(guide.mesh,cue)
   root.traverse(part=>part.layers.set(1))
   scene.add(root)

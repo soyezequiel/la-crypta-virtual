@@ -3,7 +3,9 @@ import * as T from 'three'
 import {pane} from './window-panes.js'
 import {faucet} from './plumbing.js'
 import {fixture,steel,wicker,fabric,led,crystal,walnut} from './pieces'
-import {dispenser,coffee} from './appliances'
+import {dispenser} from './appliances'
+import {hinge,storage} from './kitchen-actions.js'
+import {soda} from './drinkware.js'
 import {bottle,jug,thermos} from './vessels'
 import {glassJar} from './jar'
 import {movableChair} from './chair-models'
@@ -36,10 +38,14 @@ export function kitchen(scene,home,photos){
  shell(room,scene,home)
  sink(unit('Pileta y escurridor',6.745,14.055,pi/2),false)
  sink(unit('Pileta del fondo',6.745,16.19,pi/2),true)
+ utensils(scene,home)
  tea(unit('Mate y termos',6.745,13.27,pi/2))
  const gourd=fixture(scene,home,'Mate',[0,0,0],0,5,[.86,.822,.76],[.74,.54,.37])
  mate(gourd)
  const b=portable(scene,home,gourd,'Mate',[7.066,13.18,4.213],pi/2,.086,.046,.24,'wood')
+ home.mate=b
+ b.fill=0;b.handheld=true
+ b.onReset=()=>{b.fill=0;if(b.water)b.water.visible=false}
  b.straw=new T.Vector3(-.0602,.02,.1162)
  b.shape.push([.073,.005,.014,-.025],[.11,.005,.021,-.052])
  const cooler=[6.995,14.82,3.397]
@@ -51,18 +57,96 @@ export function kitchen(scene,home,photos){
    g.fillStyle='#133976';g.font='italic 900 80px Arial';g.fillText('IVESS',83,85)
  })
  dispenser(scene,home,unit('Agua',cooler[0],cooler[1],pi/2),cooler,ivess)
- cold(unit('Heladera',10.03,14.57,-pi/2),photos.lettering)
- miniFridge(unit('Frigobar',9.916,14.574,-pi/2),photos.lettering)
- coffee(scene,home,unit('Cafetera de cocina',9.29,13.865,-pi/2,.871))
+ cold(unit('Heladera',10.03,14.57,-pi/2),photos.lettering,unit,home)
  pantry(unit('Alacena y vajilla',10.03,13.731,-pi/2))
  utility(unit('Rincón de entrada',8.94,13.03,pi))
  rangeWall(unit('Cocina y hornos',10.03,16.17,-pi/2),photos)
  back(unit('Freezer y barra',0,0),photos)
+ appliances(scene,home,unit)
  glassJar(scene,home,new T.Vector3(8.754,15.25,3.397+1.006))
  for(const [x,y,angle] of [[8.367,15.893,pi/2],[8.401,13.262,pi]]){
    const seat=fixture(scene,home,'Silla de cocina',[0,0,-.005],0,5,[.86,.822,.76],[.74,.54,.37])
    chair(seat,0,0)
    movableChair(scene,home,seat,'kitchen',[x,y,3.402],angle)
+ }
+}
+
+function appliances(scene,home,unit){
+ const body=unit('Microondas y freezer')
+ // The turntable leaves the door and hand clear of the wood shelf.
+ body.box([6.956,15.39,1.333],[.318,.395,.008],paint)
+ body.rod([6.96,15.344,1.337],[6.96,15.344,1.343],.125,chrome,inox,32)
+ body.box([6.787,15.39,1.454],[.025,.401,.248],paint)
+ body.box([6.965,15.39,1.567],[.34,.401,.021],paint)
+ body.box([6.965,15.2,1.443],[.34,.021,.227],paint)
+ body.box([6.965,15.533,1.443],[.34,.102,.227],dark)
+ body.box([7.14,15.54,1.45],[.018,.075,.218],chrome,.004,inox)
+ body.rod([7.15,15.54,1.382],[7.169,15.54,1.382],.022,ivory,0,24)
+ body.box([7.993,16.91,.218],[.926,.504,.42],white,.014)
+ for(const side of [-1,1]){
+   body.box([7.993,16.91+side*.225,.621],[.926,.054,.392],white,.008)
+   body.box([7.993+side*.435,16.91,.621],[.056,.402,.392],white,.008)
+ }
+ body.build()
+ let first=home.clusters.length
+ const panel=unit('Puerta de microondas')
+ panel.box([7.128,15.339,1.452],[.025,.292,.236],dark,.007)
+ panel.box([7.143,15.331,1.448],[.008,.235,.171],0x343c40,0,inox)
+ panel.tube([[7.143,15.46,1.37],[7.18,15.46,1.39],[7.18,15.46,1.51],[7.143,15.46,1.53]],.009,ivory)
+ panel.build()
+ const door=hinge(home,'microwave','microondas',first,[7.149,15.193,4.849],
+    [7.18,15.46,4.849],-1.54,undefined,.061)
+ first=home.clusters.length
+ const top=unit('Tapa de freezer')
+ top.box([7.993,16.905,.852],[.936,.535,.06],0xd8dfe2,.013,inox)
+ top.tube([[7.86,16.64,.85],[7.883,16.605,.85],[8.103,16.605,.85],[8.126,16.64,.85]],.012,dark)
+ top.build()
+ const lid=hinge(home,'freezer','freezer',first,[7.993,17.132,4.249],
+   [7.993,16.605,4.247],-1.368,new T.Vector3(1,0,0),.132)
+ const stock=[0,1,2].map(i=>soda(scene,home,7.68+.125*i,16.817,3.827,i+1))
+ storage(scene,home,lid,door,stock)
+}
+
+function utensils(scene,home){
+ const make=name=>fixture(scene,home,name,[0,0,0],0,5,[.86,.822,.76],[.74,.54,.37])
+ const loose=(kit,name,pos,h,r,mass,surface,options)=>portable(scene,home,kit,name,pos,0,h,r,mass,surface,
+   {stable:true,handheld:true,...options})
+ const kettle=make('Pava eléctrica')
+ kettle.lathe([0,0,-.112],[[0,0],[.077,0],[.082,.031],[.067,.188],[.05,.207],[0,.208]],white,0,26)
+ kettle.rod([0,0,-.111],[0,0,-.095],.081,0x50bdb0,0,32)
+ kettle.rod([0,0,.094],[0,0,.103],.051,chrome,steel,28)
+ kettle.rod([0,0,.103],[0,0,.112],.019,white,0,20)
+ kettle.oval([.072,0,-.002],[.008,.017,.061],0x858780,steel)
+ kettle.tube([[0,-.051,.03],[0,-.072,.06],[0,-.087,.079]],.016,white)
+ kettle.tube([[0,.059,.067],[0,.123,.056],[0,.114,-.054],[0,.068,-.062]],.013,0x70ccbb)
+ const pava=loose(kettle,'Pava eléctrica',[7.039,15.325,4.408],.224,.082,.86,'plastic')
+ pava.shape.push([.05,.016,.122],[-.05,.016,.114])
+ const pot=make('Olla de tres patas')
+ pot.lathe([0,0,-.094],[[0,0],[.092,.004],[.139,.053],[.148,.113],[.13,.19],[.139,.212],[0,.212]],0x302c2d,0,28)
+ for(const z of [-.024,.043,.115])pot.rod([0,0,z],[0,0,z+.009],.148,dark,0,28)
+ pot.oval([0,0,.121],[.142,.142,.027],dark,0,0,28)
+ pot.tube([[-.032,0,.14],[-.02,0,.167],[.02,0,.167],[.032,0,.14]],.008,dark)
+ const shape=[[.012,.111],[.12,.046]]
+ for(const t of [0,2*pi/3,4*pi/3]){
+   const foot=(r,z)=>[r*Math.cos(t),r*Math.sin(t),z]
+   pot.rod(foot(.126,-.16),foot(.085,-.061),.011,dark)
+   shape.push([-.16,.011,.126*Math.sin(t),.126*Math.cos(t)],[.025,.058,.088*Math.sin(t),.088*Math.cos(t)])
+ }
+ loose(pot,'Olla de tres patas',[7.027,16.618,3.573],.35,.148,2.32,'metal',{shape})
+ const mug=make('Taza del escurridor')
+ mug.lathe([0,0,-.058],[[0,0],[.038,0],[.043,.116],[.04,.116],[.035,.014],[0,.014]],dark,0,20)
+ loose(mug,'Taza del escurridor',[7.148,15.726,4.475],.116,.043,.21,'ceramic',{dish:true})
+ const spoon=make('Cuchara')
+ spoon.rod([0,0,-.08],[0,0,.046],.006,chrome,steel)
+ spoon.oval([0,0,.054],[.015,.005,.028],chrome,steel)
+ loose(spoon,'Cuchara',[7.107,15.779,4.604],.16,.015,.048,'metal')
+ const red=make('Taza roja')
+ red.lathe([0,0,-.053],[[0,0],[.044,0],[.032,.106],[.028,.106],[.038,.007],[0,.007]],0xce2230,0,24)
+ loose(red,'Taza roja',[6.92,15.965,4.575],.106,.044,.19,'ceramic',{dish:true})
+ for(let i=0;i<3;i++){
+   const bowl=make('Cuenco')
+   bowl.lathe([0,0,-.036],[[0,0],[.026,0],[.036,.023],[.039,.072],[.035,.072],[.031,.024],[.023,.006],[0,.006]],0xc7ad75,0,20)
+   loose(bowl,'Cuenco',[7.032,15.759+i*.095,4.557],.072,.039,.14,'ceramic',{dish:true})
  }
 }
 
@@ -115,26 +199,37 @@ function shell(u,scene,home){
    const part=(u,v,z,a,b,c,color=ivory,m=0)=>box(side?[x-v,y+u,z]:[x+u,y+v,z],side?[b,a,c]:[a,b,c],color,0,m)
    for(const s of [-1,1]){
      const offset=s*w*.25
-     const center=side?[x-.065,y+offset,3.397+mid]:[x+offset,y+.065,3.397+mid]
+     const center=side?[x-(split?.021:.065),y+offset,3.397+mid]:[x+offset,y+.065,3.397+mid]
+     const first=home.clusters.length
      pane(scene,home,fixture,'kitchen-'+y+'-'+s,center,side,w/2-.049,h-.054,5)
+     if(split){
+       const leaf=fixture(scene,home,'Hoja de ventana',[x,y,3.397],0,5,[.88,.86,.81],[.61,.52,.47])
+       const width=w/2-.046,span=h-.067,edge=.5*w-.044
+       for(const sign of [-1,1]){
+         leaf.box([-.02,s*(edge/2+sign*(width/2-.018)),mid],[.06,.034,span],ivory)
+         leaf.box([-.02,s*edge/2,mid+sign*(span/2-.017)],[.06,width,.034],ivory)
+         leaf.box([-.02,s*edge/2,mid+sign*span/6],[.039,width,.022],ivory)
+         leaf.box([-.02,s*(edge/2+sign*width/6),mid],[.04,.018,span],ivory)
+       }
+       leaf.box([.022,s*.029,mid],[.046,.025,.062],dark,.003,steel)
+       leaf.tube([[.04,s*.029,mid],[.082,s*.052,mid],[.083,s*.075,mid-.091]],.008,dark,steel)
+       leaf.build()
+       hinge(home,'window'+s,'ventana',first,[x+.017,y+s*edge,3.397+mid],
+         [x+.083,y+s*.069,3.397+mid-.046],s*1.48,undefined,.057)
+     }
    }
    for(const s of [-1,1]){
      part(s*w/2,.136,mid,.046,.344,h+.038)
      part(s*w/2,-.025,mid,.067,.029,h+.095)
      part(0,.132,mid+s*h/2,w-.006,.358,.041)
      part(0,-.03,mid+s*h/2,w+.09,.052,.052)
+     if(split){
+       for(const z of [bottom+.12,top-.12])rod([x+.017,y+s*(w/2-.044),z],[x+.017,y+s*(w/2-.044),z+.064],.007,chrome,steel)
+       continue
+     }
      part(s*w/2-s*.033,.02,mid,.038,.061,h)
      part(0,.022,mid+s*(h/2-.032),w,.064,.032)
      part(s*.017,.02,mid,.032,.062,h)
-     if(split)part(s*.036,-.028,mid,.025,.046,.062,dark,steel)
-     if(split){
-       tube([[x+.04,y+s*.035,mid],[x+.082,y+s*.052,mid],[x+.083,y+s*.075,mid-.091]],.008,dark,steel)
-       for(const z of [bottom+.12,top-.12])rod([x+.025,y+s*(w/2-.02),z],[x+.025,y+s*(w/2-.02),z+.064],.007,chrome,steel)
-     }
-   }
-   if(split){
-     for(const j of [-2,-1,1,2])part(j*w/6,.022,mid,.018,.04,h)
-     for(const j of [-1,1])part(0,.022,mid+j*h/6,w,.039,.022)
    }
    // The blue shutters sit in the depth of the reveals, behind the glass.
    if(side)for(const s of [-1,1]){
@@ -182,15 +277,14 @@ function shell(u,scene,home){
    tube([[6.785,a,1.203],[6.786,a-.007,1.016],[6.782,a,1.002],[6.783,a+.007,1.169]],.005,s<0?0xdaa327:0x76843f)
  }
  // Radiator with a recessed shelf to the right of the connecting door.
- for(let j=0;j<8;j++)box([8.8+j*.047,14.932,.414],[.032,.16,.70],ivory,.014)
- for(const z of [.108,.726])rod([8.77,14.924,z],[9.163,14.924,z],.023,ivory)
- box([8.968,14.926,.80],[.434,.181,.047],white,.007,marble)
- box([8.968,15.005,1.11],[.432,.025,.586],0xbdb7a8)
- for(const x of [8.75,9.186])box([x,14.967,1.11],[.02,.099,.61],ivory)
- box([8.968,14.969,1.42],[.46,.105,.028],ivory)
+ for(let j=0;j<6;j++)box([8.788+j*.043,14.951,.414],[.032,.12,.70],ivory,.014)
+ for(const z of [.108,.726])rod([8.77,14.95,z],[9.02,14.95,z],.023,ivory)
+ box([8.89,14.948,.80],[.276,.136,.047],white,.007,marble)
+ box([8.89,15.005,1.11],[.272,.025,.586],0xbdb7a8)
+ for(const x of [8.75,9.03])box([x,14.967,1.11],[.02,.099,.61],ivory)
+ box([8.89,14.969,1.42],[.306,.105,.028],ivory)
  for(const [i,c] of [oak,white,0x95302a].entries())
-   u.bottle(8.805+i*.078,14.906,.824,i===1?.193:.151,.032,c,dark,['cacao','vanilla','cherry'][i])
- rod([9.054,14.919,.824],[9.054,14.919,1.066],.05,white)
+   u.bottle(8.811+i*.078,14.937,.824,i===1?.193:.151,.032,c,dark,['cacao','vanilla','cherry'][i])
  build()
 }
 
@@ -268,11 +362,6 @@ function sink(u,rear){
      rod([a-.14,-.28+s*.15,1.121],[a+.14,-.28+s*.15,1.121],.003,chrome,steel)
      rod([a+s*.14,-.43,1.121],[a+s*.14,-.13,1.121],.003,chrome,steel)
    }
-   lathe([a-.13,-.403,1.019],[[0,0],[.038,0],[.043,.116],[.04,.116],[.035,.014],[0,.014]],dark,0,20)
-   rod([a-.13,-.403,1.05],[a-.099,-.411,1.191],.006,chrome,steel)
-   u.oval([a-.095,-.411,1.197],[.015,.005,.028],chrome,steel)
-   for(let i=0;i<3;i++)u.oval([a-.069+.068*i,-.27+i*.049,1.158],[.037,.058,.037],0xc7ad75)
-   lathe([a+.107,-.12,1.122],[[0,0],[.044,0],[.032,.106],[0,.106]],0xce2230,0,24)
    u.bottle(b,-.12,z,.236,.034,0x358352,white,'lemon')
    box([b+.08,-.14,.904],[.071,.111,.064],0xe8be38,.011)
    cloth(u,b,-.405,.879,.137,.262,0,white)
@@ -346,25 +435,39 @@ function tea(u){
  build()
 }
 
-function cold(u,photos){
+function cold(u,photos,unit,home){
  const {box,rod,build}=u
  box([0,-.035,1.04],[.867,.04,1.992],paint)
- box([0,-.385,.908],[.83,.651,1.748],0x48494a,.023,inox)
+ box([0,-.088,.908],[.83,.055,1.748],paint,.009)
+ for(const side of [-1,1]){
+   box([.392*side,-.406,.908],[.046,.61,1.748],0x48494a,.012,inox)
+   box([0,-.406,.908+side*.852],[.786,.61,.044],0x48494a,.009,inox)
+ }
  box([0,-.386,.039],[.807,.612,.067],dark)
- box([0,-.714,.915],[.831,.027,1.728],dark,.01)
- for(const [x,w] of [[-.256,.31],[.161,.502]])box([x,-.756,.918],[w,.076,1.73],0xb5b6b4,.018,inox)
- box([-.097,-.79,1.032],[.022,.017,1.375],dark,.007)
- box([-.246,-.795,1.524],[.045,.004,.335],0x757778,.002,inox)
- const paper=fridgeArt(u,photos)
-
- paper(.165,-.796,1.446,.419,.337,[[71,56],[157,41],[82,144],[166,140]])
- paper(.187,-.798,1.676,.124,.161,[[114,7],[138,5],[111,52],[136,53]])
- paper(-.314,-.8,1.447,.141,.266,[[1,62],[32,46],[14,127],[43,131]])
- paper(-.175,-.8,1.227,.102,.284,[[39,131],[60,132],[37,192],[60,195]])
- paper(.055,-.796,1.079,.197,.312,[[82,151],[121,153],[86,238],[125,244]])
- paper(.417,-.349,1.59,.198,.228,[[234,17],[276,16],[243,82],[281,79]],true)
- for(const [x,z,r,c] of [[.289,1.207,.046,oak],[.33,1.729,.022,0x459e72],[-.297,1.713,.021,chrome]]){
-   rod([x,-.795,z],[x,-.809,z],r,c,0,24)
+ for(const z of [.445,.882,1.313])box([0,-.395,z],[.74,.53,.019],0xd8dee0,.004)
+ fridgeArt(u,photos)(.417,-.349,1.59,.198,.228,[[234,17],[276,16],[243,82],[281,79]],true)
+ for(const [side,x,w] of [[1,-.256,.31],[-1,.161,.502]]){
+   const first=home.clusters.length
+   const door=unit('Puerta de heladera',10.03,14.57,-pi/2)
+   const handle=side>0?-.13:-.042
+   door.box([x,-.756,.918],[w,.076,1.73],0xb5b6b4,.018,inox)
+   const paper=fridgeArt(door,photos)
+   if(side>0){
+     door.box([-.246,-.795,1.524],[.045,.004,.335],0x757778,.002,inox)
+     paper(-.314,-.8,1.447,.141,.266,[[1,62],[32,46],[14,127],[43,131]])
+     paper(-.175,-.8,1.227,.102,.284,[[39,131],[60,132],[37,192],[60,195]])
+   }else{
+     paper(.165,-.796,1.446,.419,.337,[[71,56],[157,41],[82,144],[166,140]])
+     paper(.187,-.798,1.676,.124,.161,[[114,7],[138,5],[111,52],[136,53]])
+     paper(.055,-.796,1.079,.197,.312,[[82,151],[121,153],[86,238],[125,244]])
+   }
+   for(const [x,z,r,c] of [[.289,1.207,.046,oak],[.33,1.729,.022,0x459e72],[-.297,1.713,.021,chrome]]){
+     if(side*x<0)door.rod([x,-.795,z],[x,-.809,z],r,c,0,24)
+   }
+   door.tube([[handle,-.796,.82],[handle,-.844,.85],[handle,-.844,1.13],[handle,-.796,1.16]],.012,dark,steel)
+   door.build()
+   hinge(home,'fridge'+side,'heladera',first,[9.229,14.57+side*.412,4.397],
+     [9.186,14.57-handle,4.397],side>0?-.74:1.49,undefined,.048)
  }
  for(const [x,c,h] of [[.155,0xd65425,.155],[.246,0x54ae82,.239],[.324,0xf3b832,.154]]){
    rod([x,-.278,1.782],[x,-.278,1.782+h],.033,c)
@@ -384,21 +487,6 @@ function fridgeArt({add},photos){
    corners.forEach(([u,v],i)=>sheet.attributes.uv.setXY(i,u/460,1-v/485))
    add(sheet,[x,y,z],white,0,photos)
  }
-}
-function miniFridge(u,photos){
- const {box,tube,build}=u
- const paper=fridgeArt(u,photos)
- box([.71,-.592,.431],[.524,.501,.839],paint,.022)
- box([.71,-.869,.435],[.522,.064,.84],white,.016)
- box([.71,-.869,.834],[.524,.066,.046],0xe6d7ad,.009)
- // Either side of the machine, within reach from the aisle.
- u.bottle(.496,-.759,.872,.193,.032,wood,dark,'vanilla')
- u.bottle(.922,-.759,.872,.151,.032,0x777750,dark,'mint')
- box([.71,-.604,.859],[.508,.494,.024],0x35312c,.009)
- paper(.693,-.903,.591,.205,.302,[[237,356],[290,375],[240,454],[292,477]])
- paper(.974,-.605,.61,.294,.167,[[377,386],[437,349],[378,410],[438,381]],true)
- tube([[.953,-.86,.847],[.991,-.834,.723],[.998,-.717,.302],[.997,-.44,.433],[.94,-.357,.853]],.005,ivory)
- build()
 }
 
 function doors(u,x,y,bottom,top,width,count,handleTop=false){
@@ -470,14 +558,23 @@ function utility(u){
  for(const x of [.271,.644]){
    box([x,-.003,1.428],[.109,.016,.121],dark)
  }
- tube([[.205,-.099,.141],[.207,-.097,1.325],[.242,-.098,1.389],[.287,-.098,1.355],[.281,-.098,1.307]],.011,wood,walnut)
- u.lathe([.21,-.095,.592],[[0,0],[.022,0],[.079,.424],[.087,.63],[0,.594]],dark,4,9)
- rod([.21,-.095,.803],[.21,-.095,.829],.054,0x37353b)
- for(let j=0;j<8;j++){
-   const a=j*pi/4
-   const fold=(r,z)=>[.21+r*Math.cos(a),-.095+r*Math.sin(a),z]
-   tube([fold(.014,.606),fold(.065,.815),fold(.08,1.085),fold(.093,1.207)],.009,0x25242a,fabric)
+ // Closed umbrella. The fabric converges on the ferrule and gathers
+ // under the strap. The wooden crook and shaft share the same axis.
+ const x=.242,y=-.121
+ rod([x,y,.006],[x,y,.868],.007,chrome,steel)
+ rod([x,y,.006],[x,y,.067],.01,dark)
+ const canopy=new T.CylinderGeometry(1,1,1,64,24,true).rotateX(pi/2)
+ const v=canopy.attributes.position
+ for(let i=0;i<v.count;i++){
+   const t=v.getZ(i)+.5,a=Math.atan2(v.getY(i),v.getX(i))
+   const fold=.83+.17*Math.cos(8*a+.65*t)
+   const r=.009+t**.74*(.061-.018*Math.exp(-110*(t-.64)**2))*fold
+   v.setXYZ(i,r*Math.cos(a),r*Math.sin(a),.058+t*.703+.012*t**7*Math.sin(8*a))
  }
+ canopy.computeVertexNormals()
+ u.add(canopy,[x,y,0],dark,fabric)
+ rod([x,y,.494],[x,y,.522],.043,0x3f3b40,fabric)
+ tube([[x,y,.801],[x,y,.895],[x+.01,y,.927],[x+.04,y,.941],[x+.071,y,.929],[x+.078,y,.891]],.013,wood,walnut)
  for(const x of [.37,.656]){
    rod([x,-.081,.054],[x,-.109,.928],.014,dark)
    rod([x,-.109,.928],[x-.071,-.11,1.013],.019,dark)
@@ -538,11 +635,6 @@ function rangeWall(u,art){
    box([.512+.021*Math.sin(j),-.325,z+.012],[.049,.109,.02],wood,.008,walnut)
  }
  for(let j=0;j<3;j++)rod([.512,-.206,1.11+j*.015],[.512,-.206,1.124+j*.015],.126,dark,0,32)
- for(const z of [1.156,1.19]){
-   box([.51,-.214,z],[.223,.243,.031],chrome,.011,steel)
-   box([.51,-.214,z+.016],[.203,.222,.005],0x616268,.004,inox)
-   for(const side of [-1,1])box([.51,-.214+side*.119,z+.013],[.238,.013,.009],chrome,.003,steel)
- }
  // Quarter-cylinder cover with two dark edge rails.
  function hood(w,color,y,x,r){
    const shape=new T.Shape()
@@ -550,9 +642,9 @@ function rangeWall(u,art){
    const geo=new T.ExtrudeGeometry(shape,{depth:w,bevelEnabled:false,curveSegments:18})
    add(geo.rotateX(pi/2).rotateZ(pi/2),[x,y,.892],color)
  }
- hood(.364,ivory,-.009,.637,.49)
- for(const x of [.635,.994])hood(.01,0x584d43,-.008,x,.499)
- for(const x of [.632,1.004])hood(.003,ivory,-.009,x,.482)
+ hood(.353,ivory,-.018,.644,.481)
+ for(const x of [.634,.997])hood(.01,0x584d43,-.017,x,.49)
+ for(const x of [.63,1.008])hood(.003,ivory,-.019,x,.473)
  tube([[.758,-.5,.923],[.763,-.531,.923],[.86,-.531,.923],[.869,-.5,.923]],.008,chrome,steel)
  for(let j=0;j<2;j++){
    const x=.705+.191*j
@@ -578,48 +670,20 @@ function back(u,art){
  box([7.014,15.374,.44],[.51,.394,.85],paint)
  box([7.257,15.374,.731],[.032,.385,.038],wood,.006,walnut)
  box([7.012,15.379,.876],[.54,.418,.043],white,.007,marble)
- box([6.913,15.39,1.784],[.327,.417,.91],paint)
- box([7.052,15.39,1.79],[.065,.397,.856],0x766856)
+ box([6.913,15.39,1.919],[.327,.417,.64],paint)
+ box([7.052,15.39,1.919],[.065,.397,.627],0x766856)
  for(let j=0;j<4;j++)box([6.954,15.394,1.319+j*.27],[.342,.415,.02],wood,0,walnut)
- box([7.101,15.39,1.452],[.055,.389,.233],dark,.008)
- box([7.132,15.36,1.448],[.009,.279,.17],0x343c40,0,inox)
- box([7.146,15.525,1.451],[.022,.027,.184],ivory,.005)
- box([7.14,15.54,1.45],[.018,.075,.205],chrome,.004,inox)
- for(let i=0;i<5;i++)box([7.151,15.54,1.534-i*.019],[.008,.022,.012],dark,.002)
- rod([7.15,15.54,1.382],[7.169,15.54,1.382],.022,ivory,0,24)
  box([7.096,15.394,1.672],[.06,.318,.143],0xbf894e,.009,wicker)
  for(const z of [1.725,1.742])box([7.099,15.394,z],[.068,.326,.013],wood,.004,walnut)
  box([6.935,16.20,2.008],[.382,1.18,.029],paint)
  box([7.122,16.20,2.01],[.021,1.18,.036],wood,0,walnut)
  for(const y of [15.763,15.996])lathe([6.94,y,2.027],[[0,0],[.068,0],[.091,.159],[.079,.16],[.067,.012],[0,.012]],0x30a96e,0,22)
- lathe([7.039,15.325,.899],[[0,0],[.077,0],[.082,.031],[.067,.188],[.05,.207],[0,.208]],white,0,26)
- rod([7.039,15.325,.9],[7.039,15.325,.916],.081,0x50bdb0,0,32)
- rod([7.039,15.325,1.105],[7.039,15.325,1.114],.051,chrome,inox,28)
- rod([7.039,15.325,1.114],[7.039,15.325,1.123],.019,white,0,20)
- u.oval([7.111,15.325,1.009],[.008,.017,.061],0x858780,inox)
- tube([[7.039,15.274,1.041],[7.039,15.253,1.071],[7.039,15.238,1.09]],.016,white)
- tube([[7.04,15.384,1.078],[7.04,15.448,1.067],[7.04,15.439,.957],[7.04,15.393,.949]],.013,0x70ccbb)
- box([7.993,16.91,.415],[.926,.504,.811],white,.019)
- box([7.993,16.91,.818],[.921,.507,.024],dark,.009)
- box([7.993,16.905,.852],[.936,.535,.06],0xd8dfe2,.013,inox)
  u.oval([7.685,16.646,.146],[.074,.013,.044],dark)
  rod([7.685,16.649,.146],[7.685,16.628,.146],.026,0x555558)
  box([7.671,16.653,.487],[.094,.008,.177],white)
  
- tube([[7.17,16.703,.904],[7.36,16.766,.872],[7.613,16.919,.917],[7.885,17.103,.982]],.004,white)
- tube([[7.89,17.122,1.066],[7.866,17.082,1.043],[7.884,17.103,.981]],.002,chrome,steel)
- box([7.889,17.103,.952],[.036,.024,.12],white,.007,0,-.16)
  box([7.406,16.879,.009],[.103,.103,.008],chrome,.002,inox)
  for(let i=-3;i<=3;i++)box([7.406,16.879+i*.012,.014],[.082,.006,.003],dark)
- // Three-legged pot tucked underneath the back sink.
- lathe([7.027,16.618,.081],[[0,0],[.092,.004],[.139,.053],[.148,.113],[.13,.19],[.139,.212],[0,.212]],0x302c2d,0,28)
- for(const z of [.151,.218,.29])rod([7.027,16.618,z],[7.027,16.618,z+.009],.148,dark,0,28)
- u.oval([7.027,16.618,.296],[.142,.142,.027],dark,0,0,28)
- tube([[6.995,16.618,.315],[7.007,16.618,.342],[7.047,16.618,.342],[7.059,16.618,.315]],.008,dark)
- for(const t of [0,2*pi/3,4*pi/3]){
-   const foot=(r,z)=>[7.027+r*Math.cos(t),16.618+r*Math.sin(t),z]
-   rod(foot(.126,.01),foot(.085,.114),.011,dark)
- }
  box([8.668,15.69,.49],[.244,.348,.972],white,0,tile)
  box([8.668,15.69,.043],[.256,.363,.076],wood,0,walnut)
  box([8.656,15.723,.978],[.474,1.096,.053],white,.022,marble)

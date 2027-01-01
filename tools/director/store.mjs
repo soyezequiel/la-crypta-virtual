@@ -8,7 +8,7 @@ import {fileURLToPath} from 'node:url'
 
 export const base=join(process.env.LOCALAPPDATA||homedir(),'CryptaWeb','Director')
 const run=promisify(execFile)
-export const statuses=['Pendiente','En progreso','Para revisar','Aprobado']
+export const statuses=['Pendiente','Analizado','En progreso','Para revisar','Aprobado','Reabierto']
 function check(ok){
   if(!ok)throw Object.assign(Error('Datos de anotación inválidos'),{status:400})
 }
@@ -18,8 +18,8 @@ function vector(v,n=3){
 function validate(data){
   const {frames,lines,device}=data
   check(['Quest','PC'].includes(device)&&typeof data.place==='string'&&data.place.length<=160)
-  check(Array.isArray(frames)&&frames.length>0&&frames.length<=2000)
-  let last=-5001
+  check(Array.isArray(frames)&&frames.length>0&&frames.length<=4000)
+  let last=-10001
   for(const f of frames){
     check(vector(f.p)&&vector(f.q,4)&&vector(f.gaze)&&Number.isFinite(f.t)&&f.t>=last&&f.t<=0&&
       f.fov>0&&f.fov<180&&f.aspect>0&&f.aspect<20)
@@ -36,6 +36,26 @@ async function transcribe(path){
   const {stdout}=await run(py||(windows?'py':'python3'),args,{windowsHide:true,timeout:300000,
     env:{...process.env,HF_HUB_OFFLINE:'1',PYTHONUTF8:'1'}})
   return stdout.trim()
+}
+export const attachments={
+  clean:'clean.jpg',objects:'objects.jpg',depth:'depth.jpg',collision:'collision.jpg',
+  before:'before.webm',game:'game.webm',mix:'mix.webm'
+}
+function validateExtras(extras){
+  for(const [name,bytes] of Object.entries(extras)){
+    const ext=attachments[name]
+    check(typeof ext==='string'&&Buffer.isBuffer(bytes))
+    if(ext.endsWith('.jpg'))check(bytes.length<=4e6&&bytes[0]===255&&bytes[1]===216)
+    else{
+      check(bytes.length>160&&bytes.length<=16e6&&bytes.subarray(0,4).toString('hex')==='1a45dfa3')
+      check(bytes.includes(Buffer.from('1f43b675','hex'))&&bytes.includes(name==='before'?'V_VP8':'OpusHead'))
+    }
+  }
+}
+function validateChange(change){
+  check(change&&typeof change.commit==='string'&&/^[a-f0-9]{7,64}$/.test(change.commit))
+  check(Array.isArray(change.files)&&change.files.length<=500&&change.files.every(f=>typeof f==='string'&&f.length<=512))
+  check(typeof change.tests==='string'&&change.tests.length<=4000)
 }
 export function openStore(root=join(base,'feedback'),recognize=transcribe){
   const dir=id=>{check(typeof id==='string'&&/^\d{3,10}$/.test(id));return join(root,id)}
@@ -87,10 +107,12 @@ export function openStore(root=join(base,'feedback'),recognize=transcribe){
       note.events.forEach((e,i)=>{if(e.recognition==='En cola')enqueue(id,i,e.audioFromVideo)})
     }
   }
-  function save({id,status,text='',data,image,audio,video,audioFromVideo=false,version}){
+  function save({id,status,text='',data,image,audio,video,audioFromVideo=false,version,extras={},change,reviewTake}){
     return serial(async()=>{
       check(typeof text==='string'&&text.length<=5000)
       if(data)validate(data)
+      validateExtras(extras)
+      if(change)validateChange(change)
       check(!image||image.length<=4000000&&image[0]===255&&image[1]===216)
       check(!audioFromVideo||video&&!audio)
       const voice=audioFromVideo?video:audio
@@ -114,11 +136,21 @@ export function openStore(root=join(base,'feedback'),recognize=transcribe){
       check(statuses.includes(status))
       const index=note.events.length
       const entry={time:new Date().toISOString(),status,text}
+      if(reviewTake!==undefined){
+        check(status==='Para revisar'&&Number.isInteger(reviewTake)&&!!note.events[reviewTake]?.device)
+        entry.reviewTake=reviewTake
+      }
+      if(change)entry.change=change
+      for(const [name,bytes] of Object.entries(extras)){
+        await writeFile(join(folder,index+'.'+attachments[name]),bytes)
+        entry[name]=true
+      }
       if(data){
         check(image)
         await writeFile(join(folder,index+'.json'),JSON.stringify({...data,version}))
         const {device,place,lines,frames}=data
         Object.assign(entry,{device,place,anchor:lines[0]?.[0]?.p||frames.at(-1).p})
+        if(data.focus)entry.focus=data.focus
         note.latest=index
       }
       if(image){

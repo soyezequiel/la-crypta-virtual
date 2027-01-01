@@ -10,6 +10,10 @@ body:has(#director:not([hidden])) :is(#interaction,#grip-aim,#tip,#enter-vr){vis
 #director :is(.bar,.player,output){position:absolute;left:50%;transform:translateX(-50%);display:flex;gap:7px;align-items:center;padding:12px;width:max-content;max-width:96vw}
 #director .bar{bottom:18px;flex-wrap:wrap}
 #director output{top:18px;padding:10px 20px;max-width:50vw;pointer-events:none}
+#director-save-status{position:fixed;left:50%;top:18px;z-index:100000;transform:translateX(-50%);padding:10px 20px;
+  max-width:90vw;border:1px solid #ffffff25;border-radius:16px;background:#181b20f7;color:#fbf6ef;
+  font:14px/1.4 system-ui,sans-serif;pointer-events:none}
+#director-save-status[hidden]{display:none}
 #director .player{bottom:115px;flex-wrap:wrap}
 #director .title{display:grid;padding:0 12px 0 4px;font-size:17px}
 #director small{font-size:11px;color:var(--accent);letter-spacing:1px}
@@ -35,5 +39,11 @@ body:has(#director:not([hidden])) :is(#interaction,#grip-aim,#tip,#enter-vr){vis
 #director select{background:#282e33}
 #director dialog{padding:12px;color:white}
 #director dialog :is(img,video):not([hidden]){display:block;max-width:85vw;max-height:77vh;margin-bottom:10px}
+#director .review{position:absolute;top:76px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:8px;width:min(94vw,900px);background:var(--ink);padding:12px;border:1px solid var(--edge);border-radius:14px}
+#director .review strong{flex:1;max-height:120px;overflow:auto;overflow-wrap:anywhere}
+#director .list{margin-top:10px}
+#director .bar{justify-content:center}
+#director .bar button{padding:9px}
+#director .bar textarea{width:clamp(150px,18vw,360px)}
 #director dialog::backdrop{background:#080909cf}
 @media(max-width:920px){#director .bar{bottom:4px;padding:6px;gap:4px}#director .title{display:none}#director .bar button{padding:8px}#director .bar textarea{height:40px}#director .player{bottom:105px}}

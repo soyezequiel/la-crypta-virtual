@@ -39,6 +39,7 @@ void main(){
     if(mat>=29&&mat<=36&&worldP.y>18.3){
       vec2 q=worldP.xy;
       float cut=.39+.11*sin(7.*q.x+3.*q.y)+.09*sin(12.*q.y-q.x);
+      cut*=1.-lawnFade(q);
       worldP.z=1.341+cut*(worldP.z-1.341);
       worldP.x+=breeze*.13*max(0.,worldP.z-1.35)*sin(q.x*3.+q.y);
     }
@@ -84,7 +85,7 @@ void main(){
 #else
   gl_Position=projectionMatrix*viewMatrix*vec4(worldP,1.);
 #endif
-#ifndef PANE
+#if !defined(PANE) && !defined(XR_STEREO_VIEWS)
   // In Balanced the five glass panes carry the dining room grille.
   if(!movingSurface&&smoothGrille&&mat==43&&abs(worldP.x-3.53)<1.57&&abs(worldP.y-14.)<.83&&abs(worldP.z-4.73)<.79)
     gl_Position=vec4(0.,0.,2.,1.);

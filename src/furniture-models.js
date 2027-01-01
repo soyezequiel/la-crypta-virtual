@@ -1,4 +1,6 @@
 import * as T from 'three'
+import {pocketOpenings} from './wall-openings.js'
+import {pockets} from './billiards.js'
 import data from './furniture-data.json'
 
 // Both quality levels share the house vertex stream. Give each independent
@@ -12,13 +14,18 @@ export function detachFurniture(id,chunk,index,scene,clusters,material,geometry)
     const indices=groups.get(part)
     for(let i=start;i<start+length;i++){
       removed[index[i]]=1
+      // Material 83 is the three tumblers baked into this table. Separate
+      // portable glasses now occupy free space beside the marker tray.
+      if(data.list[part].id==='obelisk'&&geometry.attributes.materialId.getX(index[i])===83)continue
       indices.push(index[i])
     }
   }
-  for(const [part,indices] of groups){
+  for(const [part,source] of groups){
+    const raw=new index.constructor(source)
+    const indices=data.list[part].id==='pool'?pocketOpenings(chunk,geometry.attributes.position.data,raw,pockets):raw
     const g=new T.BufferGeometry(),p=new T.Vector3()
     for(const [name,attribute] of Object.entries(geometry.attributes))g.setAttribute(name,attribute)
-    g.setIndex(new T.BufferAttribute(new index.constructor(indices),1))
+    g.setIndex(new T.BufferAttribute(indices,1))
     g.setDrawRange(0,indices.length)
     g.boundingBox=new T.Box3()
     for(const i of indices)g.boundingBox.expandByPoint(p.fromBufferAttribute(g.attributes.position,i))

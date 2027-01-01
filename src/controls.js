@@ -32,7 +32,7 @@ const stops=[
   [31,'Stickers del baño','Piso 1','1000156569'],[78,'Cristalero','Zaguán'],
   [79,'Obelisco de mesa','Comedor'],[80,'Vista del Obelisco','Jardín'],[81,'Moneda de Bitcoin','Jardín'],
   [82,'Postnet','Cafetería'],[83,'Top de zaps','Cafetería'],[84,'Café caliente','Cafetería'],[85,'Cielo de zaps','Jardín'],
-  [4,'Salón','Piso 1'],[96,'Marcador de pool','Comedor'],
+  [4,'Salón','Piso 1'],[96,'Marcador de pool','Comedor'],[97,'Música del garage','Planta baja'],
 ]
 const $=s=>document.querySelector(s)
 const stopFor=id=>stops.findIndex(row=>row[0]===id)
@@ -251,13 +251,13 @@ export function controls(walker,viewer,go,views,sound,connect,recommended,destin
     sound.setMusic(+$('#music').value/100)
     $('#musicVolume').textContent=$('#music').value+'%'
     $('#volume').textContent=$('#ambience').value+'%'
-    walker.bodycam=motion.checked
+    if(!state.immersive)walker.bodycam=motion.checked
     sensitivity=+$('#speed').value
     const night=$('#night').disabled?viewer.u.night.value:Number($('#night').checked)
-    if(walker.camera.fov!==fov||viewer.u.night.value!==night||viewer.u.bias.value!==ev){
+    if((!state.immersive&&walker.camera.fov!==fov)||viewer.u.night.value!==night||viewer.u.bias.value!==ev){
       viewer.u.night.value=night
       viewer.u.bias.value=ev
-      walker.camera.fov=fov
+      if(!state.immersive)walker.camera.fov=fov
       viewer.resetView()
     }
     $('#ev').textContent=ev+' EV'

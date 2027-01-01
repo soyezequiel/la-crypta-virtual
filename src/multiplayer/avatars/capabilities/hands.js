@@ -102,6 +102,11 @@ export function bindHands(model,skeleton){
       pole.addScaledVector(tip,-2.7)
       const roll=sign>0?gesture.leftUp:gesture.rightUp
       if(roll)pole.addScaledVector(roll,-.42)
+      // Bring the elbow forward during a cross-body reach. Both the mirror
+      // and the first person rig receive the constrained wrist position.
+      const cross=Math.max(0,Math.min(1,(.17-sign*wrist.x)/.2))
+      pole.z+=1.26*cross
+      pole.x+=sign*.23*cross
     }else pole.set(sign*.48,-1,-.23)
     model.updateWorldMatrix(true,false)
     pole.transformDirection(model.matrixWorld)

@@ -17,6 +17,12 @@ float openSky(vec3 pos,vec3 n){
     vec2 tile=vec2(float(i%2),float(i/2));
     vec3 unit=vec3(.5*(tile+uv.xy),uv.z-.00059);
     vec2 d=vec2(.68)/vec2(textureSize(streetDepth,0));
+    if(surfaceView.w>0.){
+      // Hardware PCF on opposite corners, alternating across sky directions.
+      if(i%2==1)d.x=-d.x;
+      sky+=(texture(streetDepth,unit+vec3(d,0.))+texture(streetDepth,unit-vec3(d,0.)))*.5;
+      continue;
+    }
     sky+=(texture(streetDepth,unit+vec3(d,0.))+texture(streetDepth,unit-vec3(d,0.))
       +texture(streetDepth,unit+vec3(d.x,-d.y,0.))+texture(streetDepth,unit+vec3(-d.x,d.y,0.)))*.25;
   }
@@ -59,10 +65,11 @@ void glazing(vec3 n,vec3 eye,inout vec3 base,inout vec3 emit){
   vec2 uv=fract(room);
   vec2 fabric=uv-.124*offset;
   float light=smoothstep(.009,.35,uv.x)*smoothstep(.009,.35,1.-uv.x);
-  float fold=sin(fabric.x*88.+.72*sin(fabric.x*37.));
+  float fold=sin(fabric.x*88.+.72*sin(fabric.x*37.))*(1.-smoothstep(.012,.048,fwidth(fabric.x)));
   float blind=smoothstep(.16+r*.78,.18+r*.78,fabric.y);
   float drape=smoothstep(.08+s*.33,.11+s*.33,abs(fabric.x-.5));
   float screen=mix(drape*(.86+.14*fold),blind,step(.53,r));
+  screen=mix(screen,.52,smoothstep(.08,.36,max(fwidth(room.x),fwidth(room.y))));
   if(lobby)screen=0.;
   vec3 tint=mix(vec3(.48,.464,.42),vec3(.93,.82,.71),s);
   base=mix(vec3(.019,.022,.023),tint*.27,screen)*(.62+.38*light);
@@ -88,11 +95,13 @@ void main(){
   vec3 base=albedo,emit=vec3(0.);
   float dist=distance(wp,cameraPosition),polish=0.;
   vec2 q=abs(n.z)>.7?wp.xy:vec2(abs(n.y)>.7?wp.x:wp.y,wp.z);
-  float grain=texture(weathering,q*.31).g;
+  float minify=surfaceMinification(wp,n);
+  float bias=.24*minify;
+  float grain=texture(weathering,q*.31,bias).g;
   if(kind==35.){
     // The driveway mirror reflects the bright opening toward the pavement.
     vec3 r=reflect(-eye,n);
-    base=vec3(.36,.41,.41)+min(textureLod(streetReflection,r,1.41).rgb,vec3(1.4))*.45;
+    base=vec3(.36,.41,.41)+min(textureLod(streetReflection,r,1.41+.55*minify).rgb,vec3(1.4))*.45;
     polish=.52;
   }else if(kind>=30.&&kind<=33.){
     vec2 tile=vec2(mod(kind,2.),floor((kind-30.)/2.));
@@ -107,7 +116,8 @@ void main(){
     polish=.29;
   }else if(kind==21.){ // smoked glazing on balconies
     vec3 ray=reflect(-eye,n);
-    float building=hash(vec2(floor((ray.x+ray.y)*8.),1.));
+    float column=(ray.x+ray.y)*8.;
+    float building=mix(hash(vec2(floor(column),1.)),hash(vec2(floor(column)+1.,1.)),smoothstep(.76,1.,fract(column)));
     float sky=smoothstep(.17,.55,ray.z+.19*building);
     base=base*(.28+.53*sky)+vec3(.033,.047,.051)*(.52+building);
     base*=.73+.27*smoothstep(.0,.41,st.y);
@@ -118,7 +128,12 @@ void main(){
   }else if(kind==2.){ // windows set back from the balcony
     glazing(n,eye,base,emit);
   }else if(kind==3.){ // gapped iron balusters
-    if(fract(q.x*6.5)>.155&&st.y<.95&&st.y>.05)discard;
+    float cell=q.x*6.5,filterWidth=fwidth(cell);
+    if(st.y<.95&&st.y>.05){
+      float bar=.155*(1.-smoothstep(.28,.70,filterWidth));
+      if(abs(fract(cell+.4225)-.5)>=.5*bar)discard;
+      base=mix(base,vec3(.38),smoothstep(.09,.5,filterWidth));
+    }
   }else if(kind==4.||kind==5.||kind>=26.){
     streetFinish(base,n,polish,grain);
   }else if(kind==25.){
@@ -129,9 +144,9 @@ void main(){
   }else if(kind==7.){ // lamps
     emit=base*mix(.1,6.5,night);
   }else if(kind==8.){
-    base=texture(brick,q*vec2(.39,.427)).rgb*vec3(1.38,1.07,.96)*(.71+.99*grain);
+    base=texture(brick,q*vec2(.39,.427),bias).rgb*vec3(1.38,1.07,.96)*(.71+.99*grain);
   }else if(kind==11.){
-    base*=texture(grass,wp.xy*.31).rgb*vec3(1.08,2.01,3.1);
+    base*=texture(grass,wp.xy*.31,bias).rgb*vec3(1.08,2.01,3.1);
     for(int i=0;i<3;i++){
       vec2 delta=wp.xy-vec2(i==0?3.28:(i==1?10.13:15.86),-26.52);
       base*=1.-.72*exp(-dot(delta,delta)*.81);
@@ -157,7 +172,7 @@ void main(){
     polish=.071;
   }else if(kind==17.){
     // Match the courses on the two returns and shade the recessed corners.
-    base*=texture(houseBrick,q/vec2(3.24,2.7)).rgb;
+    base*=texture(houseBrick,q/vec2(3.24,2.7),bias).rgb;
     float edge=min(wp.y-3.57,6.56-wp.y);
     base*=.52+.48*smoothstep(.0,.38,min(edge,wp.z));
     base*=.49+.51*smoothstep(.1,2.5,wp.z);
@@ -237,7 +252,7 @@ void main(){
     // Keep the high-floor skyline and interior curtains from glazing().
     vec3 reflected=reflect(-eye,n);
     reflected.z+=.04*(grain-.23);
-    vec3 scenery=min(textureLod(streetReflection,reflected,kind==22.?1.58:.87).rgb,vec3(1.44));
+    vec3 scenery=min(textureLod(streetReflection,reflected,(kind==22.?1.58:.87)+.55*minify).rgb,vec3(1.44));
     float edge=pow(1.-min(1.,abs(dot(n,eye))),3.);
     float effect=kind==22.?.085:kind==21.?.21:.13;
     float near=1.-smoothstep(9.,36.,wp.z);

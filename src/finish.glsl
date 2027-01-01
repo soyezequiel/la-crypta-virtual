@@ -25,46 +25,17 @@ float distanceZ(vec2 uv){
 #ifdef IMMERSIVE
 uniform vec2 projectionOffset;
 uniform vec4 eyeRegion;
+uniform sampler2D stableColor;
+uniform vec2 stableScale;
 vec2 atlasUV(vec2 uv){
   vec2 halfPixel=.5/vec2(textureSize(imageTex,0).xy);
   return eyeRegion.xy+clamp(uv*eyeRegion.zw,halfPixel,eyeRegion.zw-halfPixel);
 }
 vec3 positionAt(vec2 uv){return vec3((uv*2.-1.+projectionOffset)*lens,-1.)*distanceZ(atlasUV(uv));}
-// Recover fine contrast lost to bilinear upscaling. Bound the correction
-// at bright silhouettes and keep every tap inside its own eye.
-vec3 detailXR(vec2 uv,vec3 center){
-  vec2 pixel=1./vec2(textureSize(imageTex,0).xy);
-  vec2 lo=eyeRegion.xy+.5*pixel,hi=eyeRegion.xy+eyeRegion.zw-.5*pixel;
-  vec3 a=imageAt(clamp(uv-vec2(pixel.x,0.),lo,hi));
-  vec3 b=imageAt(clamp(uv+vec2(pixel.x,0.),lo,hi));
-  vec3 c=imageAt(clamp(uv-vec2(0.,pixel.y),lo,hi));
-  vec3 d=imageAt(clamp(uv+vec2(0.,pixel.y),lo,hi));
-  vec3 low=min(center,min(min(a,b),min(c,d))),high=max(center,max(max(a,b),max(c,d)));
-  vec3 mean=.25*(a+b+c+d);
-  // Use the same taps for edge smoothing and texture contrast. Filter
-  // across stair steps along the edge, preserving axis-aligned lettering.
-  const vec3 luma=vec3(.25,.64,.11);
-  float span=dot(high-low,luma);
-  float edge=smoothstep(.12,.54,span/(.042+dot(high,luma)));
-  vec2 gradient=abs(vec2(dot(a-b,luma),dot(c-d,luma)));
-  float slope=min(gradient.x,gradient.y)/(.002+max(gradient.x,gradient.y));
-  vec3 tangent=gradient.x>gradient.y?.5*(c+d):.5*(a+b);
-  float subpixel=smoothstep(.26,.87,abs(dot(center-mean,luma))/(span+.003));
-  vec3 crisp=clamp(center+.27*(center-mean),low,high);
-  vec3 filtered=mix(center,tangent,.44*slope);
-  return mix(crisp,mix(filtered,mean,.26*subpixel),edge);
-}
 #else
 vec3 positionAt(vec2 uv){return vec3((uv*2.-1.)*lens,-1.)*distanceZ(uv);}
+// sky shader
 #endif
-vec3 sampleSky(vec3 d){
-  vec2 uv=vec2(fract(.5-atan(d.y,d.x)/6.283185-.374),.5+asin(d.z)/3.14159265);
-  vec3 daylight=texture(sky,uv).rgb*1.35+vec3(.32,.42,.62);
-  vec3 haze=mix(vec3(1.33,1.38,1.47),skyTint.rgb,smoothstep(.05,.72,d.z));
-  vec3 skyColor=mix(daylight,haze,.39*(1.-smoothstep(-5.,1.,eye.y)));
-  vec3 clouds=vec3(1.37,1.44,1.57)*(.82+.16*dot(daylight,vec3(.28,.54,.18)));
-  return mix(skyColor,clouds,skyTint.a*(1.-smoothstep(-11.,-5.8,eye.y)));
-}
 float contact(vec3 p,vec3 normal,float seed){
   float sum=0.;
   vec2 dir=vec2(cos(seed*6.283),sin(seed*6.283));
@@ -103,38 +74,65 @@ vec3 scattering(vec3 d,float len,float seed){
   return vec3(1.,.766,.48)*phase*(lit*intensity+dust*.0035)*(28./float(SCATTER_SAMPLES))*segment+vec3(.40,.49,.64)*segment*.00043;
 }
 #endif
+#ifdef XR_FILTER
+// temporal shader
+#else
+#ifndef XR_DAY_RESOLVE
 // meteor shader
+#endif
 void main(){
+  #if defined(XR_DAY_RESOLVE)
+  const float grille=0.;
+  #elif defined(IMMERSIVE)
+  // Daylight in XR uses only the resolved image. Night needs depth for stars.
+  vec3 p=vec3(0.),ray=vec3(0.);
+  if(night>.5){
+    p=positionAt(st);
+    ray=normalize(mat3(world)*p);
+  }
+  #else
   vec3 p=positionAt(st);
   vec3 ray=normalize(mat3(world)*p);
   float seed=fract(noise(gl_FragCoord.xy)+.61803399*frame);
-  vec2 sampleUV=st;
-  #ifdef IMMERSIVE
-  sampleUV=atlasUV(st);
-  float exposure=exp2(bias)*mix(1.09,1.82,night);
-  #else
-  float exposure=texelFetch(meter,ivec2(0),0).r*exp2(bias);
   #endif
-  vec3 rgb=imageAt(sampleUV);
   #ifdef IMMERSIVE
-  rgb=detailXR(sampleUV,rgb);
+  #ifdef XR_DAY_RESOLVE
+  float exposure=exp2(bias)*1.09;
+  #else
+  float exposure=exp2(bias)*mix(1.09,1.82,night);
+  #endif
+  // Blend linear and cubic smoothstep weights in one hardware fetch.
+  // Clamp to live texel centres even when the resolution budget changes.
+  vec2 size=vec2(textureSize(stableColor,0));
+  vec2 pos=st*stableScale*size;
+  vec2 f=fract(pos-.5);
+  pos+=.04*f*(1.-f)*(2.*f-1.);
+  vec2 uv=clamp(pos,vec2(.5),stableScale*size-.5)/size;
+  vec3 packedColor=textureLod(stableColor,uv,0.).rgb;
+  vec3 square=packedColor*packedColor;
+  vec3 rgb=square/max(1.-square,vec3(.001));
   // Use the visible surface for transient meteor highlights, without
   // storing a second full-resolution attachment for the entire frame.
+  #ifndef XR_DAY_RESOLVE
   vec4 props=vec4(0.);
   if(night>.5&&meteorCount>0){
     vec3 n=cross(dFdx(p),dFdy(p));
     props.xyz=n*inversesqrt(max(dot(n,n),1.e-16));
   }
+  #endif
   #else
-  vec4 props=texture(attrs,sampleUV);
+  float exposure=texelFetch(meter,ivec2(0),0).r*exp2(bias);
+  vec3 rgb=imageAt(st);
+  vec4 props=texture(attrs,st);
   #endif
   // Composite the grille after tone mapping, including pixels backed by sky.
+  #ifndef XR_DAY_RESOLVE
   float grille=props.z< -1.5?props.x:0.;
-  if(p.z<2.-farPlane) rgb=mix(sampleSky(ray),vec3(.009,.017,.042),night);
+  #endif
+  #ifndef IMMERSIVE
+  if(p.z<2.-farPlane) rgb=sampleSky(ray,eye.y);
   else{
-    #ifndef IMMERSIVE
     if(grille==0.)rgb*=contact(p,props.xyz,seed);
-    #endif
     #if REFLECTION_STEPS > 0
     if(props.w<.41&&props.z>0.&&p.z> -12.){
       vec3 refl=reflect(normalize(p),normalize(props.xyz));
@@ -157,10 +155,13 @@ void main(){
     }
     #endif
   }
+  #endif
   #if SCATTER_SAMPLES > 0
   if(night<1.)rgb+=scattering(ray,length(p),seed)*(1.-night)*mix(.45,1.,smoothstep(-5.,1.,eye.y));
   #endif
+  #ifndef XR_DAY_RESOLVE
   if(night>.5)rgb=meteorLighting(rgb,ray,eye+mat3(world)*p,mat3(world)*props.xyz,p.z<2.-farPlane);
+  #endif
   #ifdef IMMERSIVE
   rgb*=exposure;
   #else
@@ -187,3 +188,4 @@ void main(){
   gl_FragColor=vec4(film,1.);
   #endif
 }
+#endif

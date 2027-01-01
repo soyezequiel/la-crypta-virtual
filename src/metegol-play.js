@@ -1,4 +1,5 @@
 import {Matrix4,Ray,Vector3} from 'three'
+import {physicalTable} from './metegol-physics.js'
 
 // Leave a lane between the two lines of midfielders for the opening shot.
 // The castings, painted shadows and collisions use the same rod positions.
@@ -79,23 +80,29 @@ function step(b){
   return bounce
 }
 
-export function metegolPlay(shaft,ball){
+export function metegolPlay(shaft,ball,shafts){
   const rest=ball.position.clone(),pivot=new Vector3(0,striker.y,rodHeight)
   const base=new Matrix4().makeTranslation(rest.x,rest.y,rest.z)
   const pose=base.clone(),inverse=base.clone().invert()
   const center=rest.clone().setZ(rest.z+.785),local=new Ray(),p=new Vector3()
   const contact=ballStart.clone().applyMatrix4(pose)
+  const physical=shafts&&physicalTable(rows,shafts,ball,pose,inverse,ballStart,playerLean)
   let play=null,started
   return {
     center,
+    ...(import.meta.env?.MODE==='director'?{shaft,ball,flight:()=>play&&{...play}}:{}),
     move(matrix,angle,hidden=false){
+      physical?.reset()
       this.hidden=hidden
       pose.multiplyMatrices(matrix,base)
       inverse.copy(pose).invert()
       center.set(0,0,.785).applyMatrix4(pose)
       contact.copy(ballStart).applyMatrix4(pose)
     },
-    get active(){return !!play},
+    grab(hand){
+      if(!play&&!this.hidden)return physical?.grab(hand)
+    },
+    get active(){return !!play||!!physical?.active},
     aim(ray,direct){
       local.copy(ray).applyMatrix4(inverse)
       const {origin,direction}=local
@@ -118,13 +125,14 @@ export function metegolPlay(shaft,ball){
       if(!direct&&ray.distanceSqToPoint(center)<.38)return straight
     },
     kick(sound,slope=straight){
-      if(play||this.hidden)return
+      if(this.active||this.hidden)return
+      physical?.reset()
       play=shot(slope)
       started=performance.now()
       sound.game('bar',contact,.18)
     },
     update(now,sound){
-      if(!play)return false
+      if(!play)return physical?.update(now,sound)??false
       const t=Math.max(0,(now-started)/1000)
       shaft.rotation.x=swing(t)
       shaft.position.copy(rest).add(pivot).sub(p.copy(pivot).applyQuaternion(shaft.quaternion))

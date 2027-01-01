@@ -11,8 +11,7 @@ export function playthings(camera,table,smoke,home,layout,sound,viewer,wake,cafe
   const power={pool:true,label:'Elegir fuerza'}
   const aimPoint=new Vector3()
   let pinned=false
-  const washer=new Vector3(7.047,13.64,.57)
-  const wash={},kick={label:'Patear en el metegol'}
+  const kick={label:'Patear en el metegol'}
   function target(event){
     const sky=controls.sky?.target(event)
     if(sky)return sky
@@ -22,21 +21,24 @@ export function playthings(camera,table,smoke,home,layout,sound,viewer,wake,cafe
     const pool=!table.hidden&&nearTable(eye)
     const nearFire=layout.active&&!smoke.hidden&&p.distanceToSquared(coals)<5.3
     const nearSign=p.distanceToSquared(sign)<8.6
-    const nearWash=p.distanceToSquared(washer)<4.4&&p.x>6.5&&p.y>12.46
+    const nearWash=p.x>6.5&&p.x<8.12&&p.y>12.46&&p.y<17.53&&p.z<2.7
     const nearGame=futbol&&!futbol.hidden&&!futbol.active&&p.distanceToSquared(futbol.center)<5.1
     if(!(pool||nearFire||nearSign||nearWash||nearGame))return
     camera.updateMatrixWorld()
     aimRay(ray,camera,event)
     const d=ray.ray.direction
-    if(nearWash&&ray.ray.distanceSqToPoint(washer)<.166){
-      wash.label=sound.washing?'Detener lavarropas':'Iniciar lavarropas'
-      return wash
+    if(nearWash){
+      const item=home.laundry?.hit((point,r)=>p.distanceToSquared(point)<4.4&&ray.ray.distanceSqToPoint(point)<r*r)
+      if(item)return item
     }
-    if(nearGame){
+    if(nearGame&&!event?.source){
       kick.slope=futbol.aim(ray.ray,!!event)
       if(kick.slope!==undefined)return kick
     }
-    if(nearFire&&ray.ray.distanceSqToPoint(coals)<.19)return fire
+    if(nearFire&&ray.ray.distanceSqToPoint(coals)<.19){
+      fire.label=smoke.burner?.lit===false?'Encender el fogón':'Avivar las brasas'
+      return fire
+    }
     if(nearSign&&(event?.ray?ray.ray.distanceSqToPoint(socket)<.005:
         ray.ray.distanceSqToPoint(socket)<.042||ray.ray.distanceSqToPoint(sign)<.46)){
       light.label=home.neon.value?'Apagar el neón':'Encender el neón'
@@ -116,9 +118,14 @@ export function playthings(camera,table,smoke,home,layout,sound,viewer,wake,cafe
       if(table.shoot(targetPoint,table.aim?.power))table.aim?.strike()
       pinned=false
     }
-    if(item===wash)sound.laundry()
+    if(item.activate&&!item.activate(sound))return false
     if(item===kick)futbol.kick(sound,item.slope)
-    if(item===fire){smoke.stoke();sound.stoke();controls.onFire?.()}
+    if(item===fire){
+      if(smoke.burner?.lit===false&&!smoke.burner.set(true))return false
+      smoke.stoke()
+      sound.stoke()
+      controls.onFire?.()
+    }
     if(item===light){
       home.neon.value=1-home.neon.value
       controls.onLight?.()
@@ -129,15 +136,15 @@ export function playthings(camera,table,smoke,home,layout,sound,viewer,wake,cafe
     wake()
     return true
   }
-  // The washing machine's Inicio key is on the sloped rear fascia.
-  const startKey=new Vector3(7.047-.197,13.64-.015,.92)
   function touch(tip,margin=0){
     if(camera.position.distanceToSquared(tip)>1.25)return
     if(controls.sky?.plate&&tip.distanceToSquared(controls.sky.plate.position)<(.115+margin)**2)return controls.sky
-    if(tip.distanceToSquared(startKey)<(.033+margin)**2)return wash
+    if(tip.x>6.5&&tip.x<7.58&&tip.y>13.3&&tip.y<16.1&&tip.z<1.4)
+      return home.laundry?.hit((p,r)=>tip.distanceToSquared(p)<(r+margin)**2,true)
     if(tip.distanceToSquared(socket)<(.052+margin)**2)return light
   }
-  const controls={target,use,execute,guide,touch,
+  const controls={target,use,execute,guide,touch,grabRod:hand=>futbol?.grab(hand),
+    pointing:hand=>!!touch(hand.position,.115),
     get power(){return table.aim?.power},
     resetAim(){pinned=false},
     hover(pointer){

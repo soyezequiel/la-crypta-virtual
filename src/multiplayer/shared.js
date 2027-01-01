@@ -62,13 +62,14 @@ export function share(lab) {
   }
   for (const door of doors.list) register(ids.get(door),{
     movingDoor:true,
-    busy:()=>doors.drag?.door===door,
-    read:()=>doors.drag?.door===door?{open:door.open,stop:door.t,at:Date.now()}:door.open,
+    busy:()=>doors.dragging(door),
+    read:()=>doors.dragging(door)?{open:door.open,stop:door.t,at:Date.now()}:door.open,
     valid:(v,_,e)=>typeof v==='boolean' || typeof v?.open==='boolean' &&
       (v.stop===undefined||Number.isFinite(v.stop)&&v.stop>=(door.parts[0].id==='kitchen'?-1:0)&&v.stop<=1) &&
       Number.isSafeInteger(v.at) && (!e||Math.abs(v.at-e.created_at*1000)<2000),
     write(v,_,event){
-      if(doors.drag?.door===door)doors.drag=null
+      if(doors.secondDrag?.door===door)doors.secondDrag=null
+      if(doors.drag?.door===door){doors.drag=doors.secondDrag??null;doors.secondDrag=null}
       door.pressTarget=door.coast=0
       door.pushed=false
       // Old grouped events predate leaf IDs. A newer independent event

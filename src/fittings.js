@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {lawnFilter} from './lawn.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 
@@ -9,7 +10,8 @@ const finishes=['plain','rusted-bowl','washed-board','soil','shoot','pot-shadow'
 const finishCodes=finishes.map((name,i)=>'const int '+name.replace('-','_').toUpperCase()+'='+i+';').join('\n')
 
 // Group fittings by their moving parent. All coordinates are in the exported rest pose.
-export function workshop(scene,doors,{night,weathering,daylight},panoramas=null){
+export function workshop(scene,doors,home,panoramas=null){
+ const {night,weathering,daylight}=home
  const batches=new Map()
  let parent='',furniture=''
  const V=(...a)=>new T.Vector3(...a)
@@ -22,7 +24,7 @@ export function workshop(scene,doors,{night,weathering,daylight},panoramas=null)
    g.setAttribute('pigment',new T.BufferAttribute(v,4))
    // Preserve shared vertices and keep distant rooms in independently cullable batches.
    let zone=parent
-   if(!zone&&(!map||panoramas||finish==='vine'||finish==='shoot')){
+   if(!zone&&(!map||panoramas||finish==='vine'||finish==='shoot'||finish==='touch-leaf'||finish==='lawn')){
      g.computeBoundingBox()
      const c=g.boundingBox.getCenter(V())
      zone=[Math.floor(c.x/6),Math.floor(c.y/5),Math.floor(c.z/3.3)].join(',')
@@ -55,12 +57,23 @@ export function workshop(scene,doors,{night,weathering,daylight},panoramas=null)
  function finish(){
    const supports=[]
    for(const {parent,furniture,map,finish,geos} of batches.values()){
-    const coating=finishes.indexOf(finish)
+    const flexible=finish==='touch-leaf'||finish==='touch-ivy'
+    const lawn=finish==='lawn'
+    const coating=finishes.indexOf(finish==='touch-leaf'||lawn?'vine':finish)
+    if(flexible)home.leafTouch??={
+      touchCenter:{value:[new T.Vector4(0,0,0,0),new T.Vector4(0,0,0,0)]},
+      touchBend:{value:[new T.Vector3(),new T.Vector3()]}
+    }
     const mat=new T.ShaderMaterial({
       uniforms:{...daylight.fittings,coating:{value:coating},hasArt:{value:!!map},art:{value:map},night,weathering,panoramas,party:doors.party||{value:1},neon:doors.neon,fireHeat:doors.fireHeat||{value:0},firePoint:doors.firePoint||{value:new T.Vector4(2.56,26.57,2.06,1)}},side:T.DoubleSide,
-     defines:{COATED:coating>0,PRINTED:coating<=0&&!!map,PORTAL_FITTINGS:parent==='main',FURNITURE:!!panoramas,GLASS_TOP:finish==='glass'},
+     defines:{COATED:coating>0,PRINTED:coating<=0&&!!map,PORTAL_FITTINGS:parent==='main',FURNITURE:!!panoramas,GLASS_TOP:finish==='glass',TOUCH_LEAF:flexible},
      vertexShader:`attribute vec4 pigment;
+     ${lawn?lawnFilter:''}
      varying vec4 paint; varying vec3 wp,N; varying vec2 st;
+     #ifdef TOUCH_LEAF
+       uniform vec4 touchCenter[2];
+       uniform vec3 touchBend[2];
+     #endif
      #ifdef PORTAL_FITTINGS
        varying vec3 rest;
      #endif
@@ -70,6 +83,16 @@ export function workshop(scene,doors,{night,weathering,daylight},panoramas=null)
        #endif
        paint=pigment;st=uv;N=mat3(modelMatrix)*normal;
       wp=(modelMatrix*vec4(position,1.)).xyz;
+      ${lawn?'wp.z=mix(wp.z,1.341,lawnFade(wp.xy));':''}
+      #ifdef TOUCH_LEAF
+        for(int i=0;i<2;i++){
+          vec4 hand=touchCenter[i];
+          if(hand.w>0.){
+            vec3 d=wp-hand.xyz;
+            wp+=touchBend[i]*hand.w*(1.-smoothstep(.002,.081,dot(d,d)));
+          }
+        }
+      #endif
       gl_Position=projectionMatrix*viewMatrix*vec4(wp,1.);}`,
       fragmentShader:`uniform sampler2D art,weathering,panoramas; uniform float night,party,neon,fireHeat; uniform vec4 firePoint;
      uniform vec3 fillDir,glossDir,barkDir,leafDir;
@@ -134,7 +157,7 @@ export function workshop(scene,doors,{night,weathering,daylight},panoramas=null)
        if(night>0.){
          vec3 delta=wp-vec3(6.,-3.75,1.32);
          float stepLight=exp(-.19*dot(delta,delta));
-         float spot=exp(-length(wp-vec3(5.07,0.,2.24))*2.);
+         float spot=exp(-length(wp-vec3(4.51,0.,2.24))*2.);
          vec3 moon=vec3(.014,.023,.045)+stepLight*vec3(.29,.17,.07)+spot*vec3(.64,.89,1.4);
          if(wp.z>4.3&&wp.z<5.3&&wp.x>2.2&&wp.x<3.83&&wp.y>13.1&&wp.y<14.4)
            moon+=vec3(.35,.235,.155)*exp(-length(wp-vec3(2.56,13.36,4.81)));
@@ -241,7 +264,8 @@ export function workshop(scene,doors,{night,weathering,daylight},panoramas=null)
          }
        #endif
        float power=wp.x>9.8&&abs(wp.y-28.92)<.56?neon:1.;
-       vec3 col=(base*(.85+.27*grit)+spec)*light+base*paint.w*power;
+       if(paint.w<0.)power=night;
+       vec3 col=(base*(.85+.27*grit)+spec)*light+base*abs(paint.w)*power;
        #ifdef COATED
        if(coating==RUSTED_BOWL){
          float cut=smoothstep(-.05,-.026,wp.z-firePoint.z);
@@ -268,7 +292,8 @@ export function workshop(scene,doors,{night,weathering,daylight},panoramas=null)
          float heat=(coating==BURNING_BARK?fissure*(1.-smoothstep(.59,.81,st.y)):fissure)
            +under*(1.-smoothstep(.025,.17,crust))*(.08+.57*smoothstep(.16,.54,pockets));
          col=base*light*(.82+.17*n.z)+vec3(.025,.021,.019)*smoothstep(.07,.36,crust);
-         col+=vec3(4.1,.065,.016)*heat+vec3(1.5,.62,.08)*heat*heat;
+         if(firePoint.w>.5)col+=vec3(4.1,.065,.016)*heat+vec3(1.5,.62,.08)*heat*heat;
+         else col=vec3(dot(col,vec3(.20,.69,.11))*.62);
          roughness=.89;
        }
        #endif
@@ -299,6 +324,8 @@ export function workshop(scene,doors,{night,weathering,daylight},panoramas=null)
      }`
     })
 
+    if(flexible)Object.assign(mat.uniforms,home.leafTouch)
+    if(lawn)mat.uniforms.surfaceView=home.surfaceView
     const mesh=new T.Mesh(mergeGeometries(geos),mat)
     if(furniture)mesh.userData.furniture=furniture
     mesh.matrixAutoUpdate=false

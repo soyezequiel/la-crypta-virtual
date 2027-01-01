@@ -13,6 +13,7 @@ import {coffeeProps} from './loose-props.js'
 import {bathProps} from './bath-props.js'
 import {coffee} from './coffee'
 import {fluidQuality} from './fluid-physics.js'
+import {extinguisher} from './extinguisher.js'
 import {postnet} from './postnet'
 import {bitcoin} from './coin'
 import {obelisk} from './obelisk'
@@ -64,6 +65,7 @@ import { optics } from './renderer'
 import { graphicsSettings } from './quality'
 import './style.css'
 import { reception } from './reception'
+import {openReceptionAisle} from './reception-layout.js'
 import {interactions} from './interactions/index.js'
 import {ideaTable} from './ideas/table.js'
 import {grill,asadoBoard} from './asados/patio.js'
@@ -159,7 +161,7 @@ async function start(){
     ['Metegol',null,[8.55,18.63,1.56],[9.776,19.349,.785],18],
     ['Dispenser',null,[7.71,6.701,7.64],[6.75,6.312,6.94],18],
     ['Cafetera',null,[2.98,12.54,4.96],[2.56,13.40,4.53],18],
-    ['Lavarropas',null,[7.8,13.87,1.56],[7.05,13.64,.54],18])
+    ['Lavarropas',null,[7.8,13.87,1.56],[6.85,13.625,.92],18])
   views.push(['Vitral del hall',null,[6.2,5.1,4.96],[8.65,5.1,4.7],18],
     ['Chimenea',null,[2.95,5.628,4.78],[.81,5.628,4.605],18],
     ['Cristalero',null,[8.62,1.93,4.96],[6.78,1.85,4.62],18])
@@ -183,6 +185,7 @@ async function start(){
   views.push(['Pasillo de planta baja',null,[3.547,6.255,1.56],[3.6,3.475,.808],17])
   views.push(['Pasillo del frente',null,[6.285,4.153,7.64],[3.52,3.555,7.106],17])
   views.push(['Marcador de pool',null,[5.18,10.43,4.96],[6.16,10.43,4.93],18])
+  views.push(['Música del garage',null,[1.754,12.25,1.56],[1.754,11.547,1.134],18])
   removeOldStreet(scene,home)
   // Give the browser a chance to paint between CPU-heavy construction
   // phases, before attaching controls or starting the simulation.
@@ -194,7 +197,7 @@ async function start(){
   }
   home.bottles=[];home.taps=[]
   powderRoom(scene,home,paintings.calcos)
-  bedroom(scene,home)
+  const spinExtractor=bedroom(scene,home)
   streamingRoom(scene,home)
   rearBathroom(scene,home)
   frontPassage(scene,home)
@@ -225,9 +228,10 @@ async function start(){
   await advance(90)
   yard(scene,home,yardArt,kit)
   lowerCourt(scene,home,kit,woodpileMaps)
-  heritage(scene,home,kit,paintings)
+  heritage(scene,home,kit,paintings,woodpileMaps)
   await advance(91)
   const walker=new Walker(camera,new Uint8Array(spans),doors,new Uint8Array(clearance))
+  openReceptionAisle(walker)
   walker.street=streetWalk(models)
   const sound=soundscape(walker,home.night,x=>{
     if(traffic(state.active?x:null)){
@@ -280,18 +284,21 @@ async function start(){
   const cafe=coffee(scene,home,walker,sound,wake,furniture)
   const solids=[...home.clusters,...furniture,...fittings]
   const bottles=bottleControls(home,walker,sound,wake,cafe,solids)
+  home.resetBurnt=bottles.reset
   for(const {m} of solids)home.indexJobs.push(()=>blocks(m.geometry))
   await advance(94)
   await warm.finish(home.indexJobs)
   const skyShow=meteors(camera,home.night,wake)
   // Live textures are already marked dirty. Only restart the
   // accumulation when the updated surface is in the current view.
+  let viewer
   const pendingTextures=new Set()
   function flushTextures(){
     for(const texture of pendingTextures)renderer.initTexture(texture)
     pendingTextures.clear()
   }
   function surfaceChanged(bounds,texture){
+    if(!viewer)return
     if(bounds&&!viewer.inView(bounds)){
       // Upload off-screen canvas changes while idle instead of waiting for
       // the first frame that reveals the 2048 x 1200 signature wall.
@@ -314,7 +321,7 @@ async function start(){
   const extras=[...fittings,...furniture]
   const plan=roomPlan({home,scene,walker,doors,sound,smoke,table,pc,futbol,pay,monument,extras,bytes,views})
   bottles.seats=plan.seats
-  const viewer=optics(renderer,scene,camera,home,doors,initial,automatic)
+  viewer=optics(renderer,scene,camera,home,doors,initial,automatic)
   Object.assign(viewer.u,skyShow.uniforms)
   const environment=new T.WebGLCubeRenderTarget(256,{type:T.HalfFloatType,generateMipmaps:true,minFilter:T.LinearMipmapLinearFilter})
   walker.street.actions=streetActions(camera,sound)
@@ -345,7 +352,7 @@ async function start(){
     const [x,y,z]=view[2]
     if(item&&(item.pose!==item.origin||walker.height(x,y,Math.round((z-1.16)*25))===null)){
       if(!visitEntity(walker,item,view))return false
-    }else walker.place(view)
+    }else walker.place(view,id>=90&&id<=92)
     viewer.u.frame.value=0;cut=true
     if(id===77){
       // The front-on photograph is over the pool table. Face the mantel from the aisle.
@@ -380,7 +387,13 @@ async function start(){
   const play=playthings(camera,table,smoke,home,layout,sound,viewer,wake,cafe,futbol)
   const ideas=ideaTable(walker,plan.items.get('rattanTable'),scene)
   const asados=asadoBoard(walker,chulengo,surfaceChanged)
+  // Vite emits URL references only. No media is requested until playback.
+  home.receptionTracks=import.meta.glob('../Música/*.{[mM][pP]3,[mM]4[aA],[oO][gG][gG],[wW][aA][vV]}',
+    {eager:true,query:'?url&no-inline',import:'default'})
   const house=houseActions(scene,home,walker,sound)
+  // The rotating grill lid isn't part of the static collision geometry.
+  const lidSolids=chulengo.lid.children.map(m=>({m,leaf:true}))
+  const powder=extinguisher(scene,home,camera,solids.concat(lidSolids))
   const connect=interactions({house,walker,viewer,pc,sound,monument,travel,pay,cafe,wall:mural,bottles,play,ideas,asados,board:table.board})
   const state=controls(walker,viewer,go,views,sound,connect,recommended,plan.destinations,activities)
   const observer={camera,viewer,walker,state,wake}
@@ -405,8 +418,15 @@ async function start(){
   for(const type of ['play','playing','pause','ended','seeked','error'])pc.video.addEventListener(type,wake)
   window.crypta={house,ideas,resetLocal,solids,asados,chulengo,plan,sound,table,play,bottles,mural,skyShow,cafe,pay,monument,doors,walker,go,views,viewer,camera,renderer,state,pc,layout,frames:0}
   if(import.meta.env.MODE==='director'){
+    const {selector}=await import('./multiplayer/sky.js')
+    play.sky=selector({camera,scene,home},()=>{
+      const box=document.getElementById('night')
+      box.checked=!box.checked
+      box.dispatchEvent(new Event('input',{bubbles:true}))
+      wake()
+    },false)
     const {mountDirector}=await import('./director/index.js')
-    state.director=await mountDirector(window.crypta,scene,wake,home.materials)
+    state.director=await mountDirector(window.crypta,scene,wake,home,futbol,smoke)
   }
   const multiplayerTest=import.meta.env.MODE==='multiplayer-test' || import.meta.env.MODE==='multiplayer-local'
   if (import.meta.env.MODE!=='director' && !testing && (!multiplayerTest || params.has('multijugador'))) {
@@ -428,6 +448,7 @@ async function start(){
   function draw(now,xrFrame){
     if(test&&!test.step(now))return
     if(test?.idle){nextFrame();return}
+    if(import.meta.env.MODE==='director')state.director.beginFrame()
     if(xrFrame)immersive.metrics.begin(now)
     const background=!xrFrame&&(document.hidden||!!immersive)
     const probe=test?.probe
@@ -483,9 +504,13 @@ async function start(){
     const dynamic=pc.update(delta)||rolling||brewing||bottlesMoving||writing||streak||visitors||reflectionChanged
     const before=renderer.info.render.frame
     const changed=smoke.update(now,layout.active)
-    const activity=house.update(now,delta)
+    const effects=immersive||headset||software?'performance':viewer.quality
+    const activity=house.update(now,delta,effects)
+    const spray=state.active&&!modal&&(immersive?immersive.spray:bottles.spraying)
+    const dust=powder.update(delta,effects,spray)
     const streetMoving=walker.street.actions.update(delta)
-    const lidMoving=asados.update(delta)||activity||streetMoving
+    const spinning=!background&&state.active&&spinExtractor(now,camera.position)
+    const lidMoving=asados.update(delta)||activity||streetMoving||dust||spinning
     home.fireHeat.value=smoke.heat
     if(xrFrame){
       // An interaction can open a browser dialog and end XR mid-frame.

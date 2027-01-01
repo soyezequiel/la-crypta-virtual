@@ -7,7 +7,7 @@ import {depotSwing,depotHinge} from './depot-layout.js'
 function leaf(id,x,y,dx,dy,turn,thickness=.04) {
   const main=id==='main'
   return {id,x,y,dx,dy,turn,radius:.20+thickness,meshes:[],
-    leverHeight:main?1.093:1.045,leverInset:main?.117:id==='cupboard'?.425:.061,leverLength:main?.157:.126,
+    leverHeight:main?1.093:1.045,leverInset:main||id==='side'?.117:id==='cupboard'?.103:.061,leverLength:main?.157:.126,
     leverDepth:main?.136:id==='cupboard'?.112:thickness+.057}
 }
 function group(label,open,parts){
@@ -28,7 +28,7 @@ function leverPose(d,p,side,point,tangent,normal){
   tangent?.set(c*u,s*u,v)
   normal?.set(-side*s,side*c,0)
 }
-function pose(d){
+export function pose(d){
   const p=d.parts[0],a=angle(p,d.t),c=Math.cos(a),s=Math.sin(a)
   for(const {m,lo,lever} of p.meshes){
     const u=lo[0]-p.x,v=lo[1]-p.y
@@ -62,14 +62,20 @@ export class Doors{
     this.addBarrier([3.30,-5.774,.94],[5.8,-5.774,.94],.164)
     this.addBarrier([7.56,9.397,4.04],[7.95,9.397,4.04],.045)
     this.addBarrier([9.02,13.608,3.83],[9.02,14.124,3.83],.012)
+    this.addBarrier([7.959,5.936,1.06],[7.959,6.447,1.06],.016)
+    this.addBarrier([7.973,5.935,1.06],[8.549,5.935,1.06],.015)
+    this.addBarrier([5.014,7.354,1.02],[5.014,7.55,1.02],.026)
+    for(const x of [2.035,5.025])this.addBarrier([x,12.78,4.43],[x,13.176,4.43],.038)
     this.list=[
       group('puerta del anexo',false,[leaf('annex',4.095,4.996,0,-.806,-1)]),
-      group('portón',false,[leaf('left',.69,3.344,.926,0,1,.093),leaf('right',2.546,3.344,-.928,0,-1,.093)]),
+      // Inset hinges let the back of each thick leaf clear the stone jamb.
+      group('portón',false,[leaf('left',.79,3.344,.826,0,1,.093),leaf('right',2.446,3.344,-.826,0,-1,.093)]),
       group('puerta lateral',false,[leaf('side',3.05,1.69,0,.92,-1,.048)])
     ]
     for(const [label,z,open,leaves] of openings){
       const d=group(label,open&&leaves[0][0]!=='library',leaves.map(([name,x,y,dx,dy,angle])=>{
         // Keep the parcels clear of the swing and the bathroom door ajar.
+        if(name==='streetL'||name==='streetR')return leaf(name,x,y,name==='streetL'?1.392:-1.345,0,angle/90,.054)
         if(name==='library')return leaf(name,x,y,0,.799,1,.021)
         if(name==='bathA')return leaf(name,x,y,.32,-.852,-Math.atan2(.852,.32)*2/Math.PI,.021)
         // The rear bathroom opens against the curtain, hinged on the right.
@@ -234,10 +240,15 @@ export class Doors{
   }
   // Keep the initial contact point attached to the hand. Convert its
   // angle back through the easing curve used by the desktop animation.
+  dragFor(pointer){
+    return this.drag?.pointer===pointer?this.drag:this.secondDrag?.pointer===pointer?this.secondDrag:null
+  }
+  dragging(d){return this.drag?.door===d||this.secondDrag?.door===d}
   grasp(camera,pointer){
     const contact={}
     const door=this.hit(camera,pointer,contact)
-    if(!door||this.drag||!pointer?.position)return false
+    if(!door||!pointer?.position||this.dragFor(pointer)||this.secondDrag)return false
+    if(this.drag&&this.drag.door.twin!==door)return false
     const {part,point}=contact
     const x=point.x-part.x,y=point.y-part.y
     if(Math.hypot(x,y)<.08||!part.turn)return false
@@ -252,7 +263,7 @@ export class Doors{
     door.pushed=false
     door.stop=door.t
     door.lastMotion=undefined
-    this.drag={door,pointer,previous,open,
+    const grip={door,pointer,source:pointer.source,previous,open,
       gripPose(point,tangent,normal){leverPose(door,part,contact.side,point,tangent,normal)},
       get speed(){return performance.now()-last<120?speed:0},move(){
       const now=performance.now(),dt=.001*(now-last)
@@ -279,13 +290,17 @@ export class Doors{
       last=now
       before=reverse?-f:f
     }}
+    if(this.drag)this.secondDrag=grip
+    else this.drag=grip
     return true
   }
-  releaseGrip(moving=true){
-    if(!this.drag)return
-    const {door,previous,open,speed}=this.drag
+  releaseGrip(moving=true,pointer=this.drag?.pointer){
+    const grip=this.dragFor(pointer)
+    if(!grip)return
+    const {door,previous,open,speed}=grip
     door.pressTarget=0
-    this.drag=null
+    if(grip===this.drag)this.drag=this.secondDrag??null
+    this.secondDrag=null
     door.stop=door.t
     door.open=door.t>=.5
     if(door.parts[0].id==='kitchen'){
@@ -307,7 +322,7 @@ export class Doors{
   // torque away from the approaching body, then let the sweep check it.
   push(from,x,y,level){
     for(const d of this.list){
-      if(this.drag?.door===d||Math.abs(level/25-.4-d.floor)>.88||Math.abs(d.t)<.012)continue
+      if(this.dragging(d)||Math.abs(level/25-.4-d.floor)>.88||Math.abs(d.t)<.012)continue
       const p=d.parts[0]
       const gap=distance(p,d.t,x,y)
       if(gap>=p.radius||gap>=distance(p,d.t,from.x,from.y))continue
@@ -349,7 +364,7 @@ export class Doors{
         moved=true
       }
       let target=d.stop??Number(d.open)
-      const returning=d.parts[0].id==='kitchen'&&!target&&this.drag?.door!==d
+      const returning=d.parts[0].id==='kitchen'&&!target&&!this.dragging(d)
       if(returning){
         // Exact damped oscillator, independent of display refresh rate.
         // After a long pause sweep to the rest position without replaying
@@ -367,8 +382,8 @@ export class Doors{
       const elapsed=d.lastMotion===undefined?dt:Math.max(0,(now-d.lastMotion)*.001)
       if(d.lastMotion!==undefined)d.lastMotion=now
       const gate=index===1||d.twin===this.list[1]
-      let delta=returning||this.drag?.door===d?Math.abs(target-d.t):elapsed/(gate ? .94 : .66)
-      if(d.coast&&!returning&&this.drag?.door!==d){
+      let delta=returning||this.dragging(d)?Math.abs(target-d.t):elapsed/(gate ? .94 : .66)
+      if(d.coast&&!returning&&!this.dragging(d)){
         const blend=1-Math.exp(-dt/d.coast)
         delta=d.pushed?Math.abs(target-d.t)*blend:
           Math.abs(phase(smooth(d.t)+(smooth(target)-smooth(d.t))*blend)-d.t)

@@ -1,15 +1,9 @@
 import * as T from 'three'
 import {canvas} from './fittings'
-import {archHeight} from './vestibule.js'
+import {archHeight,consoleCenter} from './vestibule.js'
 function crown(main,x){
  if(main)return archHeight(x)
- const span=.92,count=4
- const s=x/span*count,i=Math.floor(s)
- const top=j=>{
-   const q=Math.abs(2*j/count-1)
-   return 1.856+.174*Math.sqrt(Math.max(0,1-q))*(1-.11*q)
- }
- return top(i)+(top(i+1)-top(i))*(s-i)
+ return 1.847+.179*Math.sqrt(Math.max(0,1-((x-.46)/.46)**2))
 }
 const pi=Math.PI,black=0x211d1b,bronze=0x60412b,stone=0xddd4c3
 export function emblem(g,x,y,w,color){
@@ -19,6 +13,35 @@ export function emblem(g,x,y,w,color){
  g.closePath();g.fill();g.restore()
 }
 export function entrance({add,attach,rod,box,bead,line,face}){
+ // Smooth arched oak boards with a through opening and a continuous stone reveal.
+ attach('side')
+ for(let i=0;i<8;i++){
+   const y=(i+.5)*.115
+   for(const [a,b] of i>=2&&i<6?[[.012,1.365],[1.807,2.05]]:[[.012,2.05]]){
+     const g=new T.BoxGeometry(.07,.114,b-a,1,6,1),p=g.attributes.position
+     if(b===2.05)for(let j=0;j<p.count;j++)if(p.getZ(j)>0)p.setZ(j,.012+crown(false,y+p.getY(j))-(a+b)/2)
+     g.computeVertexNormals()
+     add(g,[3.05,1.69+y,(a+b)/2],i%2?0x93552b:0x884b25)
+   }
+ }
+ for(const s of [-1,1]){
+   box([3.05,2.15+s*.229,1.586],[.094,.035,.49],0x693417,0,.004)
+   box([3.05,2.15,1.586+s*.222],[.094,.43,.036],0x693417,0,.004)
+ }
+ attach('')
+ const inset=new T.Shape()
+ inset.moveTo(1.664,2.1);inset.lineTo(2.636,2.1)
+ for(let j=0;j<=48;j++){
+   const y=.46*(1+Math.cos(pi*j/48))
+   inset.lineTo(1.69+y,crown(false,y)+.02)
+ }
+ inset.closePath()
+ add(new T.ExtrudeGeometry(inset,{depth:.265,bevelEnabled:false}).rotateX(pi/2).rotateZ(pi/2),[2.851,0,0],stone)
+ for(const x of [2.85,3.116]){
+   const points=Array.from({length:49},(_,j)=>[x,2.15+.468*Math.cos(pi*j/48),1.867+.183*Math.sin(pi*j/48)])
+   line(points,.019,0xb2a693,0,58)
+   for(const end of [points[0],points.at(-1)])rod(end,[x,end[1],0],.019,0xb2a693)
+ }
  for(const main of [true,false]){
    attach(main?'main':'side')
    const L=main?1.46:.92,deep=main?.044:.035
@@ -26,7 +49,7 @@ export function entrance({add,attach,rod,box,bead,line,face}){
    for(const dir of [-1,1]){
      const p=(s,z,d=0)=>point(s,dir*(deep+d),z)
      const stud=(s,z,r=.018)=>bead(p(s,z),[r*.88,r,r],black)
-     for(const h of main?[.18,.983,1.645]:[.14,.781,1.791]){
+     for(const h of main?[.18,.983,1.645]:[.14,.781,1.263]){
        const n=main?7:11
        for(let j=0;j<n;j++)stud(.06+(L-.12)*j/(n-1),h,main?.019:.014)
      }
@@ -35,22 +58,18 @@ export function entrance({add,attach,rod,box,bead,line,face}){
        stud(x,crown(main,x)-.064)
      }
      if(main)for(const h of [.41,.62,.82,1.205,1.423]){stud(.061,h);stud(L-.061,h)}
-     const h=main?1.093:.893
+     const h=main?1.093:1.045
      box(p(L-.117,h,.01),[.024,.064,.292],black,0,.009)
      for(const k of [-1,1]){
        bead(p(L-.117,h+.146*k,.013),[.014,.032,.042],black)
        stud(L-.117,h+.143*k,.012)
      }
      if(!main){
-       rod(p(L-.117,h),p(L-.117,h,.092),.019,black)
-       bead(p(L-.117,h,.084),.039,bronze)
-     }
-     if(!main){
        for(let j=0;j<4;j++){
-         const u=.284+.117*j,v=1.015+j*.156
-         rod(p(u,.868,.034),p(u,1.651,.034),.008,black)
-         rod(p(.162,v,.043),p(.758,v,.043),.008,black)
-         for(const end of [p(u,.868,.022),p(u,1.651,.022),p(.162,v,.022),p(.758,v,.022)])bead(end,[.023,.018,.018],black)
+         const u=.296+.109*j,v=1.418+j*.101
+         rod(p(u,1.326,.024),p(u,1.823,.024),.008,black)
+         rod(p(.191,v,.036),p(.729,v,.036),.008,black)
+         for(const end of [p(u,1.326,.015),p(u,1.823,.015),p(.191,v,.014),p(.729,v,.014)])bead(end,[.023,.016,.016],black)
        }
      }else if(dir<0){
        // Oak reveals run through the aperture in the moving planks.
@@ -158,7 +177,7 @@ export function entrance({add,attach,rod,box,bead,line,face}){
    }
  }
  // Mantel trim and doormat. The six works on the shelf have individual frames.
- for(const z of [4.439,4.468,4.497,4.527])box([9.613,2.085,z],[.061,1.603,.022],0xf4ead9,0,.009)
+ for(const z of [4.439,4.468,4.497,4.527])box([9.613,consoleCenter,z],[.061,1.603,.022],0xf4ead9,0,.009)
  box([8.066,-.467,3.397],[.746,.419,.012],0x453327)
  const welcome=canvas(768,416,g=>{
    g.fillStyle='#bf915b';g.fillRect(0,0,768,416)
@@ -182,7 +201,7 @@ export function entrance({add,attach,rod,box,bead,line,face}){
  shape.moveTo(-.426,0);shape.absarc(0,0,.426,pi,0,true)
  for(const [x,y] of [[.426,-.02],[.045,-.02],[.045,-.09],[.426,-.09],[.426,-.16],[-.075,-.16],[-.075,-.23],[.426,-.23],[.426,-.3],[-.195,-.3],[-.195,-.37],[.426,-.37],[.426,-.455],[-.426,-.455]])shape.lineTo(x,y)
  shape.closePath()
- add(new T.ExtrudeGeometry(shape,{depth:.079,bevelThickness:.002,bevelSize:.002,bevelSegments:2}).rotateX(pi/2),[5.09,-.046,2.268],0x172536)
- add(new T.ShapeGeometry(shape,48).rotateX(pi/2),[5.09,-.129,2.268],0xc3e4ff,5.8)
+ add(new T.ExtrudeGeometry(shape,{depth:.079,bevelThickness:.002,bevelSize:.002,bevelSegments:2}).rotateX(pi/2),[4.51,-.046,2.268],0x172536)
+ add(new T.ShapeGeometry(shape,48).rotateX(pi/2),[4.51,-.129,2.268],0xc3e4ff,5.8)
 }
 

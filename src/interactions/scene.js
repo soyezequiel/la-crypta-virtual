@@ -21,6 +21,7 @@ export function sceneActions({house,state,pc,sound,tip,viewer,monument,travel,bo
       describe:(_,target)=>target==='tv'?'Ver top de zaps':'Usar postnet',
       execute({inputType,pointer},target){
         if(inputType==='xr')return pay.xr(target,pointer)
+        if(target==='pos'&&pointer&&pay.click?.(pointer))return true
         pause();close();sound.enable();pay.open(target)
       }},
     {id:'ideas-page',priority:5,
@@ -35,8 +36,9 @@ export function sceneActions({house,state,pc,sound,tip,viewer,monument,travel,bo
       }},
     {id:'asados',priority:56,
       detect:({pointer})=>asados?.target(pointer),
-      describe:(_,part)=>part==='lid'?asados.lidLabel:'Ver asados',
+      describe:(_,part)=>part==='lid'?asados.lidLabel:part==='coals'?'Encender la parrilla':'Ver asados',
       execute({active,inputType},part){
+        if(part==='coals')return asados.relight()
         if(inputType==='xr')return asados.toggle()
         if(part==='lid')return asados.toggle()
         asados.open(active?pauseForWall():null)

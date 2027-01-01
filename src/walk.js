@@ -1,6 +1,8 @@
 import * as T from 'three'
 import {contains} from './footprint.js'
 export const acceleration=11
+// The packed walk spans still end at the old wardrobe back and console.
+const wardrobe=(x,y)=>x>=9.31&&x<=9.746&&y>=.34&&y<=1.47
 // Horizontal cost is a lower bound even on stairs. Keep the original
 // row/column tie break when equally good cells have different heights.
 const offsets=[]
@@ -23,9 +25,14 @@ export class Walker {
     this.resetMotion()
     camera.up.set(0,0,1)
   }
-  height(x,y,z,from){
+  height(x,y,z,from,scenic=false){
+    if(Math.abs(z-95)<=7&&wardrobe(x,y))return this.doors?.blocks(x,y,95,from)?null:95
+    // The older navigation packs still contain the kitchen minibar. Use
+    // the same perimeter clearance as the updated voxel sweep.
+    if(Math.abs(z-95)<=7&&x>=8.81&&x<=9.46&&y>=13.63&&y<=13.92)
+      return this.doors?.blocks(x,y,95,from)?null:95
     if(this.street&&y<=-6.16){
-      const k=this.street.floor(x,y)
+      const k=this.street.floor(x,y,scenic)
       if(k===null||Math.abs(k-z)>7)return null
       return this.doors?.blocks(x,y,k,from)?null:k
     }
@@ -43,6 +50,8 @@ export class Walker {
     return null
   }
   headroom(x,y,level){
+    if(level===95&&wardrobe(x,y))return y<1.1?.085:.49
+    if(level===95&&x>=8.81&&x<=9.46&&y>=13.63&&y<=13.92)return 2.44
     if(this.street&&y<=-6.16)return 2
     if(!this.clearance)return .6
     const i=(Math.round((y+11)*25)*300+Math.round((x+1)*25))*5
@@ -100,14 +109,14 @@ export class Walker {
       this.onInput?.()
     }
   }
-  place([name,time,[x,y,z],look]){
+  place([name,time,[x,y,z],look],scenic=false){
     let best=Infinity,p,row,col
     // The last shot was recorded sitting on the garden couch. Start on the path.
     if(time===340){ y=29.2;z=2.92 }
     const floor=Math.round((z-1.56+.4)*25)
     for(const {i,j,d} of offsets){
       if(d>best)break
-      const level=this.height(x+i/25,y+j/25,floor)
+      const level=this.height(x+i/25,y+j/25,floor,null,scenic)
       if(level===null)continue
       const score=d+(level-floor)**2*2
       if(score<best||score===best&&(i<row||i===row&&j<col)){
@@ -157,7 +166,10 @@ export class Walker {
           pos[axis]=target
           if(this.lift>0)this.lift=Math.max(0,this.lift+(this.level-next)*.04)
           this.level=next
-        }else if(this.xrPose)this.doors?.push?.(pos,nx,ny,this.level)
+        }else{
+          if(import.meta.env?.MODE==='director')this.onDirectorBlock?.(nx,ny,this.level)
+          if(this.xrPose)this.doors?.push?.(pos,nx,ny,this.level)
+        }
       }
       if(x===pos.x&&y===pos.y)break
     }

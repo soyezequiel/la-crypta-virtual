@@ -78,7 +78,8 @@ export function interactions(world){
       world.play.guide(selected.target)
       if(timer!==undefined&&selected.definition?.id!=='wall')cancel()
       show(selected,!touch.hidden,preview)
-      showPortal(travel.enabled&&selected.status==='available'&&selected.definition.id==='obelisk')
+      // P is independent from whichever nearby object currently owns E.
+      state.portalPrompt()
       preview.sample=null
     }
     function xrTarget(pointer){

@@ -9,6 +9,19 @@ test('paired local ports take priority over public destinations',()=>{
   assert.equal(skyDestination(new URL('http://localhost:5187/'),'https://other.example/'),'http://localhost:5174/app/')
 })
 
+test('the local PC can leave without forwarding a Director link or selecting a target from it',()=>{
+  const here=new URL('http://127.0.0.1:5196/?return=https://example.org#director='+'c'.repeat(48))
+  assert.equal(skyDestination(here),'https://sky.obelisk.ar/app')
+  for(const port of [5174,35175]){
+    const local='http://127.0.0.1:'+port+'/app/'
+    assert.equal(skyDestination(here,local),local)
+    assert.equal(skyDestination(here,local+here.hash),null)
+    assert.equal(skyDestination(here,local+here.search),null)
+  }
+  for(const bad of ['http://127.0.0.1:5196/notes','http://127.0.0.1:5197/','http://example.org:5196/'])
+    assert.equal(skyDestination(new URL(bad)),null)
+})
+
 test('La Crypta opens Sky by default and accepts an optional HTTPS override',()=>{
   const site=new URL('https://lacrypta.vercel.app/?return=foo#native')
   for(const value of [undefined,'','  '])assert.equal(skyDestination(site,value),'https://sky.obelisk.ar/app')

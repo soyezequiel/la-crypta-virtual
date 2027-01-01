@@ -56,6 +56,7 @@ export function bottle(scene,home,base,angle,h,r,color,cap,label){
    screwCap(u,.883*h,.117*h+.008,r*.46,cap)
    if(label)return paperWrap(u,label,r,.34*h,.334*h)
  },wine?wineGlass:water,interior)
+ body.handheld=true
  if(wine){
    const parts=[]
    for(let row=0;row<3;row++){
@@ -83,12 +84,14 @@ export function laundryBottles(scene,home){
    const base=new T.Vector3(6.809,14.165+i*.137,1.381)
    const color=[0xe0b062,0x3a998c,0xfff7dd,0x6b9fb0,0xfff7dd][i]
    const key=['citrus','fresh','cotton','blue','violet'][i]
-   vessel(scene,home,'Botella',base,pi/2,h+.036,.05,
+   const b=vessel(scene,home,'Botella',base,pi/2,h+.036,.05,
      [[0,0],[.043,0],[.048,.002],[.05,.008],[.05,.016],[.049,.019],[.05,.023],
        [.05,h*.742],[.049,h*.784],[.045,h*.825],[.026,h*.922],[.02,h*.957],[.02,h],[0,h]],color,.69*h,u=>{
        screwCap(u,h,.036,.024,i%2?0xfff7dd:0xb7462c)
        return paperWrap(u,key,.05,h*.38,.085)
      },water,[[0,0],[.046,0],[.05,.005],[.05,h*.81],[.02,h],[0,h]])
+   b.surface='plastic'
+   b.floatRatio=.72
  }
 }
 
@@ -103,6 +106,7 @@ export function thermos(scene,home,base,angle,h){
        [.036,.041],[.029,.041],[.027,.039],[0,.039]],dark,grip,36)
      u.lathe([0,0,.001],[[.043,0],[.048,.002],[.0498,.005],[.0498,.019],[.048,.021]],0xa9abad,steel,36)
      u.rod([0,0,neck-.005],[0,0,neck-.002],.0495,0xd9bd89,steel,36)
+     u.tube([[0,.015,h-.017],[0,.031,h+.001],[0,.048,h+.004]],.009,0xa9abad,steel)
      for(const z of [.084,neck-.035]){
        u.box([0,-.052,z],[.032,.022,.038],dark,.006)
        u.rod([-.0164,-.055,z],[.0164,-.055,z],.004,0xbcb5a5,steel)
@@ -112,6 +116,9 @@ export function thermos(scene,home,base,angle,h){
    },enamel)
  // Collision points along the handle keep it above a floor or worktop.
  item.handle=Array.from({length:8},(_,i)=>[.084+(neck-.119)*i/7-h/2,.011,-.09])
+ item.handheld=true
+ item.spout=new T.Vector3(0,.048,h/2+.004)
+ item.onReset=()=>item.liquid.refill()
  return item
 }
 
@@ -123,7 +130,7 @@ export function jug(scene,home,base,mounted,label){
  }
  if(mounted)profile.push([.14,.399],[.124,.413],[.098,.419],[0,.419])
  else profile.push([.126,.374],[.042,.404],[.041,.463],[0,.463])
- return vessel(scene,home,'Bidón',base,pi/2,mounted?.419:.484,.152,profile,0x80b9dc,mounted?.317:.299,u=>{
+ const tank=vessel(scene,home,'Bidón',base,pi/2,mounted?.419:.484,.152,profile,0x80b9dc,mounted?.317:.299,u=>{
    if(!mounted)screwCap(u,.444,.04,.043,0x1c3e73)
    if(label){
      const band=new T.CylinderGeometry(.144,.144,.075,48,1,true,-1.99,2.19).rotateX(pi/2)
@@ -131,4 +138,6 @@ export function jug(scene,home,base,mounted,label){
      return label
    }
  })
+ tank.floatRatio=.7
+ return tank
 }

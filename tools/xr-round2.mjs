@@ -1,7 +1,8 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {Mesh,PlaneGeometry,Object3D,Vector3} from 'three'
-import {frameBudget,multisamples,reducedDetail,gpuTimer} from '../src/xr/performance.js'
+import {Mesh,PlaneGeometry,Object3D,Vector3,TubeGeometry,LineCurve3} from 'three'
+import {cableDetail} from '../src/motion-detail.js'
+import {frameBudget,multisamples,reducedDetail,gpuTimer,mirrorScale} from '../src/xr/performance.js'
 import {handContacts} from '../src/xr/hand-contacts.js'
 import {studioFloor,studioMonitors} from '../src/monitor-layout.js'
 
@@ -41,6 +42,29 @@ test('Presupuesto XR según la frecuencia real, escala, pausa y recuperación',(
   assert.equal(frameBudget({}).report().assumedHz,true)
 })
 
+test('#099 · responde a los intervalos del jardín y recupera la resolución sin reaccionar a pausas aisladas',()=>{
+  for(const hz of [72,90]){
+    let t=0
+    const m=frameBudget({frameRate:hz},()=>t)
+    function frame(dt){m.begin(t+=dt);m.finish()}
+    frame(0)
+    frame(100.319)
+    assert.equal(m.scale,.99)
+    m.pause()
+    frame(100)
+    frame(100.319)
+    assert.equal(m.scale,.99)
+    frame(99.59)
+    assert.equal(m.pressure,2)
+    assert.equal(m.scale,.72)
+    for(let i=0;i<60;i++)frame(2000/hz)
+    assert.equal(m.scale,.72)
+    for(let i=0;i<hz*40;i++)frame(1000/hz)
+    assert.equal(m.scale,1)
+    assert.equal(m.pressure,0)
+  }
+})
+
 test('Temporizadores opcionales, sin espera de GPU y con descarte ante discontinuidad',()=>{
   let created=0,deleted=0,available=false,disjoint=false
   const gl={getExtension:()=>({}),getParameter:()=>disjoint,getQuery:()=>null,
@@ -71,6 +95,30 @@ test('MSAA solo utiliza muestras compatibles con color y profundidad',()=>{
   assert.equal(multisamples(gl,true,4),0)
 })
 
+test('Los cables conservan ambos extremos y todos los anillos al reducir la sección en XR',()=>{
+  for(const n of [5,6]){
+    const g=new TubeGeometry(new LineCurve3(new Vector3(),new Vector3(20,0,0)),12,.012,n)
+    const full=g.index.array.slice()
+    const fast=cableDetail(g)
+    assert.deepEqual(g.index.array.slice(0,fast.start),full)
+    assert.equal(g.drawRange.count,full.length)
+    assert.equal(fast.count,12*3*6)
+    const rings=new Set(g.index.array.slice(fast.start).map(i=>Math.floor(i/(n+1))))
+    assert.equal(rings.size,13)
+    const item={fast,m:{userData:{}},bounds:{distanceToPoint:n=>n}}
+    assert(!reducedDetail(item,6,600,2))
+    assert(reducedDetail(item,8,600,0))
+  }
+})
+
+test('El espejo ajusta la resolución con histéresis y recupera el tamaño completo al acercarse',()=>{
+  let scale=1
+  for(const [pixels,expected] of [[520,1],[300,.75],[330,.75],[175,.5],[220,.5],[265,.75],[390,1]]){
+    scale=mirrorScale(pixels,576,scale)
+    assert.equal(scale,expected)
+  }
+})
+
 test('El detalle depende de la proyección, con histéresis y protección de puertas y carteles',()=>{
   const item={fast:{},m:{userData:{}},bounds:{distanceToPoint:n=>n}}
   assert(!reducedDetail(item,1,600,2))
@@ -80,6 +128,10 @@ test('El detalle depende de la proyección, con histéresis y protección de pue
   assert(!reducedDetail(item,2.45,600,0))
   assert(reducedDetail(item,2.45,600,0,true))
   assert(!item.xrLow)
+  item.fast.error=.001
+  assert(reducedDetail(item,1.6,600,0))
+  assert(!reducedDetail(item,1,600,0))
+  assert(!reducedDetail(item,1.6,1500,0))
   item.leaf=true
   assert(!reducedDetail(item,20,600,2))
   item.leaf=false

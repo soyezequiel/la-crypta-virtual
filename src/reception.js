@@ -30,19 +30,43 @@ export function reception(scene){
     if(side)plane.rotateZ(Math.PI/2)
     add(tex,plane,x,y,z)
   }
-  // Four panes of hammered glass in a deep wood frame, with two protective rods.
-  for(let x of [1.956,2.38])for(let z of [1.91,2.262])
-    box('glass',x,12.799,z,.42,.021,.35)
-  for(let x of [1.744,2.168,2.592]){
-    box(oak,x,12.753,2.086,.042,.082,.75)
-    box(brass,x-.014,12.707,2.086,.006,.01,.74)
+  // Two matching casements in the reception itself. Keep the conduit and
+  // party wall clear, and span the pair with a single protective grille.
+  for(const cx of [1.182,2.168]){
+    for(const dx of [-.212,.212])for(const z of [1.91,2.262])
+      add('glass',new T.PlaneGeometry(.42,.35).rotateX(Math.PI/2),cx+dx,12.786,z)
+    for(const x of [cx-.424,cx+.424]){
+      box(oak,x,12.992,2.086,.038,.439,.74)
+      box(oak,x,13.217,2.086,.064,.035,.746)
+    }
+    for(const z of [1.734,2.438])box(oak,cx,12.992,z,.818,.439,.035)
+    for(const z of [1.71,2.462])box(oak,cx,13.217,z,.911,.035,.052)
+    for(const x of [cx-.424,cx,cx+.424]){
+      box(oak,x,12.753,2.086,.042,.082,.75)
+      box(brass,x-.014,12.707,2.086,.006,.01,.74)
+    }
+    for(const z of [1.734,2.086,2.438]){
+      box(oak,cx,12.744,z,.89,.088,.043)
+      box(brass,cx,12.695,z+.017,.89,.008,.005)
+    }
   }
-  for(let z of [1.734,2.086,2.438]){
-    box(oak,2.168,12.744,z,.89,.088,.043)
-    box(brass,2.168,12.695,z+.017,.89,.008,.005)
+  // A planter on the patio side makes the depth of the narrow lightwell
+  // visible from the desk. Leave the upper panes clear.
+  box(oak,1.182,13.27,1.714,.74,.20,.036)
+  box(0xac5838,1.182,13.292,1.786,.63,.136,.108)
+  box(0xac5838,1.182,13.292,1.836,.65,.15,.025)
+  box(iron,1.182,13.292,1.85,.62,.124,.01)
+  for(let i=0;i<5;i++)for(let j=0;j<6;j++){
+    const angle=j*2.4+i,tilt=.2+j*.19
+    const length=(.085+.039*Math.sin(i*2+j*5))*(i===0||i===4 ? .46:1)
+    const leaf=new T.SphereGeometry(1,7,5).scale(.024,.009,length)
+      .translate(0,0,length-.008).rotateY(tilt).rotateZ(angle)
+    add(j%2?0x739c4b:0x40733e,leaf,.94+i*.12,13.292,1.85)
   }
-  for(let z of [1.89,2.24])
-    cord(0xf2d6ba,.009,[[1.6,12.809,z],[1.6,12.62,z],[1.62,12.609,z],[2.69,12.609,z],[2.71,12.62,z],[2.71,12.809,z]])
+  for(const z of [1.89,2.24]){
+    cord(0xf2d6ba,.009,[[.64,12.809,z],[.64,12.62,z],[.66,12.609,z],[2.69,12.609,z],[2.71,12.62,z],[2.71,12.809,z]])
+    box(brass,1.675,12.704,z,.025,.19,.025)
+  }
   for(let x of [.44,.471]){
     cord(iron,.014,[[x,12.69,.05],[x,12.69,1.43],[x,12.69,2.6]])
     cord(iron,.009,[[x,12.68,1.77],[x,12.68,1.391],[x+.05,12.68,1.34],[x+.49,12.68,1.34],[x+.58,12.68,1.23],[x+.58,12.68,.13]])
@@ -51,7 +75,32 @@ export function reception(scene){
   box(iron,.456,12.712,1.78,.124,.135,.15)
   cord(iron,.012,[[.371,9.45,1.38],[.37,10.54,1.32],[.37,11.57,1.285],[.37,12.42,1.37],[.45,12.696,1.48]])
   box(0xb0a28b,.385,12.39,1.367,.075,.056,.10)
-  cord(flax,.004,[[.418,12.39,1.35],[.55,12.3,1.14],[.81,12.08,.51]])
+  cord(flax,.004,[[.418,12.39,1.35],[.39,12.39,1.26],[.353,12.39,.75],[.353,12.39,.06]])
+  // Carry the charcoal finish and braided line along the garage wall.
+  // A free pair of clips takes the same 50 cm spacing as the original print.
+  box('charcoal',.317,6.247,1.457,.019,5.592,2.912)
+  box('charcoal',.317,8.416,3.06,.019,.744,.316)
+  for(const y of [3.55,5.62,7.69,9.94]){
+    box(iron,.366,y,2.19,.104,.031,.031)
+    add(brass,new T.TorusGeometry(.016,.004,6,12).rotateX(Math.PI/2),.425,y,2.19)
+  }
+  for(let i=0;i<3;i++){
+    const pts=[]
+    for(let j=0;j<=640;j++){
+      const a=2.094*i+j*.87,y=3.55+(9.94-3.55)*j/640
+      pts.push([.427+.004*Math.cos(a),y,2.19+.004*Math.sin(a)-.033*Math.sin(Math.PI*(y-3.55)/2.07)**2])
+    }
+    cord(flax,.0043,pts,690)
+  }
+  for(const center of [4.15,5.18,6.21,7.24,8.27,9.3,10.16]){
+    for(const y of [center-.25,center+.25]){
+      const top=y<9.94?2.19-.033*Math.sin(Math.PI*(y-3.55)/2.07)**2:2.15+.028*((y-11.425)/1.215)**2
+      cord(flax,.0045,[[.426,y,top],[.437,y,top-.064],[.443,y,1.57],[.447,y,.84]],12)
+      add(flax,new T.TorusGeometry(.011,.005,6,12).rotateY(Math.PI/2),.427,y,top)
+      box(iron,.455,y,1.57,.022,.038,.046)
+      box(brass,.467,y,1.58,.009,.025,.015)
+    }
+  }
   // Thin plaited line and a clipped monochrome print.
   for(let i=0;i<3;i++){
     const pts=[]
@@ -97,7 +146,7 @@ export function reception(scene){
     for(let i=0;i<3;i++){g.fillStyle='#141313';g.fillRect(81-9*i,72+16*i,70,7)}
   },2.18,11.483,1.124,.439,.117)
   for(let i=0;i<3;i++){
-    const x=1.043+i*.114,y=11.565-i%2*.079,z=1.153+i%2*.027
+    const x=1.253+i*.114,y=11.565-i%2*.079,z=1.153+i%2*.027
     add(iron,new T.CylinderGeometry(.075,.075,.012,40),x,y,z)
     box(iron,x,y,1.077,.115,.058,.024)
     box(iron,x,y,(z+1.075)/2,.03,.024,z-1.075)
@@ -110,6 +159,7 @@ export function reception(scene){
   cord(iron,.003,[[1.754,11.77,1.076],[1.46,11.73,1.07],[1.29,11.8,1.07],[1.31,11.996,1.069],[1.29,12.041,.67]])
   for(const [key,geos] of batches){
     const mat=new T.ShaderMaterial({
+      transparent:key==='glass',depthWrite:key!=='glass',side:key==='glass'?T.DoubleSide:T.FrontSide,
       uniforms:{ink:{value:key.isTexture?key:null},tone:{value:new T.Color(typeof key==='number'?key:0xffffff)}},
       vertexShader:`varying vec3 wp,n; varying vec2 st;
         void main(){
@@ -125,9 +175,14 @@ export function reception(scene){
           float grain=fract(sin(dot(floor(wp*705.),vec3(53.65,38.43,3.758)))*974.7);
           vec3 color=tone*(.83+.27*grain);
           ${key.isTexture?'color*=texture(ink,st).rgb;':''}
-          color*=vec3(.91,.52,.29)*(.087+f);
+          color*=vec3(.91,.52,.29)*(.087+f)+smoothstep(13.15,13.28,wp.y)*(.32+.4*max(N.z,0.));
           color+=vec3(.2,.126,.07)*pow(max(0.,dot(N,normalize(normalize(L)+normalize(cameraPosition-wp)))),27.);
-          ${key==='glass'?'color=vec3(.022,.039,.029)*(.32+.9*grain+.52*st.y)*(.38+.62*smoothstep(0.,.09,min(st.x,st.y)));':''}
+          ${key==='charcoal'?'color=vec3(.014,.012,.012)*(.72+.45*grain)*(.6+.4*smoothstep(0.,.4,wp.z));':''}
+          ${key==='glass'?`
+            float edge=pow(1.-abs(dot(N,normalize(cameraPosition-wp))),3.);
+            gl_FragColor=vec4(vec3(.082,.111,.107)*(.81+.28*grain)+edge*.1,.135+.41*edge);
+            properties=vec4(0.);
+            return;`:''}
           gl_FragColor=vec4(color,1.);properties=vec4(mat3(viewMatrix)*N,.51);
         }`
     })

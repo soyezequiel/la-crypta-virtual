@@ -117,7 +117,9 @@ export function streetActions(camera,sound){
       pivot.updateWorldMatrix(true,false)
       inverse.copy(pivot.matrixWorld).invert()
       eye.copy(camera.position).applyMatrix4(inverse)
-      if(type==='lid'?eye.x*side<-.1:side*eye.y<-.1&&item.amount<.15)continue
+      // Once the lid passes vertical, its rotating X axis points back at the
+      // opposite kerb. Choose the user's side from the fixed bin hinge.
+      if(type==='lid'?(camera.position.x-item.hinge.x)*side<-.1:side*eye.y<-.1&&item.amount<.15)continue
       const near=pointer?.position&&bounds.distanceToPoint(at.copy(pointer.position).applyMatrix4(inverse))<.105
       if(near)bounds.clampPoint(at,hit)
       else if(!local.copy(ray.ray).applyMatrix4(inverse).intersectBox(bounds,hit))continue

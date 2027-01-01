@@ -2,9 +2,13 @@ import * as T from 'three'
 import {Line2} from 'three/examples/jsm/lines/Line2.js'
 import {LineMaterial} from 'three/examples/jsm/lines/LineMaterial.js'
 import {LineGeometry} from 'three/examples/jsm/lines/LineGeometry.js'
+import {identity,inspect} from './inspection.js'
+import {eyeReader} from './video.js'
+import {reviewTake} from './related.js'
+import {proposals} from './proposals.js'
 import {firstHit} from '../interaction-geometry.js'
 
-export const colors={'Pendiente':'#ff6359','En progreso':'#ffba55','Para revisar':'#63c1ff','Aprobado':'#59e3a1'}
+export const colors={'Analizado':'#ba9dff','Reabierto':'#ff91cf','Pendiente':'#ff6359','En progreso':'#ffba55','Para revisar':'#63c1ff','Aprobado':'#59e3a1'}
 const vector=p=>new T.Vector3().fromArray(p)
 function dispose(group){
   for(const m of [...group.children]){
@@ -49,7 +53,7 @@ function line(group,points,color,width=4){
   group.add(new Line2(geometry,new LineMaterial({color,linewidth:width,depthTest:false,depthWrite:false})))
 }
 
-export function spatial(game,scene,materials){
+export function spatial(game,scene,materials,registry){
   const {camera,solids}=game
   const ids=new Map(solids.map(({m},i)=>[m,i]))
   const ray=new T.Raycaster()
@@ -61,7 +65,8 @@ export function spatial(game,scene,materials){
   const wire=new T.Group()
   root.add(pins,past,ink,dot,beam,wire)
   dot.visible=beam.visible=false
-  let stroke,lines=[],objects=[],hit
+  const edit=proposals(scene,root,(m,i)=>identity(registry,m,m.name,i,ids.get(m)).id)
+  let stroke,lines=[],objects=[],hit,panel
   // Keep the indexed ray test for the house and test other visible props separately.
   function targets(){
     objects=[]
@@ -76,11 +81,19 @@ export function spatial(game,scene,materials){
     camera.updateMatrixWorld()
     if(pointer)ray.ray.copy(pointer.ray)
     else ray.setFromCamera({x:x/innerWidth*2-1,y:1-y/innerHeight*2},camera)
-    const main=firstHit(ray,solids)
+    return intersect()
+  }
+  function sample(p,eye){
+    ray.setFromCamera(p,eye)
+    return intersect()
+  }
+  function intersect(){
+    const menu=panel&&ray.intersectObject(panel,false)[0]
+    const main=menu||firstHit(ray,solids)
     ray.far=main?.distance??70
     const extra=ray.intersectObjects(objects,false)[0]
     ray.far=70
-    const found=extra&&(!main||extra.distance<main.distance)?extra:main
+    const found=!menu&&extra&&(!main||extra.distance<main.distance)?extra:main
     if(!found?.face)return null
     const {object:m,point,face,faceIndex,instanceId}=found
     const materialId=m.geometry.attributes.materialId?.getX(face.a)
@@ -95,7 +108,8 @@ export function spatial(game,scene,materials){
     for(let child=m;child.parent;child=child.parent)path.unshift(child.parent.children.indexOf(child))
     const triangle=[face.a,face.b,face.c].map(i=>new T.Vector3().fromBufferAttribute(m.geometry.attributes.position,i).applyMatrix4(matrix).toArray())
     const object=m.name||m.parent?.name||(ids.has(m)?'Superficie '+ids.get(m):'Objeto '+path.join('.'))
-    return {p:point.toArray(),object,path,solid:ids.get(m),face:faceIndex,triangle,
+    const info=identity(registry,m,object,instanceId,ids.get(m))
+    return {p:point.toArray(),id:info.id,source:info.source,derived:info.derived,object:info.label,path,solid:ids.get(m),face:faceIndex,triangle,
       instanceId,materialId,material:materials[materialId]?.name||material.name||material.type,
       local:point.clone().applyMatrix4(matrix.clone().invert()).toArray(),
       normal:face.normal.clone().applyNormalMatrix(new T.Matrix3().getNormalMatrix(matrix)).toArray()}
@@ -116,9 +130,14 @@ export function spatial(game,scene,materials){
       beam.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),pointer.ray.direction)
       beam.scale.y=distance
     }
+    if(stroke?.length)edit.move(hit,ray.ray)
     if(!hit||!stroke||stroke.length>=5000)return
+    if(stroke.length&&edit.tool!=='draw'&&edit.tool!=='remove')return
     if(!stroke.length||vector(hit.p).distanceTo(vector(stroke.at(-1).p))>.006){
-      if(!stroke.length)lines.push(stroke)
+      if(!stroke.length){
+        edit.begin(hit,ray.ray,lines.length)
+        lines.push(stroke)
+      }
       stroke.push(hit)
       refresh()
     }
@@ -137,11 +156,12 @@ export function spatial(game,scene,materials){
       pins.add(pin)
     }
     for(const n of notes){
-      const e=n.events[n.latest]
+      const e=n.events[reviewTake(n)]
       pins.add(label(n.id,colors[n.status],e.anchor))
     }
   }
   function show(data,color){
+    edit.saved(data)
     dispose(past)
     dispose(wire)
     for(const l of data?.lines||[])line(past,l,color)
@@ -170,28 +190,52 @@ export function spatial(game,scene,materials){
     }
   }
   function select(){
+    if(!pins.visible)return
     ray.camera=camera
     return ray.intersectObjects(pins.children.filter(p=>p.visible),false)[0]?.object.userData.note
   }
-  return {root,targets,move,badges,show,scale,select,geometry,get lines(){return lines},
+  return {root,overlayTarget(m){panel=m},targets,move,badges,show,scale,select,geometry,edit,
+    inspect:(clean,eye,level,depth)=>inspect(clean,eye,level,lines,sample,game,depth),
+    markers(on){pins.visible=past.visible=wire.visible=on},get lines(){return lines},
     begin(){if(lines.length<256)stroke=[]},
-    end(){stroke=null},hide(){beam.visible=dot.visible=false},
-    undo(){stroke=null;lines.pop();refresh()},
-    clear(){stroke=null;lines=[];refresh()},
+    end(){stroke=null;edit.end()},hide(){beam.visible=dot.visible=false},
+    undo(){stroke=null;lines.pop();edit.undo(lines.length);refresh()},
+    clear(){stroke=null;lines=[];edit.clear();refresh()},
     get drawing(){return !!stroke},get hit(){return hit}}
 }
 
-export function capture(gl,x,y,w,h){
-  const source=document.createElement('canvas')
-  source.width=w;source.height=h
-  const rgba=new Uint8Array(w*h*4)
-  gl.readPixels(x,y,w,h,gl.RGBA,gl.UNSIGNED_BYTE,rgba)
-  source.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(rgba.buffer),w,h),0,0)
+export async function capture(gl,x,y,w,h,xr){
   const out=document.createElement('canvas')
   const scale=Math.min(1,1600/Math.max(w,h))
   out.width=w*scale;out.height=h*scale
   const ctx=out.getContext('2d')
-  ctx.translate(0,out.height);ctx.scale(1,-1)
-  ctx.drawImage(source,0,0,out.width,out.height)
-  return new Promise((resolve,reject)=>out.toBlob(b=>b?resolve(b):reject(Error('Falló la captura')),'image/jpeg',.88))
+  if(!xr)ctx.drawImage(gl.canvas,0,0,out.width,out.height)
+  else{
+    let reader
+    try{
+      reader=eyeReader(gl,ctx,out.width,out.height)
+      reader.read(x,y,w,h,true)
+    }catch{
+      // Compatibility path for headsets without asynchronous readback.
+      reader?.dispose()
+      reader=null
+      const source=document.createElement('canvas')
+      source.width=w;source.height=h
+      const rgba=new Uint8Array(w*h*4)
+      gl.readPixels(x,y,w,h,gl.RGBA,gl.UNSIGNED_BYTE,rgba)
+      source.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(rgba.buffer),w,h),0,0)
+      ctx.translate(0,out.height);ctx.scale(1,-1)
+      ctx.drawImage(source,0,0,out.width,out.height)
+    }
+    if(reader){
+      const start=performance.now()
+      try{
+        while(!reader.read(x,y,w,h,false)){
+          if(performance.now()-start>5000)throw Error('Sin respuesta del visor')
+          await new Promise(resolve=>setTimeout(resolve,4))
+        }
+      }finally{reader.dispose()}
+    }
+  }
+  return out
 }

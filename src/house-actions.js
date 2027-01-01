@@ -1,22 +1,25 @@
 import * as T from 'three'
+import {entryControls} from './entry-controls.js'
+import {shutters} from './shutters.js'
 import {aimRay} from './interactions/ray.js'
-import {fireEffects} from './fire-effects.js'
+import {fireSource} from './extinguisher.js'
+import {hearthFire} from './hearth.js'
 import {flows,liftLid,poseLid,pressFlush,pullFlush,swingCord,touchValve,turnValve} from './plumbing.js'
 import {windows} from './window-panes.js'
-import {seed} from './artwork.js'
+import {kitchenActions} from './kitchen-actions.js'
 
 export function houseActions(scene,home,walker,sound){
   const {camera}=walker
+  const entry=entryControls(scene,home,walker,sound)
+  const windowsOnGate=shutters(scene,walker.doors)
   const ray=new T.Raycaster(),center=new T.Vector3()
   const debris=windows(scene,home,walker,sound)
-  const hearth=new T.Vector3(1.04,5.628,3.79)
-  const fire=fireEffects(scene,camera,home.night,seed(92))
-  fire.move(new T.Matrix4().makeTranslation(1.016-2.56,5.628-26.57,3.025-1.35),0,false)
-  fire.fire.rotation.z=Math.PI/2
-  fire.fire.scale.set(1.4,.35,1)
-  fire.fire.children[1].visible=false
-  fire.fire.visible=false
-  let burning=true,photo
+  const kitchen=kitchenActions(scene,home,walker,sound)
+  const fire=hearthFire(scene,camera,home)
+  const hearth=home.hearthTarget=fire.target
+  const hearthFireState=fireSource(home,'hearth',hearth,[-.19,-.37,-.11],[.2,.37,.36],()=>walker.onInput?.())
+  home.extinguishHearth=()=>hearthFireState.set(false)
+  let photo
   const pressed=new WeakSet()
   home.resetFixtures=()=>{
     for(const control of home.controls??[])if(control.resettable)control.apply(control.initial)
@@ -41,6 +44,14 @@ export function houseActions(scene,home,walker,sound){
       if(!walker.doors.visible({floor:p.z-1},eye.x,eye.y,p.x-eye.x,p.y-eye.y))return false
       return touch?pointer.indexTip.distanceTo(p)<r:ray.ray.distanceToPoint(p)<r
     }
+    const button=entry.target(ray.ray,touch?pointer.indexTip:null)
+    if(button)return button
+    const appliance=kitchen.target(near)
+    if(appliance)return appliance
+    for(const item of windowsOnGate.items){
+      if(item.flap&&pointer?.position&&pointer.position.distanceTo(item.point)>.23)continue
+      if(near(item.point,touch?.065:.089))return item
+    }
     for(const tap of home.faucets??[])for(const valve of tap.valves){
       if(near(valve.point,touch?.074:.084))return {valve,label:valve.value?'Cerrar canilla':'Abrir canilla'}
     }
@@ -51,7 +62,7 @@ export function houseActions(scene,home,walker,sound){
     }
     if(home.coat?.door?.t>.55&&near(home.coat.hook,.24))
       return {coat:true,label:home.coat.group.visible?'Retirar campera':'Colgar campera'}
-    if(near(hearth,.278))return {fire:true,label:burning?'Apagar el hogar':'Encender el hogar'}
+    if(near(hearth,.278))return {fire:true,label:hearthFireState.lit?'Apagar el hogar':'Encender el hogar'}
     for(const frame of home.frames){
       if(near(frame.group.position,.2*frame.group.scale.x))
         return {frame,label:photo===frame?'Devolver cuadro':'Acercar cuadro'}
@@ -60,15 +71,32 @@ export function houseActions(scene,home,walker,sound){
   function grab(hand){
     let hit=target(hand,true)
     if(!hit&&hand.ray){
+      const aimed=target(hand)
+      if(aimed?.flap&&hand.position?.distanceTo(aimed.point)<.23)hit=aimed
+    }
+    if(hit?.flap)return hit.grab(hand)
+    if(hit?.activate){
+      if(!pressed.has(hand)){hit.activate();pressed.add(hand)}
+      return {move(){},release(){}}
+    }
+    if(!hit&&hand.ray){
       const wc=home.wcs.find(w=>w.chain&&camera.position.distanceTo(w.flush)<1.9&&
         hand.ray.distanceToPoint(w.flush)<.095&&walker.doors.visible({floor:w.flush.z-1},camera.position.x,camera.position.y,
           w.flush.x-camera.position.x,w.flush.y-camera.position.y))
       if(wc)hit={wc,flush:true}
     }
     if(hit?.valve)return turnValve(hit.valve,hand)
+    if(hit?.kitchen&&use(hit))return {move(){},release(){}}
     if(hit?.wc)return hit.flush?pullFlush(hit.wc,hand,()=>use(hit)):liftLid(hit.wc,hand)
   }
-  function press(hand){
+  function press(hand,busy=false){
+    if(!busy){
+      const button=entry.target(null,hand.indexTip)
+      if(button){
+        if(!pressed.has(hand)){pressed.add(hand);button.activate();hand.pulse?.(.32,24)}
+        return true
+      }
+    }
     const {soap,paper}=home
     let hit
     if(soap?.body.group.visible&&!(soap.body.mode==='held'&&hand===walker.xrGrip)&&
@@ -86,7 +114,10 @@ export function houseActions(scene,home,walker,sound){
     }
     return true
   }
-  function use({wc,flush,frame,valve,soap,paper,coat}){
+  function use(item){
+    if(item.kitchen)return kitchen.use(item.kitchen)
+    if(item.activate)return item.activate()
+    const {wc,flush,frame,valve,soap,paper,coat}=item
     if(coat){
       home.coat.group.visible=!home.coat.group.visible
       sound.contact('rub-cloth',home.coat.hook,.6)
@@ -110,8 +141,8 @@ export function houseActions(scene,home,walker,sound){
     sound.enable()
     if(frame)photo=photo===frame?null:frame
     else if(!wc){
-      burning=!burning
-      if(burning){fire.stoke();sound.stoke()}
+      if(!hearthFireState.set(!hearthFireState.lit))return false
+      if(hearthFireState.lit)sound.contact('embers',hearth,.8)
     }else if(flush){
       if(wc.time>0)return false
       wc.time=2.6
@@ -123,16 +154,21 @@ export function houseActions(scene,home,walker,sound){
     walker.onInput?.()
     return true
   }
-  function update(now,dt){
-    let changing=fire.update(now,burning)
+  function update(now,dt,quality){
+    let changing=fire.update(now,hearthFireState.lit,quality)
     if(debris(dt))changing=true
+    if(entry.update(now))changing=true
+    if(windowsOnGate.update(dt))changing=true
     if(flows(home,dt,sound))changing=true
+    if(kitchen.update(dt))changing=true
+    if(home.updateYard?.(dt,sound))changing=true
     if(home.soap?.update(dt))changing=true
     if(home.paper?.update(dt))changing=true
     for(const wc of home.wcs){
       if(wc.chain&&swingCord(wc,dt))changing=true
       if(wc.time>0){
         wc.time=Math.max(0,wc.time-dt)
+        wc.water?.(1-wc.time/2.6)
         if(!wc.pulling)pressFlush(wc,Math.sin(Math.PI*Math.min(1,(2.6-wc.time)*2)))
         changing=true
       }
@@ -151,5 +187,5 @@ export function houseActions(scene,home,walker,sound){
     }
     return changing
   }
-  return {target,use,update,accessory,grab,press,touchValve}
+  return {windowsOnGate,pointing:entry.pointing,target,use,update,accessory,grab,press,touchValve}
 }

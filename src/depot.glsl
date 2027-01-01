@@ -58,12 +58,11 @@ void main(){
       base*=1.-.46*shade;
     }
   }
-  if(kind==15){
-    float speck=hash(floor(q*650.));
-    vec2 ripple=texture(grain,9.*q).rg-.44;
-    base*=.44+.64*speck+.61*a;
-    n=normalize(n+vec3(ripple,speck-.5)*.61);
-    rough=.225;
+  if(kind==8){
+    float shine=pow(1.-max(dot(n,e),0.),3.);
+    gl_FragColor=vec4(.36*environment(reflect(-e,n),1.5)+.085*base,.11+.39*shine);
+    props=vec4(0.);
+    return;
   }
   vec3 toBulb=vec3(5.163,6.476,2.66)-wp;
   vec3 windowDir=vec3(6.267,6.319,1.59)-wp;
@@ -78,7 +77,7 @@ void main(){
     float table=distance(here,vec2(5.364,6.329))-.166;
     float rack=length(max(abs(here-vec2(5.49,5.86))-vec2(.161,.129),0.));
     ao=(.61+.39*smoothstep(.0,.181,edge))*(.29+.71*smoothstep(.0,.22,min(rack,table)));
-    float chair=min(distance(here,vec2(4.605,6.096)),distance(here,vec2(5.95,6.984)));
+    float chair=min(distance(here,vec2(4.578,6.044)),distance(here,vec2(5.962,6.38)));
     ao*=.53+.47*smoothstep(.19,.52,chair);
   }
   if(kind==11){
@@ -97,7 +96,7 @@ void main(){
     col+=light*base*.32*sheen;
     col*=.69+.31*smoothstep(.184,.44,local.z);
   }
-  if(kind==9||kind==15||kind==14)col+=light*(hot*.19+.08*sheen);
+  if(kind==9||kind==14)col+=light*(hot*.19+.08*sheen);
   if(kind==14)col+=light*.036*pow(abs(n.x*.81+n.y*.57),5.);
   if(kind==1||kind==5){
     col=base*light*(env*.66+.31+hot*1.78+.67*pow(1.-abs(r.z-.194),8.)+.55*sheen);

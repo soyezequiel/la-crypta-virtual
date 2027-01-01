@@ -174,5 +174,5 @@ export function woodpile(kit,rand,{wood,ivy,soil},y,shrubTips){
     leaf(vec(x,b,z),vec(size*Math.cos(a),size*Math.sin(a),size*.18),
       vec(-size*.57*Math.sin(a),size*.57*Math.cos(a),-size*.84),Math.floor(rand()*3))
   }
-  kit.add(leaves.geometry(),[0,0,0],0xa0b2a5,0,ivy)
+  kit.add(leaves.geometry(),[0,0,0],0xa0b2a5,0,ivy,'touch-ivy')
 }

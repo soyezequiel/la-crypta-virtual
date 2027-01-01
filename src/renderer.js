@@ -1,11 +1,15 @@
+import {readableDisplays} from './readable-displays.js'
 import {drawBatches} from './draw-batches.js'
 import {surfaceOrder} from './surface-order.js'
 import * as T from 'three'
 import {FXAAShader} from 'three/addons/shaders/FXAAShader.js'
 import {sceneVisibility} from './scene-visibility.js'
-import {frameBudget,multisamples,gpuTimer} from './xr/performance.js'
+import {frameBudget,turnScale,multisamples,gpuTimer} from './xr/performance.js'
 import {multiview} from './xr/multiview.js'
-import {movableVisibility} from './xr/visibility.js'
+import {eyeBuffers} from './xr/edge-history.js'
+import temporal from './xr/temporal.glsl?raw'
+import {movableVisibility,stereoProxies} from './xr/visibility.js'
+import {streetVisibility} from './xr/street.js'
 import {windowTaps} from './xr/static-light.js'
 import {visibilityBudget} from './visibility-budget.js'
 import {createMirrors} from './mirrors'
@@ -16,6 +20,7 @@ import {uploadImages} from './texture-upload.js'
 import {submitted,buildIndices} from './warm-materials.js'
 import meteor from './meteor.glsl?raw'
 import finish from './finish.glsl?raw'
+import skyShader from './sky.glsl?raw'
 const vs=`varying vec2 st;void main(){st=uv;gl_Position=vec4(position.xy,0.,1.);}`
 const metering=`varying vec2 st;
 uniform sampler2D imageTex, previous;
@@ -35,7 +40,35 @@ const target=(w,h,opts={})=>new T.WebGLRenderTarget(w,h,{type:T.HalfFloatType,..
 const quad=(frag,uniforms)=>new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({
  vertexShader:vs,fragmentShader:frag,uniforms,depthWrite:false,depthTest:false
 }))
-export function optics(renderer,scene,camera,{clusters,walls,sun,sky,night,daylight,setTextureQuality,loadOriginals,loadMotion,bottles,chairs,bakedSamples=0},doors,quality,automatic=false){
+// Fill only the clear samples of each eye before filtering the HDR image.
+// Replacing sky pixels from nearest depth after upscaling cuts jagged holes
+// around wires and branches. Keep depth untouched for the Director and stars.
+function stereoSky({sky,skyTint,night}){
+ const mesh=quad(`
+   uniform sampler2D sky;
+   uniform vec4 skyTint;
+   uniform float night;
+   varying vec3 direction;
+   ${skyShader}
+   void main(){gl_FragColor=vec4(sampleSky(normalize(direction),cameraPosition.y),1.);}
+ `,{sky,skyTint,night})
+ mesh.material.vertexShader=`
+   varying vec3 direction;
+   void main(){
+     vec2 lens=vec2(projectionMatrix[0][0],projectionMatrix[1][1]);
+     vec2 ray=(position.xy+projectionMatrix[2].xy)/lens;
+     direction=vec3(ray,-1.)*mat3(viewMatrix);
+     gl_Position=vec4(position.xy,1.,1.);
+   }`
+ mesh.material.depthTest=true
+ mesh.material.depthFunc=T.EqualDepth
+ mesh.renderOrder=10000
+ mesh.frustumCulled=false
+ mesh.raycast=()=>{}
+ mesh.visible=false
+ return mesh
+}
+export function optics(renderer,scene,camera,{clusters,walls,sun,sky,night,daylight,surfaceView,setTextureQuality,loadOriginals,loadMotion,bottles,chairs,bakedSamples=0},doors,quality,automatic=false){
  renderer.setOpaqueSort(surfaceOrder)
  const props=[...bottles,...chairs]
  let profile=profiles[quality]
@@ -173,7 +206,7 @@ export function optics(renderer,scene,camera,{clusters,walls,sun,sky,night,dayli
    lightMatrix:{value:new T.Matrix4().multiplyMatrices(shadow.projectionMatrix,shadow.matrixWorldInverse)},
    world:{value:camera.matrixWorld},size:{value:new T.Vector2()},lens:{value:new T.Vector2()},
    toneMappingExposure:{value:1},bias:{value:0},adapt:{value:1},meter:{value:null},previous:{value:null}}
- const post=quad(finish.replace('// meteor shader',meteor),u),meter=quad(metering,u)
+ const post=quad(finish.replace('// meteor shader',meteor).replace('// sky shader',skyShader),u),meter=quad(metering,u)
  const effects=p=>({CONTACT_SAMPLES:p.contact,SCATTER_SAMPLES:p.rays,REFLECTION_STEPS:p.reflection})
  setTextureQuality(quality)
  post.material.defines=effects(profile)
@@ -224,6 +257,7 @@ export function optics(renderer,scene,camera,{clusters,walls,sun,sky,night,dayli
    float grain=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))-.5;
    gl_FragColor=vec4(linearToOutputTexel(vec4(rgb,1.)).rgb+grain*.009,1.);
  }`,u)
+ const displays=readableDisplays(renderer,scene,camera,u.attrs)
  const lastPos=new T.Vector3(), lastRot=new T.Quaternion()
  let frame=0,stats=0
  function resetView(){
@@ -238,6 +272,7 @@ export function optics(renderer,scene,camera,{clusters,walls,sun,sky,night,dayli
    const w=Math.max(1,innerWidth),h=Math.max(1,innerHeight)
    const ratio=renderRatio(profile,w,h,testScale,renderer.capabilities.maxTextureSize,automatic)
    renderer.setDrawingBufferSize(w,h,ratio)
+   displays.resize(ratio,renderRatio(profiles.high,w,h,testScale,renderer.capabilities.maxTextureSize))
    renderer.getDrawingBufferSize(u.size.value)
    hdr.setSize(u.size.value.x,u.size.value.y)
    for(const rt of accumulation)rt.setSize(u.size.value.x,u.size.value.y)
@@ -374,6 +409,7 @@ export function optics(renderer,scene,camera,{clusters,walls,sun,sky,night,dayli
      renderer.setRenderTarget(source)
      renderer.render(scene,camera)
      stats=renderer.info.render.triangles
+     if(import.meta.env.MODE==='director')renderer.userDataDirector?.(scene,camera,renderer.info.render)
      probe?.endGPU()
      probe?.scene(renderer.info.render.calls,stats)
    }finally{
@@ -396,7 +432,10 @@ export function optics(renderer,scene,camera,{clusters,walls,sun,sky,night,dayli
      renderer.setRenderTarget(output);renderer.render(post,screen)
      u.finalTex.value=output.texture
    }
-   renderer.setRenderTarget(null);renderer.render(present,screen)
+   renderer.setRenderTarget(null)
+   const reading=profile.motion&&!probe&&displays.select(!travel)
+   renderer.render(present,screen)
+   if(reading)displays.draw()
    probe?.endGPU()
    // The first still frame starts a new full-resolution history.
    if(!travel)frame++
@@ -430,6 +469,7 @@ export function optics(renderer,scene,camera,{clusters,walls,sun,sky,night,dayli
  function stereo(display,session){
    const gl=renderer.getContext()
    const metrics=frameBudget(session)
+   metrics.foveation=display.foveation
    metrics.bakedSamples=bakedSamples
    immersive=true
    // Release the desktop HDR and history buffers for the life of the
@@ -438,7 +478,8 @@ export function optics(renderer,scene,camera,{clusters,walls,sun,sky,night,dayli
    const packed=renderer.extensions.has('EXT_color_buffer_float')
    const params=new URLSearchParams(location.search)
    const request=Number(params.get('xrMSAA'))
-   if(params.get('xrGPU')==='1')metrics.gpu=gpuTimer(gl)
+   if(import.meta.env.MODE==='director'||params.get('xrGPU')==='1')metrics.gpu=gpuTimer(gl)
+   metrics.enableGPU=()=>{metrics.gpu??=gpuTimer(gl)}
    metrics.samples=multisamples(gl,packed,request)
    const source=target(1,1,{samples:metrics.samples,depthTexture:new T.DepthTexture(1,1,T.UnsignedIntType),
      ...(packed?{format:T.RGBFormat,type:T.UnsignedInt101111Type}:{})})
@@ -450,14 +491,33 @@ export function optics(renderer,scene,camera,{clusters,walls,sun,sky,night,dayli
    output.scissorTest=true
    const offset=new T.Vector2(),region=new T.Vector4()
    const rig=new T.ArrayCamera()
+   const background=stereoSky(u)
+   scene.add(background)
    const movable=movableVisibility(props,view)
+   const proxies=stereoProxies(fixed)
+   const street=streetVisibility(fixed,view)
    rig.perCameraFrustumCulled=true
    rig.layers.mask=camera.layers.mask
    const resolve=quad(post.material.fragmentShader,{...u,projectionOffset:{value:offset},eyeRegion:{value:region},
+     previousEye:{value:null},previousColor:{value:null},
+     stableColor:{value:null},stableScale:{value:new T.Vector2()},
      world:{value:null},eye:{value:null},viewLayer:{value:0},
      imageTex:{value:source.texture},depth:{value:source.depthTexture}})
    resolve.material.defines={...effects(profiles.performance),IMMERSIVE:1}
-   let checked=false,multi
+   // Keep each eye's history before tone mapping, UI and Director capture.
+   // Filter at source resolution so the five reads run before upscaling.
+   const filter=quad(finish.replace('// temporal shader',temporal),resolve.material.uniforms)
+   const discardColor=[gl.COLOR_ATTACHMENT0]
+   let checked=false,multi,history
+   // During daylight the final full-resolution pass only needs the
+   // filtered colour. Keep the depth input for the temporal pass and night.
+   function selectLighting(){
+     const m=resolve.material,day=u.night.value===0
+     if(day===!!m.defines.XR_DAY_RESOLVE)return
+     if(day)m.defines.XR_DAY_RESOLVE=1
+     else delete m.defines.XR_DAY_RESOLVE
+     m.needsUpdate=true
+   }
    function setViews(next){
      multi?.dispose()
      multi=next
@@ -467,6 +527,9 @@ export function optics(renderer,scene,camera,{clusters,walls,sun,sky,night,dayli
      m.uniforms.depth.value=multi?.depth??source.depthTexture
      if(multi)m.defines.XR_ARRAY=1
      else delete m.defines.XR_ARRAY
+     filter.material.defines={...m.defines,XR_FILTER:1}
+     delete filter.material.defines.XR_DAY_RESOLVE
+     filter.material.needsUpdate=true
      m.needsUpdate=true
      checked=false
    }
@@ -478,7 +541,10 @@ export function optics(renderer,scene,camera,{clusters,walls,sun,sky,night,dayli
        const w=Math.max(1,Math.floor(viewport.width*ratio))
        const h=Math.max(1,Math.floor(viewport.height*ratio))
        source.setSize(w*views.length,h)
-       setViews(views.length===2&&!metrics.samples&&params.get('xrMV')!=='0'?multiview(renderer,w,h,packed):null)
+       history?.dispose()
+       history=eyeBuffers(views.length,w,h)
+       setViews(views.length===2&&!metrics.samples&&params.get('xrMV')!=='0'?
+         multiview(renderer,w,h,packed,params.get('xrMultiDraw')!=='0'):null)
        rig.cameras=views.map(()=>{
          const eye=new T.PerspectiveCamera()
          eye.layers.mask=camera.layers.mask
@@ -486,7 +552,8 @@ export function optics(renderer,scene,camera,{clusters,walls,sun,sky,night,dayli
          return eye
        })
      }
-     const scale=metrics.scale
+     const scale=turnScale(metrics,rig.quaternion.angleTo(camera.quaternion))
+     metrics.drawScale=scale
      const width=Math.floor(source.width/views.length*scale)
      const height=Math.floor(source.height*scale)
      metrics.eyeWidth=width
@@ -514,6 +581,16 @@ export function optics(renderer,scene,camera,{clusters,walls,sun,sky,night,dayli
      rig.projectionMatrix.copy(camera.projectionMatrix)
      metrics.focal=.5*Math.max(width*rig.cameras[0].projectionMatrix.elements[0],height*rig.cameras[0].projectionMatrix.elements[5])
    }
+   function selectEye(i){
+     const eye=rig.cameras[i],p=eye.projectionMatrix.elements
+     resolve.material.uniforms.world.value=eye.matrixWorld
+     resolve.material.uniforms.eye.value=eye.position
+     resolve.material.uniforms.viewLayer.value=i
+     region.set(multi?0:eye.viewport.x/source.width,0,eye.viewport.z*(multi?2:1)/source.width,eye.viewport.w/source.height)
+     u.lens.value.set(1/p[0],1/p[5])
+     offset.set(p[8],p[9])
+     return eye
+   }
    return {
      metrics,
      draw(pose,origin,overlay){
@@ -521,6 +598,7 @@ export function optics(renderer,scene,camera,{clusters,walls,sun,sky,night,dayli
        const first=display.view(views[0])
        prepareEyes(views,origin,first.viewport)
        updateLighting()
+       selectLighting()
        // Test each bounding box against the two asymmetric eye projections.
        view.update(rig.cameras)
        u.frame.value=0
@@ -529,16 +607,24 @@ export function optics(renderer,scene,camera,{clusters,walls,sun,sky,night,dayli
        try{
          // Reflect each eye independently to preserve depth in the glass.
          metrics.mark('visibility')
-         metrics.gpu?.begin()
+         // WebGL forbids TIME_ELAPSED queries while drawing multiple views.
+         // Keep CPU and frame timings in multiview and time the GPU only on the atlas.
+         if(!multi)metrics.gpu?.begin()
          if(mirrors.active)mirrors.render(renderer,'balanced',clusters,fixed,rig.cameras,metrics)
-         else for(const r of metrics.reflections)r.calls=r.triangles=0
+         else for(const r of metrics.reflections)r.calls=r.triangles=r.pixels=0
          metrics.mark('reflections')
          view.select('balanced',false,2,true,metrics)
          movable.select()
+         street.select()
          prime()
          batches.select(view.viewProjection,view.candidates)
          metrics.mark('selection')
+         proxies.select()
+         // Use the same head position and pixel footprint for both eyes.
+         surfaceView.value.set(camera.position.x,camera.position.y,camera.position.z,1/metrics.focal)
+         background.visible=true
          if(multi&&!multi.render(scene,camera,rig.cameras))setViews(null)
+         metrics.combined=multi?.combined??0
          if(!multi){
            renderer.setRenderTarget(source)
            if(!checked&&gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE){
@@ -554,36 +640,50 @@ export function optics(renderer,scene,camera,{clusters,walls,sun,sky,night,dayli
          const triangles=renderer.info.render.triangles
          metrics.worldTriangles=triangles
          metrics.worldCalls=renderer.info.render.calls
+         if(import.meta.env.MODE==='director')renderer.userDataDirector?.(scene,camera,renderer.info.render)
          metrics.mark('world')
-         renderer.setRenderTargetFramebuffer(output,display.framebuffer)
          renderer.autoClear=false
+         // Finish both histories before binding the swapchain. Switching
+         // back to an offscreen target between eyes breaks tile continuity.
+         for(let i=0;i<views.length;i++){
+           const eye=selectEye(i)
+           const stable=history.next(i,eye,u.night.value,resolve.material.uniforms)
+           renderer.setRenderTarget(stable)
+           // Only the spare target is overwritten. Each eye still reads
+           // its own history, and the swapchain belongs to the browser.
+           gl.invalidateFramebuffer(gl.FRAMEBUFFER,discardColor)
+           renderer.render(filter,screen)
+         }
+         renderer.setRenderTargetFramebuffer(output,display.framebuffer)
+         let attached
          for(let i=0;i<views.length;i++){
            const image=i===0?first:display.view(views[i])
            const {x,y,width,height}=image.viewport
-           const eye=rig.cameras[i]
-           resolve.material.uniforms.world.value=eye.matrixWorld
-           resolve.material.uniforms.eye.value=eye.position
-           resolve.material.uniforms.viewLayer.value=i
-           region.set(multi?0:eye.viewport.x/source.width,0,eye.viewport.z*(multi?2:1)/source.width,eye.viewport.w/source.height)
-           const p=eye.projectionMatrix.elements
-           u.lens.value.set(1/p[0],1/p[5])
-           offset.set(p[8],p[9])
+           const eye=selectEye(i)
+           resolve.material.uniforms.stableColor.value=history.current(i)
            output.viewport.set(x,y,width,height)
            output.scissor.copy(output.viewport)
            renderer.setRenderTarget(output)
-           if(image.colorTexture){
+           if(image.colorTexture&&image.colorTexture!==attached){
              gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,image.colorTexture,0)
+             attached=image.colorTexture
            }
            if(!checked&&gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE){
              throw Error('La superficie de imagen del visor está incompleta')
            }
            renderer.render(resolve,screen)
+           if(import.meta.env.MODE==='director'&&!i)overlay.userData.clean?.(gl,x,y,width,height,eye)
            renderer.render(overlay,eye)
-           if(import.meta.env.MODE==='director'&&!i)overlay.userData.capture?.(gl,x,y,width,height)
+           if(import.meta.env.MODE==='director'&&!i)
+             overlay.userData.capture?.(gl,x,y,width,height,resolve.material.uniforms.depth.value,region,!!multi)
          }
          checked=true
          return triangles
        }finally{
+         background.visible=false
+         surfaceView.value.w=0
+         proxies.restore()
+         street.restore()
          metrics.gpu?.end()
          movable.restore()
          renderer.autoClear=clear
@@ -599,7 +699,14 @@ export function optics(renderer,scene,camera,{clusters,walls,sun,sky,night,dayli
        renderer.properties.remove(output)
        output.dispose()
        multi?.dispose()
+       scene.remove(background)
+       background.geometry.dispose()
+       background.material.dispose()
        source.dispose()
+       history?.dispose()
+       street.dispose()
+       filter.geometry.dispose()
+       filter.material.dispose()
        resolve.geometry.dispose()
        resolve.material.dispose()
        resize()

@@ -123,9 +123,19 @@ export function fireEffects(scene,camera,night,rand){
       target.z+=.71
       bounds.copy(original).applyMatrix4(matrix)
     },
-    stoke(age=0){stoked=performance.now()-age;uniforms.startAt.value=stoked*.001;last=0},
+    extinguish(){
+      stoked=-Infinity
+      uniforms.heat.value=0
+      sparks.visible=fire.visible=false
+    },
+    stoke(age=0){
+      if(this.burner?.lit===false)return
+      stoked=performance.now()-age
+      uniforms.startAt.value=stoked*.001
+      last=0
+    },
     update(now,enabled=true){
-      if(!enabled||this.hidden){fire.visible=false;return false}
+      if(!enabled||this.hidden||this.burner?.lit===false){fire.visible=false;return false}
       frustum.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))
       const entering=!fire.visible
       fire.visible=frustum.intersectsBox(bounds)

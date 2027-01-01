@@ -40,6 +40,13 @@ try{
      await p.waitForTimeout(550)
      await snap('repisa')
      assert.equal(await p.evaluate(()=>candles.length),5)
+     assert(await p.evaluate(()=>{
+       const labels=candles.map(b=>b.group.children.find(m=>m.material.uniforms.art?.value))
+       const ref=labels[1]
+       return ref.material.uniforms.art.value.image.width===228&&labels.every(m=>
+         m.material.uniforms.art.value===ref.material.uniforms.art.value&&
+         m.geometry.attributes.uv.array.every((v,i)=>v===ref.geometry.attributes.uv.array[i]))
+     }))
      await wait(()=>fiat.group.children[0].material.uniforms.pickupFocus.value===1)
      await action('e','pickup')
      await wait(()=>crypta.bottles.held===fiat&&fiat.group.position.distanceTo(crypta.camera.position)<.57)

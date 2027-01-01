@@ -1,10 +1,28 @@
 // A supported display mode is only a target. Always measure delivery
 // independently and use the actual negotiated rate for frame budgets.
-export async function prefer90Hz(session){
-  if(session.frameRate===90||!session.supportedFrameRates?.includes(90)||
+export async function requestRate(session,hz=72){
+  if(session.frameRate===hz||!session.supportedFrameRates?.includes(hz)||
      typeof session.updateTargetFrameRate!=='function')return
-  try{await session.updateTargetFrameRate(90)}
+  try{await session.updateTargetFrameRate(hz)}
   catch{ /* The OS can deny a switch, e.g. during a power saving mode. */ }
+}
+
+export function configureFoveation(layer){
+  // Some implementations expose the property but return null for a
+  // non-foveated swapchain. A rejected hint must not discard the layer.
+  try{
+    if(typeof layer.fixedFoveation!=='number')return null
+    layer.fixedFoveation=.28
+    return layer.fixedFoveation
+  }catch{return null}
+}
+
+// Briefly reduce shading work on fast turns only if already missing frames.
+export function turnScale(metrics,angle){
+  const dt=metrics.interval
+  if(dt>22&&dt<250&&metrics.pressure===2&&angle>dt*.0011)metrics.turnHold=240
+  else if(metrics.turnHold)metrics.turnHold=Math.max(0,metrics.turnHold-(dt||0))
+  return metrics.turnHold?Math.min(.64,metrics.scale):metrics.scale
 }
 
 // Callback intervals and CPU submission times. GPU/compositor timings
@@ -12,39 +30,58 @@ export async function prefer90Hz(session){
 export function frameBudget(session,clock=()=>performance.now()){
   const names=['interval','tracking','simulation','visibility','reflections','selection','world','composite','cpu']
   const history=Object.fromEntries(names.map(name=>[name,new Float32Array(360)]))
-  let start,stamp,last,cursor=0,count=0,elapsed=0,frames=0,clear=0,missed=0
+  let start,stamp,last,cursor=0,count=0,elapsed=0,frames=0,clear=0,missed=0,late=0
   const hz=()=>session.frameRate>0?session.frameRate:72
   const stats={scale:.99,pressure:0,eyeWidth:0,eyeHeight:0,samples:0,worldCalls:0,worldTriangles:0,
     reflections:[{},{}],begin,mark,finish,report,pause(){last=undefined}}
+  let measuring=false,skip=false
+  function resetWindow(){
+    skip=measuring
+    count=cursor=missed=0
+    stats.gpu?.reset()
+  }
+  stats.resetWindow=resetWindow
   function begin(now){
+    measuring=true
     const dt=now-last
     last=now
     start=stamp=clock()
     if(!(dt>0&&dt<1000)){
-      elapsed=frames=clear=0
+      stats.interval=stats.turnHold=0
+      elapsed=frames=clear=late=0
       history.interval[cursor]=0
       return
     }
+    stats.interval=dt
     history.interval[cursor]=dt
     const budget=1000/hz()
     elapsed+=dt
     frames++
     missed+=Math.max(0,Math.round(dt/budget)-1)
+    // At 10 FPS the normal controller would spend several seconds above
+    // budget. React to consecutive long frames, never a single pause or
+    // the stick itself. Keep the eye textures and tracking rate unchanged.
+    late=dt>budget*2.5?late+1:0
+    if(late>=2){
+      stats.pressure=2
+      stats.scale=Math.min(stats.scale,.72)
+      clear=elapsed=frames=0
+      return
+    }
     if(elapsed<850)return
-    // Reduce background geometry first. Only restore detail after three
-    // consecutive good windows. Keep the atlas allocation unchanged.
+    // Keep background geometry reduced while restoring degraded eye resolution.
     const delivered=frames*budget/elapsed
     if(delivered<.945){
       clear=0
       if(stats.pressure<1)stats.pressure++
       else {
         stats.pressure=2
-        stats.scale=Math.max(.84,stats.scale-(delivered<.73?.05:.025))
+        if(stats.scale>.84)stats.scale=Math.max(.84,stats.scale-(delivered<.73?.05:.025))
       }
-    }else if(delivered>.993){
-      if(++clear>=3){
+    }else if(delivered>(stats.scale<.84?.975:.987)){
+      if(++clear>=(stats.scale<.84?2:3)){
         clear=0
-        if(stats.scale<1)stats.scale=Math.min(1,stats.scale+.025)
+        if(stats.scale<1)stats.scale=Math.min(1,stats.scale+(stats.scale<.84?.04:.025))
         else if(stats.pressure>0)stats.pressure--
       }
     }else clear=0
@@ -56,6 +93,8 @@ export function frameBudget(session,clock=()=>performance.now()){
     stamp=now
   }
   function finish(){
+    measuring=false
+    if(skip){skip=false;return}
     mark('composite')
     history.cpu[cursor]=stamp-start
     cursor=(cursor+1)%history.cpu.length
@@ -69,10 +108,10 @@ export function frameBudget(session,clock=()=>performance.now()){
       ms[name]={p50:read(.5),p95:read(.95),p99:read(.99)}
     }
     const intervals=history.interval.slice(0,count).filter(x=>x>0)
-    return {hz:hz(),assumedHz:!session.frameRate,appFPS:Math.round(1000*intervals.length/(intervals.reduce((a,b)=>a+b,0)||1)),
-      estimatedMisses:missed,ms,scale:stats.scale,pressure:stats.pressure,
+    return {frames:intervals.length,hz:hz(),assumedHz:!session.frameRate,appFPS:Math.round(1000*intervals.length/(intervals.reduce((a,b)=>a+b,0)||1)),
+      estimatedMisses:missed,ms,scale:stats.drawScale??stats.scale,pressure:stats.pressure,foveation:stats.foveation,
       perEye:[stats.eyeWidth,stats.eyeHeight],samples:stats.samples,multiview:!!stats.multiview,lastGrab:stats.lastGrab,gpu:stats.gpu?.report(),
-      world:[stats.worldCalls,stats.worldTriangles],reflections:stats.reflections.map(r=>({...r}))}
+      world:[stats.worldCalls,stats.worldTriangles],combined:stats.combined??0,reflections:stats.reflections.map(r=>({...r}))}
   }
   return stats
 }
@@ -113,7 +152,7 @@ export function gpuTimer(gl){
     const get=q=>+sorted[Math.ceil(sorted.length*q)-1].toFixed(2)
     return {p50:get(.5),p95:get(.95),p99:get(.99)}
   }
-  return {begin,end,report,dispose(){end();discard();for(const q of free)gl.deleteQuery(q);free.length=0}}
+  return {begin,end,report,reset:discard,dispose(){end();discard();for(const q of free)gl.deleteQuery(q);free.length=0}}
 }
 
 // Maximum authored error is 5 mm on simplified fixtures. Keep the original
@@ -123,8 +162,20 @@ export function reducedDetail(item,eye,pixelsPerRadian,pressure,mirror=false){
   const distance=item.bounds.distanceToPoint(eye)
   const key=mirror?'xrMirrorLow':'xrLow'
   const tolerance=mirror?2.8:[1.2,1.75,2.35][pressure]
-  const cutoff=Math.max(mirror?.62:1.12,.005*pixelsPerRadian/tolerance)
+  // Meshoptimizer reports the achieved absolute error for each fixture.
+  // Advance the switch only when the extra deviation is subpixel.
+  const deviation=item.fast.radius??Math.min(.005/tolerance,(item.fast.error??.005)/.8)
+  const cutoff=Math.max(mirror?.62:1.12,deviation*pixelsPerRadian)
   return item[key]=distance>cutoff*(item[key]?.92:1.05)
+}
+
+// Leave headroom for oblique views, with the same texel density in both eyes.
+// The backing texture never resizes when moving between these tiers.
+export function mirrorScale(pixels,limit,previous=1){
+  const ratio=pixels/limit
+  if(ratio<(previous===.5?.43:.35))return .5
+  if(ratio<(previous<1?.65:.55))return .75
+  return 1
 }
 
 export function multisamples(gl,packed,request){

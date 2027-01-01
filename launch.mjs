@@ -17,12 +17,12 @@ function acceptsGzip(value=''){
     return name.toLowerCase()==='gzip'&&Number(q)>0
   })
 }
-const types={mp3:'audio/mpeg',mp4:'video/mp4',html:'text/html; charset=utf-8',js:'text/javascript',css:'text/css',jpg:'image/jpeg',png:'image/png',webp:'image/webp',json:'application/json',svg:'image/svg+xml'}
+const types={mp3:'audio/mpeg',m4a:'audio/mp4',ogg:'audio/ogg',wav:'audio/wav',mp4:'video/mp4',html:'text/html; charset=utf-8',js:'text/javascript',css:'text/css',jpg:'image/jpeg',png:'image/png',webp:'image/webp',json:'application/json',svg:'image/svg+xml'}
 for(const key of readdirSync(base,{recursive:true})){
   const path=join(base,key)
   const info=statSync(path)
   if(info.isFile())files.set('/'+key.replaceAll('\\','/'),{
-    path,size:info.size,type:types[key.split('.').pop()]||'application/octet-stream',
+    path,size:info.size,type:types[key.split('.').pop().toLowerCase()]||'application/octet-stream',
     etag:`W/"${info.size}-${info.mtimeMs}"`,
     compressible:info.size>1024&&/\.(js|css|json|svg|html)$|^(walk|sight|slope|clearance)\.bin$/.test(key)
   })
@@ -59,7 +59,7 @@ const server=createServer(async(req,res)=>{
     return
   }
   let start=0,end=file.size-1,status=200
-  if(file.type==='video/mp4'){
+  if(file.type==='video/mp4'||file.type.startsWith('audio/')){
     headers['Accept-Ranges']='bytes'
     const range=/^bytes=(\d*)-(\d*)$/.exec(req.headers.range||'')
     if(range){

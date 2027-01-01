@@ -23,34 +23,34 @@ function board(g,tops,live,images){
  g.fillStyle='#0c2022';g.fillRect(0,0,660,960)
  text(g,'Top de zaps',34,69,51)
  const status=live===null?'CONECTANDO…':live?'EN LÍNEA':'SIN CONEXIÓN'
- text(g,'●  '+status,626,61,20,live?mint:amber,'right')
- text(g,'POSTNET   /   ÚLTIMOS 30 DÍAS',37,111,21,mint)
+ text(g,'●  '+status,626,61,24,live?mint:amber,'right',218)
+ text(g,'POSTNET   /   ÚLTIMOS 30 DÍAS',37,111,26,mint)
  for(const [index,person] of contacts.entries()){
   const base=177+index*405,accent=index?mint:amber
   avatar(g,71,base,35,images[index],person.name)
   text(g,person.name,125,base+10,39,accent)
-  text(g,'SATS',610,base+10,21,accent,'right')
+  text(g,'SATS',610,base+10,26,accent,'right')
   for(let i=0;i<5;i++){
    const y=base+74+i*60,row=tops[index]?.[i]
    g.fillStyle=i===0?'#213c3c':'#162f32';g.fillRect(32,y-27,596,54)
-   text(g,'0'+(i+1),52,y+9,22,i===0?accent:'#8fb2b2')
+   text(g,'0'+(i+1),48,y+9,26,i===0?accent:'#bbd7d7')
    if(!row){text(g,'—',110,y+8,25,'#709090');continue}
    const known=contacts.findIndex(p=>p.key===row.key)
    const name=contacts[known]?.name||row.name||row.key.slice(0,10)+'…'
    avatar(g,124,y,21,images[known]??row.image,name)
-   text(g,name,162,y+10,29,paper,'left',285)
-   text(g,row.sats.toLocaleString('es-AR'),610,y+10,30,accent,'right',150)
+   text(g,name,162,y+11,33,paper,'left',285)
+   text(g,row.sats.toLocaleString('es-AR'),610,y+11,33,accent,'right',150)
   }
  }
 }
-function face(scene,texture,w,h,position,z,tilt){
+function face(scene,texture,w,h,position,z,tilt,screenId){
  const mesh=new T.Mesh(new T.PlaneGeometry(w,h),new T.ShaderMaterial({
-  uniforms:{art:{value:texture}},
+  uniforms:{art:{value:texture},screenId:{value:screenId}},
   vertexShader:`varying vec2 st;varying vec3 n;
   void main(){st=uv;n=normalMatrix*normal;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-  fragmentShader:`varying vec2 st;varying vec3 n;uniform sampler2D art;
+  fragmentShader:`varying vec2 st;varying vec3 n;uniform sampler2D art;uniform float screenId;
   layout(location=1) out vec4 props;
-  void main(){gl_FragColor=vec4(texture2D(art,st).rgb*1.42,1.);props=vec4(n,.51);}`
+  void main(){gl_FragColor=vec4(texture2D(art,st).rgb*1.42,1.);props=vec4(n,screenId);}`
  }))
  mesh.position.copy(position)
  mesh.rotation.set(tilt,0,z,'ZXY')
@@ -67,23 +67,20 @@ export function postnet(scene,home,camera,invalidate,onPaid,onZap,sound){
  pos.box([0,0,.014],[.135,.198,.028],graphite,.012)
  pos.box([0,.057,.062],[.118,.078,.094],trim,.014)
  pos.box(pad(0,0,0),[.154,.25,.045],graphite,.016,0,tilt)
- pos.box(pad(0,.039,.023),[.142,.134,.006],0x080c11,.003,0,tilt)
- pos.rod([-.073,.102,.125],[.073,.102,.125],.025,trim,0,32)
- pos.box(pad(0,.115,.024),[.093,.004,.003],0x070808)
- for(let i=0;i<3;i++)for(let j=0;j<4;j++)
-  pos.box(pad((j-1.5)*.032,-.046-i*.029,.025),[.027,.02,.009],j===3?[0xee625b,0xf8b04b,0x35cd95][i]:trim,.004,0,tilt)
+ pos.box(pad(0,0,.023),[.144,.237,.006],0x080c11,.003,0,tilt)
  pos.build()
- const lcd=canvas(512,480,g=>{
-  g.fillStyle='#0a2427';g.fillRect(0,0,512,480)
+ const lcd=canvas(512,768,g=>{
+  g.fillStyle='#0a2427';g.fillRect(0,0,512,768)
   text(g,'la crypta',34,74,46,mint)
   text(g,'⚡',476,78,54,amber,'right')
   text(g,'Enviar zap',29,202,90)
   text(g,'Naranja  /  La Crypta',34,275,43)
-  g.fillStyle=mint;g.fillRect(30,333,452,112)
-  text(g,'CONTACTOS   ›',255,405,47,'#103036','center')
+  g.fillStyle=mint;g.fillRect(30,415,452,148)
+  text(g,'CONTACTOS   ›',255,504,47,'#103036','center')
+  text(g,'Tocá para empezar',256,672,32,paper,'center')
  })
- const [,y,z]=pad(0,.039,.0265)
- const screen=face(scene,lcd,.13,.12,local(y,z),angle,tilt)
+ const [,y,z]=pad(0,0,.027)
+ const screen=face(scene,lcd,.137,.222,local(y,z),angle,tilt,2)
  const mount=new T.Vector3(4.818,13.076,4.81),rotation=-1.35
  const tv=make('Televisor de zaps',mount,rotation)
  tv.box([0,.081,0],[.115,.16,.28],trim,.01,steel)
@@ -100,7 +97,7 @@ export function postnet(scene,home,camera,invalidate,onPaid,onZap,sound){
   return img
  })
  const display=canvas(660,960,g=>board(g,tops,online,images))
- const panel=face(scene,display,.49,.714,mount.clone().add(new T.Vector3(-.026*Math.sin(-rotation),-.026*Math.cos(rotation),0)),rotation,Math.PI/2)
+ const panel=face(scene,display,.49,.714,mount.clone().add(new T.Vector3(-.026*Math.sin(-rotation),-.026*Math.cos(rotation),0)),rotation,Math.PI/2,3)
  const panelBounds=new T.Box3().setFromObject(panel).expandByScalar(.01)
  const dialog=terminal(display.image,onPaid)
  function redraw(){
@@ -140,7 +137,7 @@ export function postnet(scene,home,camera,invalidate,onPaid,onZap,sound){
  // The LCD itself is the XR touch surface. Invoices use the same verified
  // payment notifications as the desktop terminal, without opening a wallet.
  const point=new T.Vector3(),contactPoint=new T.Vector3(),normal=new T.Vector3(),plane=new T.Plane()
- const idle=lcd.image,ctx=idle.getContext('2d'),original=ctx.getImageData(0,0,512,480)
+ const idle=lcd.image,ctx=idle.getContext('2d'),original=ctx.getImageData(0,0,512,768)
  let step='idle',person,amount,bill,generation=0,expiry
  let highlighted=-1,pressedUntil=0,wasDown=false,title='',labels=[]
  const pointingHands=new Set(),previous=new WeakMap()
@@ -150,22 +147,24 @@ export function postnet(scene,home,camera,invalidate,onPaid,onZap,sound){
    if(step==='idle'){
      ctx.putImageData(original,0,0)
      if(highlighted===0){
-       if(wasDown){
-         ctx.fillStyle='#0a2427';ctx.fillRect(30,333,452,112)
-         ctx.fillStyle='#6cd4ac';ctx.fillRect(30,340,452,105)
-         text(ctx,'CONTACTOS   ›',255,412,47,'#103036','center')
-       }
-       ctx.strokeStyle='#fff7cf';ctx.lineWidth=10;ctx.strokeRect(30,wasDown?340:333,452,wasDown?105:112)
+       ctx.strokeStyle=wasDown?'#fff':'#fff7cf';ctx.lineWidth=10;ctx.strokeRect(30,415,452,148)
      }
    }else if(step!=='qr'){
-     ctx.fillStyle='#092528';ctx.fillRect(0,0,512,480)
+     ctx.fillStyle='#092528';ctx.fillRect(0,0,512,768)
      text(ctx,title,256,75,46,mint,'center',490)
      labels.forEach((row,i)=>{
        const shift=wasDown&&i===highlighted?7:0
        ctx.fillStyle=i===highlighted?'#248578':'#174649'
-       ctx.fillRect(6,126+120*i+shift,500,108-shift)
-       text(ctx,row,256,196+i*120+shift,43,paper,'center',480)
+       ctx.fillRect(6,130+148*i+shift,500,134-shift)
+       text(ctx,row,256,211+i*148+shift,43,paper,'center',480)
      })
+     if(step==='amount'||step==='confirm'||step==='wait'){
+       for(const [i,label] of ['Volver','Cancelar'].entries()){
+         ctx.fillStyle=highlighted===i+3?'#248578':'#174649'
+         ctx.fillRect(6+i*255,596,245,151)
+         text(ctx,label,128+i*255,683,39,i?amber:paper,'center',230)
+       }
+     }
    }
    lcd.needsUpdate=true
  }
@@ -183,6 +182,13 @@ export function postnet(scene,home,camera,invalidate,onPaid,onZap,sound){
    lcd.needsUpdate=true
  }
  function select(row){
+   if(row===4){reset();return}
+   if(row===3){
+     if(step==='wait'){generation++;step='confirm';paint(person.name,[amount+' sats','Generar QR']);return}
+     if(step==='confirm'){step='amount';paint(person.name,['21 sats','210 sats','1.000 sats']);return}
+     if(step==='amount'){step='contacts';paint('Zap anónimo',[contacts[0].name,contacts[1].name,'Cancelar']);return}
+     return
+   }
    if(step==='idle'){
      step='contacts'
      paint('Zap anónimo',[contacts[0].name,contacts[1].name,'Cancelar'])
@@ -193,8 +199,11 @@ export function postnet(scene,home,camera,invalidate,onPaid,onZap,sound){
    }else if(step==='amount'&&row<3){
      amount=[21,210,1000][row]
      step='confirm'
-     paint(person.name,[amount+' sats','Generar QR','Cancelar'])
+     paint(person.name,[amount+' sats','Generar QR'])
    }else if(step==='confirm'&&row===1){
+     if(import.meta.env.MODE==='director'){
+       step='demo';paint('Prueba local',['Sin cobro','Cerrar']);return
+     }
      step='wait'
      paint('Generando QR…')
      void request(++generation)
@@ -211,25 +220,26 @@ export function postnet(scene,home,camera,invalidate,onPaid,onZap,sound){
      bill=next
      dialog.track(bill)
      step='qr'
-     ctx.fillStyle='#fff';ctx.fillRect(0,0,512,480)
-     ctx.drawImage(code,52,0)
-     text(ctx,amount+' sats · Cerrar',256,456,36,'#092528','center')
+     ctx.fillStyle='#fff';ctx.fillRect(0,0,512,768)
+     ctx.drawImage(code,52,72)
+     text(ctx,amount+' sats · Cerrar',256,620,36,'#092528','center')
      lcd.needsUpdate=true
      expiry=setTimeout(reset,Math.max(0,bill.expires*1000-Date.now()))
    }catch{
-     if(id===generation){paint('Sin factura',['Volver']);step='error'}
+     if(id===generation){step='error';paint('Sin factura',['Cerrar'])}
    }
  }
  function rowAt(p,margin=0){
-   const x=p.x/.13*512+256,y=240-p.y/.12*480,extra=margin*4000
+   const x=p.x/.137*512+256,y=384-p.y/.222*768,extra=margin*4000
    if(x<6-extra||x>506+extra)return
-   if(step==='idle')return y>=333-extra&&y<=445+extra&&x>=30-extra&&x<=482+extra?0:undefined
-   if(step==='qr')return y>=408-extra&&y<=480+extra?0:undefined
+   if(step==='idle')return y>=415-extra&&y<=563+extra&&x>=30-extra&&x<=482+extra?0:undefined
+   if(step==='qr')return y>=504-extra&&y<=768+extra?0:undefined
+   if(['amount','confirm','wait'].includes(step)&&y>=596-extra&&y<=747+extra)return x<256?3:4
    if(step==='wait')return
    for(let i=0;i<labels.length;i++){
-     if(step==='confirm'&&i===0)continue
-     const top=126+120*i
-     if(y>=top-extra&&y<=top+108+extra)return i
+     if((step==='confirm'||step==='demo')&&i===0)continue
+     const top=130+148*i
+     if(y>=top-extra&&y<=top+134+extra)return i
    }
  }
  function key(tip,margin=0){
@@ -266,6 +276,7 @@ export function postnet(scene,home,camera,invalidate,onPaid,onZap,sound){
    highlighted=row
    wasDown=true
    draw(true)
+   setTimeout(()=>{if(performance.now()>=pressedUntil&&wasDown){wasDown=false;draw();invalidate()}},150)
  }
  const crossing=new T.Vector3()
  function press(hand,margin=0){
@@ -274,7 +285,7 @@ export function postnet(scene,home,camera,invalidate,onPaid,onZap,sound){
    const prev=previous.get(hand)
    if(!prev){previous.set(hand,point.clone());return}
    let row
-   if(margin&&Math.abs(point.z)<.015+margin&&Math.abs(point.x)<.065+margin&&Math.abs(point.y)<.06+margin)row=0
+   if(margin&&Math.abs(point.z)<.015+margin&&Math.abs(point.x)<.0685+margin&&Math.abs(point.y)<.111+margin)row=0
    else if(!margin&&prev.z>.015&&point.z<=.015&&point.z>-.065){
      crossing.lerpVectors(prev,point,(prev.z-.015)/(prev.z-point.z))
      row=rowAt(crossing)
@@ -297,5 +308,15 @@ export function postnet(scene,home,camera,invalidate,onPaid,onZap,sound){
    select(row)
    return true
  }
- return {move,target,xr,key,select,reset,screens:[screen,panel],pointing:hand=>pointingHands.has(hand),hover,press,get xrStep(){return step},open:dialog.open,get active(){return dialog.active}}
+ function click(pointer){
+   camera.updateMatrixWorld()
+   aimRay(ray,camera,pointer)
+   const hit=ray.intersectObject(screen)[0]
+   if(!hit)return false
+   if(performance.now()<pressedUntil)return true
+   const row=key(hit.point)
+   if(row!==undefined){feedback(row,hit.point);select(row)}
+   return true
+ }
+ return {move,target,xr,click,key,select,reset,screens:[screen,panel],pointing:hand=>pointingHands.has(hand),hover,press,get xrStep(){return step},open:dialog.open,get active(){return dialog.active}}
 }

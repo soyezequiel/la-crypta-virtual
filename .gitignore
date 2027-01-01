@@ -8,3 +8,5 @@ wall-bundle.mjs
 /Sites-La-Crypta/
 /Sites-staged/
 /review/*
+/Música/*
+!/Música/README.md

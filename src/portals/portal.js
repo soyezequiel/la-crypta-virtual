@@ -35,7 +35,8 @@ export function portal() {
       document.body.append(crossing)
       const link = document.createElement('a')
       link.href = sky + '#portal=1&from=lacrypta&spawn=lacrypta'
-      link.rel = 'noreferrer'
+      link.rel = 'noopener noreferrer'
+      link.referrerPolicy = 'no-referrer'
       setTimeout(() => {
         if (!leaving) return
         link.click()

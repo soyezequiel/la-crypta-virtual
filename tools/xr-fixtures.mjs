@@ -165,7 +165,7 @@ test('The metal wall plate, kitchen tile trim and appliance edges have separate 
   for(const [name,axis,x,y,z] of [
     ['Baño de cortesía',0,9.987,8.601,4.716],
     ['Cocina · azulejos',0,7.665,15.085,3.43],
-    ['Frigobar',2,9.05,13.8,4.252],
+    ['Puerta de microondas',0,7.147,15.32,4.835],
     ['Cocina y hornos',1,9.8,15.172,3.444]
   ]){
     const d=new V().setComponent(axis,-1)
@@ -312,7 +312,7 @@ test('Both gloves stay on the moving street lever while the controller drives th
       gates.step(.05,camera.position)
       update(1.49,y,.945,i*50+30)
       assert.ok(d.t>.05&&d.press>.6)
-      const centre=new V(-.063,.078,0).applyMatrix4(lever.matrix)
+      const centre=new V(-.063,.111,0).applyMatrix4(lever.matrix)
       const palm=new V(side==='left'?.018:-.018,0,-.033).applyQuaternion(hand.quaternion).add(hand.position)
       assert.ok(centre.distanceTo(palm)<1e-6)
       assert.ok(hand.position.distanceTo(hand.controllerPosition)>.05)

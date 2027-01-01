@@ -1,3 +1,6 @@
+#ifdef READABLE_DISPLAY
+uniform float screenId;
+#endif
 uniform sampler2D art,atlas,grain;
 uniform sampler2D wideArt;
 uniform mat3 toWide;
@@ -11,6 +14,11 @@ uniform vec3 agitation;
 uniform vec2 dimensions;
 uniform float night;
 uniform float pickupFocus;
+// Heat, char, and final dissolution in the embers.
+uniform vec3 thermal;
+#ifdef GRILL
+uniform bool grillLit;
+#endif
 #ifdef ROAST
 uniform vec2 grillHeat;
 #endif
@@ -54,6 +62,7 @@ void main(){
  float rough=.32,metal=0.;
  vec2 u=wp.xy+vec2(.63,-.41)*wp.z;
  float noise=texture(grain,2.4*u).r;
+ if(thermal.z>0.&&noise<thermal.z)discard;
  #ifdef ROAST
    float cooked=mix(grillHeat.x,grillHeat.y,smoothstep(-.011,.011,local.z));
    vec2 meatUV=local.xy*vec2(7.,3.)+vec2(.1,.3)*local.z;
@@ -64,6 +73,9 @@ void main(){
    albedo*=mix(vec3(1.28,.64,.79),vec3(.69,.55,.35),cooked)*(1.-.53*dark);
    n=normalize(n+.15*meat);
    rough=.245+.17*cooked+.09*meat.r;
+ #endif
+ #ifdef GRILL
+   if(k==25&&!grillLit)albedo=vec3(.025+.053*noise);
  #endif
  if(k==1){rough=.205;metal=.85;}
  // Printed wraps, baked enamel and knurled caps share a vessel draw.
@@ -250,7 +262,7 @@ void main(){
      }
      gl_FragColor=vec4(glass,clamp(edge,.1,.88));
    }else gl_FragColor=vec4(light*(albedo*.17+env*.56+glint+sheen*.65),clamp(edge,.06,.89));
-   gl_FragColor.rgb+=rim(nv);
+   gl_FragColor.rgb+=rim(nv)+vec3(.52,.092,.014)*thermal.x;
    props=vec4(0.);
    return;
  }
@@ -396,7 +408,14 @@ void main(){
    col=light*(albedo+.062*env+.075*hot+.086*sheen);
    rough=.18;
  }
+ #ifdef READABLE_DISPLAY
+ rough=screenId;
+ #endif
  props=vec4(mat3(viewMatrix)*n,rough);
+ if(thermal.x+thermal.y>0.){
+   col=mix(col,vec3(.014+.021*noise),thermal.y);
+   col+=vec3(1.3,.19,.019)*thermal.x*thermal.x*(.45+.55*noise);
+ }
  col+=rim(nv);
  gl_FragColor=vec4(col,1.);
 }

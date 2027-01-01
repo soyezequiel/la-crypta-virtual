@@ -15,11 +15,11 @@ function storage(f){
  const plaster=0xeeeae1
  for(const [x0,x1,h0,h1] of [[6.534,6.98,0,2.979],[6.94,8.107,2.084,2.99],[8.064,9.04,0,2.994],
    [9.04,9.693,0,1.936],[9.04,9.7,2.325,2.984],[9.694,10.285,0,2.976]]){
-   box([(x0+x1)/2,17.568,(h0+h1)/2],[x1-x0,.026,h1-h0],plaster,0,12)
+   box([(x0+x1)/2,17.575,(h0+h1)/2],[x1-x0,.026,h1-h0],plaster,0,12)
  }
  for(const x of [9.034,9.69,9.362])box([x,17.581,2.128],[.027,.042,.416],iron)
  for(const z of [1.919,2.34])box([9.362,17.581,z],[.685,.042,.028],iron)
- for(const x of [6.973,8.057])box([x,17.581,1.037],[.058,.054,2.088],0x233c36,.004)
+ for(const x of [6.973,8.075])box([x,17.589,1.037],[.058,.054,2.088],0x233c36,.004)
  box([7.51,17.582,2.069],[1.142,.054,.068],0x233c36,.004)
  box([8.394,17.594,.07],[.565,.04,.14],0x7a4a3e)
  // Low ledge with the stack of cushions beside the door.
@@ -88,14 +88,6 @@ function bench(f){
  box([6.621,18.591,1.197],[.182,.218,2.371],0xbcb4aa,0,12)
  // Damp parapet with a course of brick and a steel screen above it.
  for(let i=0;i<13;i++)box([6.606,18.737+i*.121,1.524],[.148,.119,.087],0x93806a,.004,12)
- for(let i=0;i<34;i++){
-   const y=18.713+i*.046
-   rod([6.563,y,1.56],[6.563,y,2.89],.0023,0x544537,steel,5)
- }
- for(let i=0;i<26;i++){
-   const h=1.571+.051*i
-   rod([6.562,18.689,h],[6.562,20.265,h],.0023,0x544437,steel,5)
- }
  const split=Array.from({length:29},(_,i)=>[6.638,18.829+i*.04,.62-.0069*i+.017*rng()+.019*Math.cos(i*.586)])
  tube(split,.0026,0x4b3c34,0,56,5)
  for(let i=0;i<7;i++){
@@ -153,6 +145,14 @@ function bench(f){
 }
 
 export function lowerCourt(scene,home,kit,{ivy}){
+ // A fingertip is narrower than a grid cell. Share this closed contact
+ // surface with the thrown-object solver, without rendering an extra panel.
+ const fence=new T.Mesh(new T.BoxGeometry(.046,2.705,1.753),
+   new T.ShaderMaterial({side:T.DoubleSide,colorWrite:false,depthWrite:false}))
+ fence.name='Reja del patio bajo'
+ fence.position.set(6.515,18.9325,2.2685)
+ const bounds=new T.Box3().setFromObject(fence)
+ home.clusters.push({m:fence,bounds,center:fence.position.clone(),lo:bounds.min.toArray(),hi:bounds.max.toArray()})
  storage(render(scene,home,'Patio bajo · lavadero y mesas apiladas'))
  bench(render(scene,home,'Patio bajo · banco amarillo, reja y desagüe'))
  greenery(kit,ivy)

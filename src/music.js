@@ -74,6 +74,7 @@ export function music(ctx,walker,rooms,spatial,night,refresh,budget,decoder=ctx,
   }
   const anchor=new T.Vector3(),look=new T.Vector3(),toCoin=new T.Vector3()
   let current=null,lastMove=0,nightAfter=0,coinSince=null,quietUntil=0
+  let reception
   let exploring=false,enabled=true,video=null,still=false
 
   function stop(fade){
@@ -151,7 +152,7 @@ export function music(ctx,walker,rooms,spatial,night,refresh,budget,decoder=ctx,
   }
   function update(now){
     const p=camera.position
-    const free=enabled&&exploring&&(!video||video.paused)
+    const free=enabled&&exploring&&(!reception||reception.paused)&&(!video||video.paused)
     if(!free&&(instrument.active||actions.size))quietHouse()
     instrument.update(now)
     if(!free&&!player.request&&['still','discover','transition'].includes(current?.kind))stop(.55)
@@ -200,11 +201,12 @@ export function music(ctx,walker,rooms,spatial,night,refresh,budget,decoder=ctx,
     if(current?.kind==='stage'){stop(.65);return}
     if(!enabled)return
     video?.pause()
+    reception?.pause()
     start('stage')
   }
   function attach(player){
     video=player
-    player.addEventListener('play',()=>{quietHouse();stop(.48)})
+    player.addEventListener('play',()=>{reception?.pause();quietHouse();stop(.48)})
   }
   function volume(v){
     enabled=v>0
@@ -221,7 +223,10 @@ export function music(ctx,walker,rooms,spatial,night,refresh,budget,decoder=ctx,
     if(current?.kind===kind&&Math.abs(ctx.currentTime-current.time-position)<.35)return
     if(Object.hasOwn(tracks,kind))start(kind,position)
   }
-  const player={get ready(){return Promise.all([recordings.ready,ensemble.ready])},
+  const player={attachReception(audio){
+      reception=audio
+      audio.addEventListener('play',()=>{video?.pause();quietHouse();stop(.12)})
+    },get ready(){return Promise.all([recordings.ready,ensemble.ready])},
     get bytes(){return ensemble.bytes+recordings.bytes+instrument.bytes},gesture,
     relocate(kind){
       if(current?.kind!==kind)return
@@ -230,7 +235,7 @@ export function music(ctx,walker,rooms,spatial,night,refresh,budget,decoder=ctx,
     },
     changeLight(){
       const now=ctx.currentTime
-      if(enabled&&exploring&&!current&&!player.request&&(!video||video.paused)&&now>Math.max(quietUntil,responseAfter,30)){
+      if(enabled&&exploring&&!current&&!player.request&&(!reception||reception.paused)&&(!video||video.paused)&&now>Math.max(quietUntil,responseAfter,30)){
         responseAfter=now+72;start('transition')
       }
     },update,toggleStage,discover,attach,volume,align,explore(v){

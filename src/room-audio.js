@@ -42,27 +42,29 @@ export function roomAudio(ctx,walker,ambient,output=ctx.destination){
   const paths=[],tracked=new Set(),categories=new Map()
   const exteriorLevel=ctx.createGain()
   exteriorLevel.connect(ambient)
-  function path(room,destination=ambient,speech=false){
+  function path(room,destination=ambient,speech=false,throughFloor=false){
     const filter=ctx.createBiquadFilter(),level=ctx.createGain()
     filter.type='lowpass';filter.Q.value=-3
     filter.connect(level);level.connect(destination)
     if(destination===ctx.destination&&!speech)level.connect(input)
-    const p={room,filter,level,speech}
+    const p={room,filter,level,speech,throughFloor}
     paths.push(p)
     if(levels)adjust(p,ctx.currentTime,true)
     return filter
   }
   let previous,revision,levels
   const street=path('street',exteriorLevel),garden=path('garden',exteriorLevel)
-  const exterior=path('outside',exteriorLevel),video=path('studio',ctx.destination)
+  const screensOut=import.meta.env?.MODE==='director'?output:ctx.destination
+  const exterior=path('outside',exteriorLevel),video=path('studio',screensOut)
   const screens=new Map([['studio',video]])
   function videoBus(point){
     const room=objectRoom(point)
-    if(!screens.has(room))screens.set(room,path(room,ctx.destination))
+    if(!screens.has(room))screens.set(room,path(room,screensOut))
     return screens.get(room)
   }
   const music=ctx.createGain()
   music.connect(output);music.connect(input)
+  const garageMusic=()=>path('garage',music,false,true)
   const stage=path('garden',music),souvenir=path('dining',music)
   const buses={outside:exteriorLevel,instrument:music}
   for(const k of ['steps','objects','machines']){
@@ -76,7 +78,11 @@ export function roomAudio(ctx,walker,ambient,output=ctx.destination){
   }
   function adjust(p,t,initial){
     const amount=p.room==='outside'?Math.max(levels.get('garden'),levels.get('street'),levels.get('courtYard')):levels.get(p.room)
-    const transmission=Math.max(.04,amount??0)
+    // Sound also passes directly through the slab. The portal path alone
+    // would take the long way via the stairwell and almost silence it.
+    const floor=walker.level/25-.4
+    const leak=p.throughFloor&&floor>2.9?(floor>5.94?.22:.39):0
+    const transmission=Math.max(.04,amount??0,leak)
     const opening=levels.first.get(p.room)
     if(p.last===transmission&&p.opening===opening)return
     p.opening=opening;p.last=transmission
@@ -85,7 +91,7 @@ export function roomAudio(ctx,walker,ambient,output=ctx.destination){
       ['left','streetL','garage'].includes(id)?.76:1
     const cutoff=p.speech?1400+18000*transmission**2:390+18900*transmission**3*material
     const set=(param,v)=>{if(initial)param.value=v;else smooth(param,v,t)}
-    set(p.filter.frequency,Math.min(ctx.sampleRate*.47,cutoff))
+    set(p.filter.frequency,Math.min(ctx.sampleRate*.47,Math.max(cutoff,leak*6200)))
     set(p.level.gain,p.speech?transmission**.8:transmission)
   }
   function locate(item,t,initial){
@@ -136,6 +142,6 @@ export function roomAudio(ctx,walker,ambient,output=ctx.destination){
     const room=objectRoom(point)
     return room==='garden'?stage:room==='dining'?souvenir:route(room,'instrument')
   }
-  return {street,garden,exterior,video,videoBus,music,stage,souvenir,update,voice,buses,connect,route,eventBus,
+  return {street,garden,exterior,video,videoBus,music,garageMusic,stage,souvenir,update,voice,buses,connect,route,eventBus,
     get listener(){return previous},get sources(){return tracked.size}}
 }

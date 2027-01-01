@@ -79,8 +79,8 @@ export function sceneVisibility(camera,clusters,walls,doors){
    collect(independent)
    // Open views have little wall coverage. Keep the vegetation test but
    // avoid splitting the remaining surfaces into extra draw calls there.
-   const cell=portals.region(camera)
-   const blockers=visibility.prepare(camera,inside||stereo?level:Math.min(1,level),cell,stereo)
+   const cell=portals.region(camera,stereo)
+   const blockers=visibility.prepare(camera,inside||stereo?level:Math.min(1,level),cell,stereo,xr?.focal)
    for(let i=0;i<sectors.length;i++){
      const sector=sectors[i]
      if(blockers?.[i]?.visible||!frustum.intersectsBox(sector.box)||visibility.blocked(sector)){
@@ -107,8 +107,8 @@ export function sceneVisibility(camera,clusters,walls,doors){
        const reach=stereo?Math.max(22,m.userData.streetRange):m.userData.streetRange*(quality==='performance'?.68:1)
        if(bounds.distanceToPoint(camera.position)>reach)m.visible=false
      }
-     if(m.visible&&(ranges||(travel||xr)&&item.fast))visibility.trim(item,frustum,
-       xr?reducedDetail(item,camera.position,xr.focal,xr.pressure):travel)
+     if(m.visible&&(ranges||xr&&item.tree||(travel||xr)&&item.fast))visibility.trim(item,frustum,
+       xr?reducedDetail(item,camera.position,xr.focal,xr.pressure):travel&&!item.fast?.xrOnly)
      const car=m.userData.car
      if(m.visible&&car){
        const distance=stereo?(m.geometry===car.near?24:22):quality==='performance'?10:quality==='balanced'?18:28

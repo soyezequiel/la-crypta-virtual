@@ -94,29 +94,26 @@ export function metegol(scene,home){
    bounds.max.toArray(hi)
    return m
  }
- const striker=rows[2]
- let shaft
- for(const row of rows){
-   const {y,xs,side}=row
-   if(row===striker)build()
-   const z=rodHeight,team=side<0?0x9e1017:0x093f9e
+ const shafts=[]
+ for(const {y,side} of rows){
+   const z=rodHeight
    const bar=(a,b,r,c,k=0)=>rod([a*side,y,z],[b*side,y,z],r,c,k,16)
-   bar(-.383,.42,.007,chrome,steel)
-   bar(-.287,.288,.011,team)
    for(const t of [-1,1]){
      bar(t*.305,t*.354,.018,dark)
      bar(t*.35,t*.36,.013,chrome,steel)
-     bar(t*.255,t*.26,.021,team)
-     tube(Array.from({length:51},(_,i)=>{
-       const a=i*pi/5
-       return [t*(.26+i*.00093),y+.014*Math.sin(a),z+.014*Math.cos(a)]
-     }),.0018,chrome,steel,52,5)
    }
-   bar(-.388,-.38,.011,dark)
-   bar(.393,.527,.018,dark)
-   for(const x of [.392,.515,.523])bar(x,x+.007,.021,0x252427)
-   tube(Array.from({length:49},(_,i)=>[side*(.354+i*.00085),y+.014*Math.sin(i*pi/6),z+.014*Math.cos(i*pi/6)]),.0019,chrome,steel,48,5)
-   for(let i=1;i<9;i++)bar(.396+.013*i,.398+.013*i,.0188,0x303034)
+ }
+ build()
+ for(const {y,xs,side} of rows){
+   const z=rodHeight,team=side<0?0x9e1017:0x093f9e
+   const bar=(a,b,r,c,k=0)=>rod([a*side,y,z],[b*side,y,z],r,c,k,16)
+   bar(-.455,.47,.007,chrome,steel)
+   bar(-.26,.26,.011,team)
+   bar(-.462,-.454,.011,dark)
+   bar(.453,.587,.018,dark)
+   for(const x of [.452,.575,.583])bar(x,x+.007,.021,0x252427)
+   tube(Array.from({length:49},(_,i)=>[side*(.408+i*.00085),y+.014*Math.sin(i*pi/6),z+.014*Math.cos(i*pi/6)]),.0019,chrome,steel,48,5)
+   for(let i=1;i<9;i++)bar(.456+.013*i,.458+.013*i,.0188,0x303034)
    for(const x of xs){
      // A tapered one-piece casting around the bar, facing the other goal.
      const lean=playerLean(x,y)
@@ -130,16 +127,13 @@ export function metegol(scene,home){
      oval([x,shift(.918)-.014*side,.916],[.005,.004,.005],team)
      rod([x,y-.018,.877],[x,y+.018,.877],.004,chrome,steel,6)
    }
-   if(row===striker){
-     build()
-     // Handle slides 63 mm left. Feet swing about the bar at z=.877.
-     shaft=movingPart([-.46,y-.1,.777],[.53,y+.1,.977])
-   }
+   build()
+   shafts.push(movingPart([-.68,y-.1,.777],[.68,y+.1,.977]))
  }
  build()
  oval(ballStart.toArray(),[ballRadius,ballRadius,ballRadius],0xfff1c7,0,0,20)
  build()
  // Cover the pitch and the drop inside the goal, including the ball radius.
- const ball=movingPart([-.312,-.62,.694],[.312,.663,.82])
- return metegolPlay(shaft,ball)
+ const ball=movingPart([-.312,-.663,.694],[.312,.663,.82])
+ return metegolPlay(shafts[2],ball,shafts)
 }

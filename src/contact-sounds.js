@@ -1,6 +1,6 @@
 // Small, original one-shots. Noise, resonators and envelopes are synthesized
 // once on demand. Each voice uses the same spatial bus and budget as Foley.
-const durations={teleport:.31,mateSip:.48,pinRattle:.175,coffeeBeans:.23,sizzle:.49}
+const durations={teleport:.31,mateSip:.48,pinRattle:.175,coffeeBeans:.23,bagSet:.17,bagRustle:.135,sizzle:.49}
 export function effectSamples(kind,rate=24000){
  const values=new Float32Array(Math.ceil(durations[kind]*rate))
  let seed=773
@@ -22,6 +22,16 @@ export function effectSamples(kind,rate=24000){
      phase+=Math.PI*2*(550+340*Math.sin(t*103)+110*noise())/rate
      const bubble=Math.sin(phase)*Math.max(0,Math.sin(43*t)**3-.47)
      v=(.56*(air-bass)+.28*bubble)*Math.sin(Math.PI*f)**.45
+   }else if(kind==='bagSet'){
+     v=(.46*Math.sin(t*665)+.54*bass)*Math.exp(-t*36)+.16*air*Math.exp(-t*21)
+   }else if(kind==='bagRustle'){
+     v=(n-air)*(.25+.1*Math.sin(340*t))*Math.sin(Math.PI*f)**.5
+   }else if(kind==='coffeeBeans'){
+     // Individual grains arrive in short clusters after each reversal.
+     if(noise()>.974)pop=Math.abs(noise())
+     pop*=.952
+     tail+=.22*(air-tail)
+     v=(.38*tail+.98*air*pop)*(.83+.17*Math.sin(178*t))*Math.sin(Math.PI*f)**.32
    }else if(kind==='pinRattle'){
      const u=t<.036?t:t<.09?t-.036:t-.09
      v=(.20*Math.sin(u*19320)+.25*Math.sin(u*26453)+.14*Math.sin(u*8760)+.21*n)*Math.exp(-u*61)

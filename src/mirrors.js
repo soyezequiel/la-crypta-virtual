@@ -1,6 +1,6 @@
 import * as T from 'three'
 import {depotMirror} from './depot-layout.js'
-import {reducedDetail} from './xr/performance.js'
+import {reducedDetail,mirrorScale} from './xr/performance.js'
 
 // The front faces of the bevelled mirrors are parallel to the YZ plane.
 // The rear bathroom faces the opposite wall, reversing the horizontal axis.
@@ -25,7 +25,8 @@ export function createMirrors(scene,camera,doors,night) {
   const right=target.clone()
   const glass=new T.ShaderMaterial({
     side:T.BackSide,
-    uniforms:{image:{value:target.texture},second:{value:right.texture},rightEye:{value:new T.Vector3()},night},
+    uniforms:{image:{value:target.texture},second:{value:right.texture},rightEye:{value:new T.Vector3()},
+      activeScale:{value:new T.Vector2(1,1)},night},
     vertexShader:`
       varying vec2 st;
       varying vec3 facing;
@@ -36,6 +37,7 @@ export function createMirrors(scene,camera,doors,night) {
       }`,
     fragmentShader:`
       uniform sampler2D image,second;
+      uniform vec2 activeScale;
       uniform vec3 rightEye;
       uniform float night;
       varying vec2 st;
@@ -44,7 +46,9 @@ export function createMirrors(scene,camera,doors,night) {
       void main(){
         vec2 border=min(st,1.-st);
         float rim=smoothstep(0.,.009,min(border.x,border.y));
-        vec3 light=distance(cameraPosition,rightEye)<.001?texture2D(second,st).rgb:texture2D(image,st).rgb;
+        vec2 pad=.5/vec2(textureSize(image,0));
+        vec2 uv=clamp(st*activeScale,pad,activeScale-pad);
+        vec3 light=distance(cameraPosition,rightEye)<.001?texture2D(second,uv).rgb:texture2D(image,uv).rgb;
         vec3 color=light*vec3(.88,.936,.92)+vec3(.006,.008,.009)*(1.-.75*night);
         gl_FragColor=vec4(color*mix(.68,1.,rim),1.);
         properties=vec4(normalize(facing),.65);
@@ -137,9 +141,12 @@ export function createMirrors(scene,camera,doors,night) {
     glass.uniforms.rightEye.value.setScalar(1e6)
     if(eyes?.length===2){
       glass.uniforms.rightEye.value.copy(eyes[1].position)
+      const distance=Math.min(active.bounds.distanceToPoint(eyes[0].position),active.bounds.distanceToPoint(eyes[1].position))
+      const pixels=metrics.focal*Math.max(active.w,active.h)/Math.max(.01,distance)
+      active.scale=mirrorScale(pixels,limits[quality],active.scale)
       for(let i=0;i<2;i++){
         project(eyes[i].position)
-        draw(renderer,quality,clusters,fixed,i?right:target,metrics?.reflections[i])
+        draw(renderer,quality,clusters,fixed,i?right:target,metrics.reflections[i],active.scale)
       }
       project(camera.position)
     }else draw(renderer,quality,clusters,fixed,target)
@@ -160,14 +167,19 @@ export function createMirrors(scene,camera,doors,night) {
       g.setDrawRange(item.fast.start,item.fast.count)
     }
   }
-  function draw(renderer,quality,clusters,fixed,target,stats) {
+  function draw(renderer,quality,clusters,fixed,target,stats,fraction=1) {
     if (!active) return
     const {w,h}=active
     const scale=limits[quality]/Math.max(w,h)
     target.setSize(Math.round(w*scale),Math.round(h*scale))
+    const width=Math.round(target.width*fraction),height=Math.round(target.height*fraction)
+    target.viewport.set(0,0,width,height)
+    target.scissor.copy(target.viewport)
+    target.scissorTest=fraction<1
+    glass.uniforms.activeScale.value.set(width/target.width,height/target.height)
     // Re-evaluate visibility from the virtual eye. The primary camera will
     // calculate its own draw ranges after this pass.
-    const focal=stats?.5*target.height*view.projectionMatrix.elements[5]:0
+    const focal=stats?.5*height*view.projectionMatrix.elements[5]:0
     try {
       select(clusters,focal)
       select(fixed,focal)
@@ -175,6 +187,7 @@ export function createMirrors(scene,camera,doors,night) {
       renderer.setRenderTarget(target)
       renderer.render(scene,view)
       if(stats){
+        stats.pixels=width*height
         stats.calls=renderer.info.render.calls
         stats.triangles=renderer.info.render.triangles
       }

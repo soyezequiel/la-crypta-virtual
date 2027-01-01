@@ -1,6 +1,6 @@
 import * as T from 'three'
 import {seed} from './artwork'
-import {surface} from './woodpile'
+import {logGeometry,surface} from './woodpile'
 import {muralTree} from './mural-tree.js'
 import pavers from './pavers.json'
 
@@ -151,8 +151,6 @@ function avocado(kit,{wood,ivy},rand){
 }
 
 function planters(kit,{ivy},rand){
-  spray(kit,ivy,rand,vec(.51,18.04,1.787),.32,0x456930,37)
-  spray(kit,ivy,rand,vec(.77,26.788,1.787),.37,0x5c7339,36,.4)
   for(let i=0;i<16;i++){
     const y=21.504+i*.266
     kit.add(new T.BoxGeometry(.303,.261,.107).rotateZ((rand()-.5)*.024),[.293,y,1.389],
@@ -202,8 +200,8 @@ function ground(kit,rand,ivy){
       if(k<2)tuft(p.x,p.y,.067)
     }
   }
-  kit.add(leaves.geometry(),origin,0xbcd39d,0,ivy,'vine')
-  blades.forEach((mesh,i)=>kit.add(mesh.geometry(),origin,[0x67843f,0x4f692e,0xa6935e][i],0,null,'vine'))
+  kit.add(leaves.geometry(),origin,0xbcd39d,0,ivy,'lawn')
+  blades.forEach((mesh,i)=>kit.add(mesh.geometry(),origin,[0x67843f,0x4f692e,0xa6935e][i],0,null,'lawn'))
 }
 
 function wallMesh(kit,{wood},rand){
@@ -325,18 +323,33 @@ function backGarden(kit,{ivy},rand){
     }
  }
  bougainvillea(kit,crowns,shoots)
+ for(let j=0;j<3;j++){
+   kit.add(crowns[j].geometry(),origin,tints[j],0,ivy,'vine')
+   crowns[j]=surface()
+ }
  // Preserve the seed of the right hedge and pots independently of the tree.
  rand=seed(897921270)
  for(let j=0;j<12;j++){
    const z=1.804+rand()*1.973
    clump(9.988-.3*rand(),31.21+.28*j,z,.733,83)
  }
- for(let j=0;j<3;j++)kit.add(crowns[j].geometry(),origin,tints[j],0,ivy,'vine')
+ for(let j=0;j<3;j++)kit.add(crowns[j].geometry(),origin,tints[j],0,ivy,'touch-leaf')
  spray(kit,ivy,rand,vec(.351,31.782,1.511),.477,0x59324c,58,.61)
  for(let i=0;i<5;i++)spray(kit,ivy,rand,vec(6.231,19.723+.47*i,1.384),.52,0x5b7426,28,.56)
 }
 
 export function garden(kit,textures){
+  // Share the bark and end-grain atlas with the woodpile. Widen the foot
+  // into a few root flares and leave the sawn face clear of the stones.
+  const {body}=logGeometry(seed(147),[0,0,.421],.245,tau,.34)
+  const p=body.attributes.position
+  for(let i=0;i<p.count;i++){
+    const x=p.getX(i),y=p.getY(i)
+    const flare=1+(.09+.08*Math.cos(6*Math.atan2(y,x)))*Math.max(0,1-p.getZ(i)/.23)
+    p.setXY(i,x*flare,y*flare)
+  }
+  body.computeVertexNormals()
+  kit.add(body,[2.209,36.513,1.333],0xd9ba99,0,textures.wood)
   backGarden(kit,textures,seed(1601))
   muralTree(kit,textures)
   wallMesh(kit,textures,seed(632))

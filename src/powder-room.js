@@ -5,6 +5,44 @@ import {canvas} from './fittings'
 import shader from './powder-room.glsl?raw'
 
 const pi=Math.PI,china=0xf7f4eb,nickel=0xb7b5ae,brass=0xab8351,black=0x1e1c21,oak=0x492f26
+
+function flushWater(scene,x){
+ const progress={value:0}
+ const water=new T.Mesh(new T.CircleGeometry(1,32).scale(.078,.102,1),new T.ShaderMaterial({
+   uniforms:{progress},
+   transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1,
+   vertexShader:`
+     varying vec2 bowl;
+     void main(){
+       bowl=uv*2.-1.;
+       gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+     }`,
+   fragmentShader:`
+     uniform float progress;
+     varying vec2 bowl;
+     layout(location=1) out vec4 properties;
+     void main(){
+       float r=length(bowl);
+       float angle=atan(bowl.y,bowl.x+.0001);
+       float flow=sin(3.*angle+10.*r+21.*progress);
+       float ring=.5+.5*cos(31.*r+22.*progress+.85*flow);
+       float foam=smoothstep(.58,.98,ring)*(.51+.49*flow);
+       float surge=smoothstep(0.,.12,progress)*(1.-smoothstep(.58,1.,progress));
+       gl_FragColor=vec4(mix(vec3(.125,.306,.34),vec3(.68,.88,.87),foam),
+         surge*(1.-smoothstep(.86,1.,r))*(.43+.52*foam));
+       properties=vec4(0.);
+     }`
+ }))
+ water.name='Remolino del inodoro'
+ water.position.set(x,8.574,3.639)
+ water.visible=false
+ scene.add(water)
+ return (fraction)=>{
+   water.visible=fraction<1
+   progress.value=fraction
+ }
+}
+
 // Profile rings support off-centre drains, a straight back and a rounded apron.
 export function porcelain(profile){
  const g=new T.PlaneGeometry(1,1,48,profile.length-1),p=g.attributes.position
@@ -197,7 +235,7 @@ export function powderRoom(scene,home,stickers){
  chain.position.set(9.787,8.797,5.13)
  scene.add(cover,chain)
  home.wcs=[{cover,chain,axis:'x',angle:-1.48,offset:new T.Vector3(0,-.218,.026),
-   flush:new T.Vector3(9.787,8.797,4.30),open:false,progress:0}]
+   flush:new T.Vector3(9.787,8.797,4.30),water:flushWater(scene,x),open:false,progress:0}]
  // Coupling, retaining band and white socket at the back of the bowl.
  lathe([x,8.792,.393],[[.049,0],[.049,.04],[.044,.048],[.04,.05],[.04,.058],[.032,.061]],china)
  lathe([x,8.792,.508],[[.032,0],[.039,.005],[.039,.029],[.043,.033],[.042,.04],[.032,.041]],0xb56840)

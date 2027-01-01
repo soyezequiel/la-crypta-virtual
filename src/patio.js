@@ -26,6 +26,24 @@ function wall(kit,textures,shrubTips){
   woodpile(kit,seed(419),textures,y,shrubTips)
 }
 
+function garland({line,add}){
+  const point=t=>[1.559+5.927*t,32.833,4.65-1.62*t*(1-t)]
+  line(Array.from({length:31},(_,i)=>point(i/30)),.005,0x232126,0,60)
+  const turn=profile=>new T.LatheGeometry(profile.map(p=>new T.Vector2(...p)),16).rotateX(pi/2)
+  const socket=turn([[0,.006],[.01,.006],[.012,-.009],[.017,-.014],[.017,-.033],[.019,-.035],
+    [.019,-.039],[.017,-.041],[.017,-.052],[0,-.052]])
+  const neck=turn([[.016,-.048],[.017,-.052],[.016,-.056],[.016,-.059],[0,-.059]])
+  const globe=turn([[0,-.058],[.014,-.058],[.016,-.068],[.023,-.074],[.03,-.083],
+    [.033,-.096],[.032,-.106],[.026,-.116],[.014,-.125],[0,-.128]])
+  // Copies are merged into one event batch with three shared pigments.
+  for(let i=0;i<15;i++){
+    const p=point((i+.5)/15)
+    add(socket.clone(),p,0x302c26)
+    add(neck.clone(),p,0xad8141)
+    add(globe.clone(),p,0xffc17b,-5.4) // Negative glow follows the day/night cycle.
+  }
+}
+
 export function patio(kit,scene,camera,night,textures,shrubTips,eventKit){
   wall(kit,textures,shrubTips)
   garden(kit,textures)
@@ -33,5 +51,6 @@ export function patio(kit,scene,camera,night,textures,shrubTips,eventKit){
   eventKit.moveWith('brazier')
   brazier(eventKit,rand,textures)
   eventKit.moveWith('')
+  garland(eventKit)
   return fireEffects(scene,camera,night,rand)
 }

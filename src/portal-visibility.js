@@ -43,24 +43,29 @@ export function covers(c,lo,hi){
 export function portalVisibility(walls,sectors){
   const cells=new Map()
   let last
-  function region(camera){
+  function region(camera,stereo=false){
     const p=camera.position
     const x=Math.round(p.x),y=Math.round(p.y),z=Math.round(p.z*2)
-    if(x< -2||x>13||y< -3||y>22||z<0||z>21)return
-    const key=x+32*y+1024*z
+    const outdoor=x< -2||x>13||y< -3||y>22
+    if(z<0||z>21||outdoor&&(!stereo||x< -8||x>20||y< -22||y>40))return
+    // Include the street and the rear garden without aliasing floors.
+    const key=x+32*y+2048*z
     if(last?.key===key)return last
     const found=cells.get(key)
     if(found)return last=found
     const lo=[x-.5,y-.5,z*.5-.25],hi=[x+.5,y+.5,z*.5+.25]
-    const panels=[],cones=[]
+    const panels=[],stereoPanels=[],cones=[]
     for(const w of walls){
       const {k,u,v,plane}=w
       const a=Math.max(0,lo[k]-plane,plane-hi[k])
       const b=Math.max(0,lo[u]-w.X,w.x-hi[u])
       const c=Math.max(0,lo[v]-w.Y,w.y-hi[v])
       const r2=a*a+b*b+c*c
-      if(r2>144)continue
       const area=(w.X-w.x)*(w.Y-w.y)
+      // A distant facade can cover many rooms, even through a doorway.
+      // Bound candidates once per cell, before the per-frame projection.
+      if(r2<=900&&area>=.001*r2)stereoPanels.push(w)
+      if(outdoor||r2>144)continue
       // Solid angle is at most area / distance² for any eye in this cell.
       const threshold=k===1&&plane>lo[k] ? .009 : .04
       if(area>=threshold*r2)panels.push(w)
@@ -70,14 +75,14 @@ export function portalVisibility(walls,sectors){
         cones.push(cone(w,lo,hi,sign,a,far))
       }
     }
-    const blockers=sectors.map(({lo,hi})=>{
+    const blockers=outdoor?undefined:sectors.map(({lo,hi})=>{
       for(const c of cones)if(covers(c,lo,hi))return c.w.mesh
     })
     function activate(){
-      for(const w of panels)w.portal=null
+      for(const w of stereoPanels)w.portal=null
       for(const c of cones)c.w.portal=c
     }
-    const sector={key,panels,blockers,activate}
+    const sector={key,panels,stereoPanels,blockers,activate}
     if(cells.size>=limit)cells.delete(cells.keys().next().value)
     cells.set(key,sector)
     return last=sector

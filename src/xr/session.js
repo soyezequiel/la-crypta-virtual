@@ -1,9 +1,11 @@
 import {tracking,trackedHand,handObstacles} from './tracking.js'
+import {benchmark} from './benchmark.js'
 import {panel} from './panel.js'
 import {markers} from './markers.js'
 import {poolCue} from './cue.js'
 import {locomotion} from './locomotion.js'
-import {prefer90Hz} from './performance.js'
+import {requestRate,configureFoveation} from './performance.js'
+import {useKitchenHand} from '../kitchen-actions.js'
 import './style.css'
 
 // The headset owns the swapchain. A projection layer supplies the current
@@ -16,12 +18,12 @@ function createDisplay(session,gl,camera){
       const binding=new XRWebGLBinding(session,gl)
       const layer=binding.createProjectionLayer({textureType:'texture',colorFormat:gl.RGBA8,
         depthFormat:gl.DEPTH_COMPONENT24,scaleFactor:scale})
-      if('fixedFoveation' in layer)layer.fixedFoveation=.28
+      const foveation=configureFoveation(layer)
       session.updateRenderState({...clip,layers:[layer]})
       const framebuffer=gl.createFramebuffer()
       if(!framebuffer)throw Error('No se pudo crear la superficie de VR')
       return {
-        framebuffer,
+        framebuffer,foveation,
         view(view){return binding.getViewSubImage(layer,view)},
         dispose(){gl.deleteFramebuffer(framebuffer)}
       }
@@ -35,6 +37,8 @@ function createDisplay(session,gl,camera){
   })
   session.updateRenderState({...clip,baseLayer:layer})
   return {
+    // Keep the runtime's peripheral quality on the legacy WebGL layer.
+    foveation:layer.fixedFoveation??null,
     get framebuffer(){return layer.framebuffer},
     view(view){return {viewport:layer.getViewport(view)}},
     dispose(){}
@@ -131,7 +135,7 @@ export async function offerVR(game,scene,draw,switchLoop){
       space=await session.requestReferenceSpace('local-floor')
       if(current!==session)return
       display=createDisplay(session,gl,camera)
-      void prefer90Hz(session)
+      void requestRate(session,new URLSearchParams(location.search).get('xrHz')==='90'?90:72)
       state.beginVR({end,join:()=>controller.join(),get visible(){return !ending&&visible()}})
       controller=createController(game,scene,session,space,display,end)
       switchLoop(controller)
@@ -158,7 +162,8 @@ function createController(game,scene,session,space,display,end){
   const cue=poolCue(game,scene)
   const travel=locomotion(game,scene)
   const sleeves={kind:'xr',leftUp:left.palmUp,rightUp:right.palmUp}
-  const ui=panel(game)
+  const tour=benchmark(game,head,stereo.metrics)
+  const ui=panel(game,tour)
   if(import.meta.env.MODE==='director')state.director.attach(ui.overlay)
   const events=new AbortController()
   const options={signal:events.signal}
@@ -170,18 +175,73 @@ function createController(game,scene,session,space,display,end){
   // select events and xr-standard button 0. Share one edge per press.
   const analogTriggers=new Set()
   const sourceHand=source=>source.handedness==='left'?left:right
+  function dropLeaf(hand,moving){
+    doors.releaseGrip(moving,hand)
+    const next=doors.drag?.pointer
+    holding=next?{hand:next,source:next.source,button:pressed.has(next.source)?'grip':'trigger'}:null
+  }
+  function releaseHand(second,moving=false){
+    const other=holding.secondary
+    bottles.releaseHand(second,moving)
+    if(second)delete holding.secondary
+    else holding=other
+  }
+  function dropRod(source,button){
+    if(!holding?.tool?.rod)return false
+    const other=holding.otherRod
+    const grip=holding.source===source?holding:other?.source===source?other:null
+    if(!grip||button&&grip.button!==button)return false
+    grip.tool.release()
+    if(grip===holding)holding=other??null
+    else delete holding.otherRod
+    return true
+  }
   function release(moving=false){
     if(!holding)return
-    holding.tool?.release()
-    if(doors.drag?.pointer===holding.hand)doors.releaseGrip(moving)
+    holding.otherRod?.tool.release()
+    if(holding.secondary)releaseHand(true,moving)
+    holding.tool?.release(moving)
+    if(doors.secondDrag)doors.releaseGrip(moving,doors.secondDrag.pointer)
+    if(doors.drag)doors.releaseGrip(moving)
     if(holding.body?.cup&&game.cafe.state==='sip')game.cafe.body.accept()
     // Equipped tools stay attached until explicitly put away.
     if(holding.body&&holding.body===bottles.carrying&&!holding.body.equipped)
       bottles.release('release',0,moving?holding.hand:null)
     holding=null
   }
+  function releaseButton({source,button}){
+    if(dropRod(source,button))return
+    if(source&&doors.dragFor(sourceHand(source))){
+      if(!pressed.has(source)&&!analogTriggers.has(source))dropLeaf(sourceHand(source),true)
+      return
+    }
+    if(holding?.secondary?.source===source&&holding.secondary.button===button){
+      releaseHand(true,true)
+      return
+    }
+    if(holding?.source===source&&holding.button===button){
+      // A lever stays in this hand until both controls are up.
+      if(doors.drag&&pressed.has(source))holding.button='grip'
+      else if(doors.drag&&analogTriggers.has(source))holding.button='trigger'
+      else if(holding.secondary)releaseHand(false,true)
+      else release(true)
+    }
+  }
+  function directorGrips(director){
+    // Releases must reach the owning hand even while the recorder or the
+    // Director menu consumes other input. Resolve hand-offs before releases.
+    if(!ui.open&&director.canGrab){
+      for(const item of queue){
+        if(item.intent!=='pickup')continue
+        const hand=sourceHand(item.source)
+        if(hand.source===item.source)execute('pickup',hand)
+      }
+    }
+    for(const item of queue)if(item.intent==='release')releaseButton(item)
+  }
   function suspend(){
     if(import.meta.env.MODE==='director')state.director.suspend()
+    tour.stop()
     stereo.metrics.pause()
     release()
     travel.cancel()
@@ -233,7 +293,10 @@ function createController(game,scene,session,space,display,end){
   session.addEventListener('inputsourceschange',event=>{
     for(const source of event.removed){
       analogTriggers.delete(source)
-      if(holding?.source===source)release()
+      if(holding?.tool?.rod)dropRod(source)
+      else if(doors.dragFor(sourceHand(source)))dropLeaf(sourceHand(source),false)
+      else if(holding?.secondary?.source===source)releaseHand(true)
+      else if(holding?.source===source)holding.secondary?releaseHand(false):release()
       if(source===leftSource)pinchStart=undefined
       if(source===leftSource||source===rightSource){
         controls.xr('cancel')
@@ -253,8 +316,9 @@ function createController(game,scene,session,space,display,end){
     }
     button(r,5,'menu')
     if(import.meta.env.MODE==='director')button(l,5,'gameMenu')
+    // The Director uses X to both open and close its menu.
+    if(!ui.open||import.meta.env.MODE==='director'&&state.director.active)button(l,4,'sit')
     if(!ui.open){
-      button(l,4,'sit')
       if(import.meta.env.MODE!=='director')button(l,5,'mic')
       button(r,4,'jump')
       button(r,3,'crouch')
@@ -282,6 +346,7 @@ function createController(game,scene,session,space,display,end){
     pressed=next
     const walk=pinchStart!==undefined&&performance.now()-pinchStart>=330&&leftSource?.hand
     const forward=walk ? .78 : -axis(l?.axes[3])
+    if(tour.active){walker.stick.set(0,0);return 0}
     if(ui.open)walker.stick.set(0,0)
     else walker.stick.set(axis(l?.axes[2]),forward)
     if(!ui.open&&l?.buttons[3]?.pressed)walker.keys.add('ShiftLeft')
@@ -311,7 +376,7 @@ function createController(game,scene,session,space,display,end){
   }
   function press(hand){
     if(!hand.visible||ui.open||choosingSeat){hand.contact=false;return}
-    if(game.house.press?.(hand)||game.ideas?.touchXR(hand)){hand.contact=true;return}
+    if(game.house.press?.(hand,!!(holding||bottles.carrying))||game.ideas?.touchXR(hand)){hand.contact=true;return}
     if(holding||bottles.carrying){hand.contact=true;return}
     if(pressed.has(hand.source)&&bottles.aim(hand,true)){hand.contact=false;return}
     const margin=hand.contact?.035:0
@@ -355,7 +420,15 @@ function createController(game,scene,session,space,display,end){
         return
       }
       toggle()
-      if(import.meta.env.MODE==='director'&&state.director.command(intent,head))return
+      if(import.meta.env.MODE==='director'&&state.director.command(intent,head)){
+        if(['director:tools','director:more','director:main'].includes(intent))toggle()
+        return
+      }
+      if(intent==='benchmark'){
+        game.ideas?.closeXR()
+        if(!tour.start(performance.now()))ui.results()
+        return
+      }
       if(intent==='close')return
       if(intent==='sit'&&!walker.seated){choosingSeat=true;return}
     }
@@ -377,27 +450,81 @@ function createController(game,scene,session,space,display,end){
     let trace
     if(grab){
       const lateral=intent==='pickup'
+      const directing=import.meta.env.MODE==='director'&&state.director.active
       trace=stereo.metrics.lastGrab={hand:pointer?.side,button:lateral?'grip':'trigger',candidate:null,
         obstructed:false,reserved:null,reason:'no-target'}
       if(!pointer?.visible){trace.reason='tracking-lost';return}
+      if(!directing&&game.ideas?.screenXR){
+        if(lateral&&!holding&&!bottles.carrying){
+          const tool=game.ideas.grabXR(pointer)
+          if(tool){
+            holding={hand:pointer,source:pointer.source,tool,button:'grip'}
+            pointer.pulse(.32,24)
+            return
+          }
+        }
+        if(!lateral&&game.ideas.actXR(pointer))return
+        if(holding?.tool?.tablet)return
+      }
+      if(!bottles.carrying&&(!holding||holding.tool?.rod)){
+        if(holding?.hand===pointer||holding?.otherRod)return
+        const tool=play.grabRod(pointer)
+        if(tool){
+          const grip={hand:pointer,source:pointer.source,tool,button:lateral?'grip':'trigger'}
+          if(holding)holding.otherRod=grip
+          else holding=grip
+          trace.reason='rod'
+          pointer.pulse(.3,24)
+          return
+        }
+      }
       if(holding){
+        if(!lateral&&holding.body?.hanger&&holding.hand===pointer&&holding.button==='grip'){
+          pointer.pulse(.28,35)
+          return
+        }
+        if(doors.drag&&doors.grasp(camera,pointer)){
+          pointer.pulse(.4,32)
+          trace.reason='second-leaf'
+          return
+        }
         const b=holding.body
         trace.candidate=b?.name
         trace.reason='hand-busy'
+        if(holding.secondary)return
+        function second(contactOnly){
+          if(pointer===holding.hand||!b?.handheld)return false
+          const body=bottles.takeSecond(pointer,contactOnly,trace)
+          if(!body)return false
+          holding.secondary={hand:pointer,source:pointer.source,body,button:lateral?'grip':'trigger'}
+          trace.candidate=body.name;trace.reserved=true;trace.reason='second-hand'
+          pointer.pulse(.48,42)
+          return true
+        }
+        if(!directing&&useKitchenHand(game.house,holding,pointer,true)){
+          trace.reason='fixture';pointer.pulse(.33,35);return
+        }
+        if(second(true))return
         if(b&&pointer!==holding.hand&&b===bottles.carrying&&bottles.transfer(pointer)){
           trace.reason='transfer'
           holding={hand:pointer,source:pointer.source,body:b,button:intent==='pickup'?'grip':'trigger'}
-          walker.xrGrip=active=pointer
+          walker.xrGrip=pointer
+          if(!directing)active=pointer
           pointer.pulse(.48,42)
           return
+        }
+        if(second(false))return
+        if(!lateral&&useKitchenHand(game.house,holding,pointer,false)){
+          trace.reason='fixture';pointer.pulse(.33,35);return
         }
         if(intent==='interact'&&holding.body?.cup&&game.cafe.act('fill',pointer))holding=null
         return
       }
-      active=pointer
-      walker.xrPointer=walker.xrGrip=pointer
-      if(pointer.contact){trace.reason='touch';return}
-      const key=pens.button(pointer,false)
+      // The drawing ray stays on the trigger hand when the other hand grabs.
+      if(!directing)active=walker.xrPointer=pointer
+      walker.xrGrip=pointer
+      if(!directing&&pointer.contact){trace.reason='touch';return}
+      const key=!directing&&pens.button(pointer,false)
       if(key&&!bottles.carrying){pens.use(key);trace.reason='marker-button';return}
       const touched=!bottles.carrying&&bottles.aim(pointer,true,trace)
       if(touched){
@@ -413,21 +540,25 @@ function createController(game,scene,session,space,display,end){
       }
       if(!bottles.carrying){
         const tool=walker.street?.actions?.grab(pointer)||game.house.grab?.(pointer)||pens.grab(pointer,lateral)||
-          cue.grab(pointer,pointer===left?right:left,lateral)||(lateral&&game.asados.grab(pointer))
+          (lateral&&game.table.grabBall?.(pointer))||cue.grab(pointer,pointer===left?right:left,lateral)||(lateral&&game.asados.grab(pointer))||
+          (lateral&&game.plan.grabSofa?.(pointer,pointer===left?right:left,()=>pressed))
         if(tool){
           trace.reason='tool'
           holding={hand:pointer,source:pointer.source,tool,button:lateral?'grip':'trigger'}
           pointer.pulse(.4,32)
           return
         }
-        const fixture=lateral&&game.house.target(pointer,true)
+        const fixture=!directing&&lateral&&game.house.target(pointer,true)
         if(fixture){game.house.use(fixture);trace.reason='fixture';pointer.pulse(.33,35);return}
       }
-      if(!bottles.carrying)bottles.aim(pointer,false,trace)
+      if(!bottles.carrying){
+        const target=bottles.aim(pointer,false,trace)
+        if(directing&&target?.tank)return // Dispenser refill is not a grab.
+      }
     }
     if(controls.xr(intent,pointer)){
       if(trace){
-        const target=bottles.carrying??doors.drag?.door
+        const target=bottles.carrying??doors.dragFor(pointer)?.door
         if(target){trace.candidate=target.name||target.label;trace.reserved=true;trace.reason='held'}
         else if(trace.reason==='available'){trace.reason='reserved';trace.reserved=false}
         else trace.reason='action'
@@ -456,19 +587,45 @@ function createController(game,scene,session,space,display,end){
     track(frame,now){
       head.track()
       const skin=game.multiplayer?.appearance?.packet?.skin
+      for(const hand of [left,right]){
+        const grip=holding?.hand===hand?holding:holding?.secondary?.hand===hand?holding.secondary:null
+        hand.tablet=grip?.tool?.tablet
+        hand.heldBody=grip?.body??grip?.tool?.heldBody
+      }
       const near=obstacles()
-      left.update(frame,space,head.origin,focused&&leftSource,now,skin,ui.fit,near)
-      right.update(frame,space,head.origin,focused&&rightSource,now,skin,ui.fit,near)
+      left.update(frame,space,head.origin,focused&&leftSource,now,skin,ui.fits.left,near)
+      right.update(frame,space,head.origin,focused&&rightSource,now,skin,ui.fits.right,near)
+      if(!ui.open)game.plan.touchGarden?.(left,right,now)
+      if(doors.secondDrag){
+        for(const drag of [doors.secondDrag,doors.drag]){
+          if(!drag.pointer.visible||drag.pointer.source!==drag.source)dropLeaf(drag.pointer,false)
+        }
+      }
       if(!active.visible)active=right.visible?right:left
-      if(holding&&(!holding.hand.visible||holding.hand.source!==holding.source))release()
+      if(holding?.tool?.rod){
+        for(const grip of [holding.otherRod,holding]){
+          if(grip&&(!grip.hand.visible||grip.hand.source!==grip.source))dropRod(grip.source)
+        }
+      }
+      const other=holding?.secondary
+      if(other&&(!other.hand.visible||other.hand.source!==other.source))releaseHand(true)
+      if(holding&&(!holding.hand.visible||holding.hand.source!==holding.source)){
+        if(holding.secondary)releaseHand(false)
+        else release()
+      }
       const sipping=holding?.body?.cup&&game.cafe.state==='sip'
       cue.update(left,right)
       pens.update()
       game.ideas?.updateXR()
-      game.pay.hover(left,right,!!(holding||ui.open||bottles.carrying))
+      if(holding?.tool?.tablet&&!game.ideas?.screenXR)release()
+      const busy=!!(holding||ui.open||bottles.carrying)
+      game.pay.hover(left,right,busy)
+      for(const hand of [left,right])hand.pointing=!busy&&hand.visible&&(game.house.pointing?.(hand)||play.pointing?.(hand))
       holding?.tool?.move(now)
+      holding?.otherRod?.tool.move(now)
       if(holding&&!holding.tool&&!doors.drag&&!sipping&&(!holding.body||holding.body!==bottles.carrying))holding=null
       doors.drag?.move()
+      doors.secondDrag?.move()
       walker.xrGrip=holding?.hand??(active.visible?active:null)
       walker.xrPointer=active.visible?active:null
       head.publish(left,right)
@@ -482,23 +639,40 @@ function createController(game,scene,session,space,display,end){
       walker.xrLocal=sleeves
 
     },
+    get spray(){
+      if(import.meta.env.MODE==='director'&&state.director.active)return
+      const hand=holding?.body?.hanger&&holding.button==='grip'&&holding.hand
+      return focused&&!ui.open&&hand?.visible&&analogTriggers.has(hand.source)&&hand.ray
+    },
     input(now){
+      if(tour.active){
+        if(queue.includes('menu')||queue.includes('gameMenu'))tour.stop()
+        else tour.tick(now)
+        queue.length=0
+        ui.update(null,false,false)
+        if(!tour.active)ui.results()
+        return
+      }
       const pointer=walker.xrPointer
       if(import.meta.env.MODE==='director'){
         const director=state.director
-        director.track(now,left,right,queue,travel.jumped,this.pose)
+        director.track(now,left,right,queue,travel.jumped,this.pose,ui.open)
         // Only the right B button bypasses the game menu. Keep a stable
         // button identity across the transition so holding B fires once.
-        if(!director.active&&!ui.open&&pressed.has('menu')&&queue.includes('menu')){
-          release()
+        const entering=!director.active&&pressed.has('menu')&&queue.includes('menu')
+        if(entering){
           choosingSeat=false
           travel.cancel()
           play.guide()
+          const subject=ui.open?ui.freeze():null
+          if(ui.open)toggle()
           director.command('director:start',head)
+          if(subject)director.annotate(subject)
           right.pulse(.38,35)
-          queue.length=0
         }
-        if(director.active){
+        if(entering||director.active){
+          directorGrips(director)
+          if(entering)queue.length=0
           ui.update(pointer,false,false)
           director.input(pointer,queue,ui,pressed,execute,toggle)
           queue.length=0
@@ -507,7 +681,7 @@ function createController(game,scene,session,space,display,end){
       }
       const aim=focused&&pointer&&!ui.open&&!choosingSeat
       if(!aim||doors.drag||holding?.tool)play.guide()
-      const target=!!(doors.drag||choosingSeat||(aim&&!holding?.tool&&controls.xrTarget(pointer)))
+      const target=!!(doors.drag||choosingSeat||(aim&&game.ideas?.pageXR(pointer))||(aim&&!holding?.tool&&controls.xrTarget(pointer)))
       press(left)
       press(right)
       ui.update(pointer,target,!!(leftSource?.hand||rightSource?.hand))
@@ -518,18 +692,14 @@ function createController(game,scene,session,space,display,end){
       for(const item of queue){
         if(!state.active)break
         if(item.intent==='release'){
-          if(holding?.source===item.source&&holding.button===item.button){
-            // A lever stays in this hand until both controls are up.
-            if(doors.drag&&pressed.has(item.source))holding.button='grip'
-            else if(doors.drag&&analogTriggers.has(item.source))holding.button='trigger'
-            else release(true)
-          }
+          releaseButton(item)
           continue
         }
+        // A menu selection can enter Director on the same frame as a drop.
+        if(import.meta.env.MODE==='director'&&state.director.active)continue
         const hand=item.source?sourceHand(item.source):pointer
         if(item.source&&item.source!==hand.source)continue
         execute(item.intent||item,hand)
-        if(import.meta.env.MODE==='director'&&state.director.active){release();break}
       }
       queue.length=0
     },
@@ -556,8 +726,8 @@ function createController(game,scene,session,space,display,end){
       left.dispose()
       right.dispose()
       ui.dispose()
-      walker.bodycam=original.bodycam
-      camera.fov=original.fov
+      walker.bodycam=document.querySelector('#bodycam')?.checked??original.bodycam
+      camera.fov=Number(document.querySelector('#fov')?.value)||original.fov
       camera.aspect=original.aspect
       if(walker.seated){
         const {body}=walker.seated

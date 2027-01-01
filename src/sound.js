@@ -4,6 +4,7 @@ import environment from './audio/outdoors.json'
 import neighborhood from './audio/barrio.json'
 import machines from './audio/machines.json'
 import * as T from 'three'
+import {boilerAmbience} from './boiler-ambience.js'
 import {roomAudio} from './room-audio.js'
 import {foley} from './foley.js'
 import {music,stageTarget,eventLocations} from './music.js'
@@ -19,7 +20,7 @@ export function soundscape(walker,night,onTraffic,refresh){
   const lastPos=new T.Vector3(Infinity,0,0),lastRot=new T.Quaternion()
   const settings={steps:1,objects:1,machines:.85,outside:.75}
   let musicalSteps=false,eventOn=false,score,effects,ctx,ambient,air,rumble,media,clips,outdoors,block,devices,rooms,budget
-  let coals,fireHidden=false
+  let coals,fireHidden=false,boilerDraft,drivers,voice
   let master,fireLevel,flames,volume=.48,musicVolume=.55,wind=1,lastVolume,lastNight
   let carStart=-Infinity,nextAmbient=0,nextBird=2,nextCar=4,nextNeighbor=14,nextLeaves=7,nextSpark=0
   let restAt=18,restEnd=0,stoked=-Infinity,nextSwirl=0,cycle,releaseDuck=0
@@ -61,12 +62,17 @@ export function soundscape(walker,night,onTraffic,refresh){
     clips=samples(ctx,new URL('./audio/effects.mp3',import.meta.url),cues,{budget,decoder:mobile?decoder:ctx})
     outdoors=samples(ctx,new URL('./audio/outdoors.mp3',import.meta.url),environment,{budget,decoder})
     block=samples(ctx,new URL('./audio/barrio.mp3',import.meta.url),neighborhood,{lazy:true,budget,decoder})
+    drivers={
+      3:samples(ctx,new URL('./audio/conductor-corolla.mp3',import.meta.url),{complaint:[[0,2.68]]},{budget,decoder}),
+      4:samples(ctx,new URL('./audio/conductor.mp3',import.meta.url),{complaint:[[0,2.7]]},{budget,decoder})
+    }
     devices=samples(ctx,new URL('./audio/machines.mp3',import.meta.url),machines,{lazy:true,budget,decoder})
     master=ctx.createDynamicsCompressor()
     master.threshold.value=-8;master.knee.value=5;master.ratio.value=12
     master.attack.value=.003;master.release.value=.17;master.connect(ctx.destination)
     ambient=gain(master,0)
     rooms=roomAudio(ctx,walker,ambient,master)
+    boilerDraft=boilerAmbience(ctx,rooms,spatial)
     for(const [key,v] of Object.entries(settings))rooms.buses[key].gain.value=v
     rooms.update(ctx.currentTime)
     score=music(ctx,walker,rooms,spatial,night,refresh,budget,mobile?decoder:ctx,current.cross,locations)
@@ -108,6 +114,38 @@ export function soundscape(walker,night,onTraffic,refresh){
     }
     update()
   }
+  walker.street.horn=x=>{
+    if(!ctx)return
+    const panner=spatial({x:x+1.8,y:-14.2,z:.81},5),t=ctx.currentTime
+    const horn=ctx.createOscillator(),level=ctx.createGain()
+    horn.type='triangle'
+    horn.frequency.value=422
+    level.gain.setValueAtTime(0,t).linearRampToValueAtTime(.31,t+.022).setValueAtTime(.31,t+.21).linearRampToValueAtTime(0,t+.275)
+    horn.connect(level).connect(panner).connect(rooms.street)
+    horn.onended=()=>{level.disconnect();panner.disconnect()}
+    horn.start(t);horn.stop(t+.28)
+  }
+  walker.street.complain=(x,model)=>{
+    const driver=drivers?.[model]
+    if(!driver||voice)return
+    const speaker=voice=spatial({x:x+.38,y:-13.68,z:1.32},4)
+    speaker.connect(rooms.street)
+    driver.play('complaint',speaker,1,{priority:5,end:()=>{speaker.disconnect();voice=null}})
+  }
+  let reception
+  function receptionPlayer(position){
+    enable()
+    if(!ctx)return
+    if(!reception){
+      reception=new Audio()
+      // Keep the HRTF source at the laptop even across floors and doors.
+      const speaker=spatial(position,1.75)
+      ctx.createMediaElementSource(reception).connect(speaker)
+      speaker.connect(rooms.garageMusic())
+      score.attachReception(reception)
+    }
+    return reception
+  }
   function outdoorsAt(key,point,room,level,range=6){
     effects.emit(key,point,level,{bank:block,room,category:'outside',priority:1,range})
   }
@@ -122,9 +160,11 @@ export function soundscape(walker,night,onTraffic,refresh){
     }
     const elapsed=t-carStart
     onTraffic?.(elapsed<27?-72+elapsed*9:null)
+    if(voice&&walker.street.car!=null)voice.positionX.setTargetAtTime(walker.street.car+.38,t,.025)
     if(t<nextAmbient)return
     nextAmbient=t+.04
     rooms.update(t)
+    boilerDraft(p,t)
     score.update(t)
     const fade=(node,v,tau=.31)=>node.gain.setTargetAtTime(v,t,tau)
     if(lastVolume!==volume){fade(ambient,volume);lastVolume=volume}
@@ -243,10 +283,11 @@ export function soundscape(walker,night,onTraffic,refresh){
     ]}
     focus('laundry',washer,1,'wash')
   }
-  return {marker,enable,moveVideo,update,coffee,slosh,category,laundry,atStage,setVolume:v=>volume=v,
+  return {receptionPlayer,marker,enable,moveVideo,update,coffee,slosh,category,laundry,atStage,setVolume:v=>volume=v,
     setMusicalSteps(v){musicalSteps=v;if(effects)effects.musicalSteps=v},
     get audio(){return ctx&&{ctx,rooms,spatial,master}},
     get washing(){return !!cycle},
+    get washTime(){return cycle?19+ctx.currentTime-cycle.end:0},
     get score(){return score},
     get stats(){return ctx&&{...budget.stats(),sources:rooms.sources,bytes:effects.bytes+clips.bytes+outdoors.bytes+block.bytes+devices.bytes+score.bytes}},
     contact:(...args)=>effects?.contact(...args),

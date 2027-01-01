@@ -1,6 +1,7 @@
 import {panel} from './prints'
 import {mantel} from './mantel'
 import {candles} from './candles'
+import {firewood} from './hearth.js'
 import * as T from 'three'
 import {fixture,steel,alloy,crystal,walnut} from './pieces'
 import {canvas} from './fittings'
@@ -143,7 +144,7 @@ function hall({face,rod,bead,box}){
  }
 }
 
-function fireplace(scene,home,kit,art){
+function fireplace(scene,home,art,woodpileMaps){
  const origin=[.853,5.628,4.432]
  const f=fixture(scene,home,'Hogar tallado',origin,pi/2,2,[1.04,.87,.68],[.66,.44,.32])
  const {box,add,rod,oval,tube,lathe,build}=f
@@ -186,26 +187,18 @@ function fireplace(scene,home,kit,art){
    for(let i=0;i<3;i++)
      oval([s*(.54-i*.041),-.049,-.3+i*.003],[.03,.011,.015],stone)
  }
- // A soot-stained brick lining in front of the old baked grate.
- box([0,-.022,-.621],[1.18,.008,.709],0x292425)
- for(let j=0;j<9;j++){
-   const n=j%2?6:5
-   for(let i=0;i<n;i++){
-     const x=(i-(n-1)/2)*.2
-     const edge=Math.abs(x)>.49
-     box([edge?x*1.026:x*1.13,-.031,-.936+j*.078],[edge?.122:.222,.012,.074],
-       j<3?0x918980:j<6?0x564f49:0x383230,.003,18)
-   }
+ // Positive local Y recedes into the wall. The throat and refractory
+ // lining occupy the opening cut through the old slate and grate.
+ box([0,.36,-.621],[1.19,.022,.729],0x292425)
+ box([0,.167,-.27],[1.202,.389,.027],0x251f1d)
+ box([0,.165,-.974],[1.21,.405,.032],0x50463e)
+ for(const s of [-1,1])box([s*.591,.173,-.62],[.026,.384,.717],0x302827)
+ firewood(scene,home,origin,woodpileMaps)
+ for(const s of [-1,1]){
+   box([s*.342,.178,-.917],[.032,.259,.084],iron,.004,steel)
+   box([0,.178+s*.119,-.883],[.727,.025,.033],iron,.004,steel)
  }
- box([0,-.091,-.927],[.643,.114,.093],0x896742,.003)
- box([0,-.091,-.869],[.65,.117,.025],0x9d825e,.002)
- for(let i=0;i<5;i++)box([-.269+i*.068,-.125,-.856],[.058,.039,.002],0x483b2c)
- rod([-.257,-.138,-.818],[-.149,-.071,-.81],.044,0x402d1e,walnut,13)
- rod([-.259,-.139,-.818],[-.256,-.137,-.818],.035,0xb18864)
- for(let j=0;j<4;j++){
-   const z=-.84+j*.042,d=j%2?.11:-.11
-   rod([-.32+d,-.123,z],[.32+d,-.102,z+.026],.037,j%2?0x663724:0x442919,walnut,13)
- }
+ for(let i=-4;i<=4;i++)rod([i*.078,.05,-.878],[i*.078,.301,-.878],.011,iron,steel,8)
  const depth=-.18
  for(const s of [-1,1]){
    box([.471*s,depth,-.682],[.021,.027,.585],iron,.004,steel)
@@ -214,17 +207,18 @@ function fireplace(scene,home,kit,art){
    oval([s*.471,depth,-.381],[.008,.008,.011],brass,alloy)
  }
  tube([[-.077,depth,-.39],[-.05,depth,-.381],[0,depth,-.36],[.05,depth,-.381],[.077,depth,-.39]],.005,brass,alloy)
- // Fireside stand with poker, shovel and brush
- lathe([-1.022,.014,-1.041],[[0,0],[.108,0],[.108,.012],[.088,.022],[.037,.028],[.013,.064],[.009,.6],[.027,.625],[0,.654]],iron,steel,22)
- rod([-1.124,.014,-.495],[-.92,.014,-.495],.009,iron,steel)
+ // The stand sits on the parquet beside the raised marble hearth.
+ const floor=3.112-origin[2]
+ lathe([-1.022,.014,floor],[[0,0],[.108,0],[.108,.012],[.088,.022],[.037,.028],[.013,.064],[.009,.6],[.027,.625],[0,.654]],iron,steel,22)
+ rod([-1.124,.014,floor+.546],[-.92,.014,floor+.546],.009,iron,steel)
  for(let i=-1;i<=1;i++){
    const x=-1.022+i*.078
-   add(new T.TorusGeometry(.02,.004,6,18).rotateX(pi/2),[x,.014,-.49],brass,alloy)
-   rod([x,.014,-.51],[x,.014,-.95],.005,iron,steel)
-   rod([x,.014,-.526],[x,.014,-.606],.012,brass,alloy)
-   if(i===1)box([x,.014,-.941],[.065,.014,.081],iron,.005,steel,.32)
-   if(i===-1)lathe([x,.014,-.983],[[.033,0],[.023,.062],[.009,.074]],0x4d3220,0,12)
-   if(!i)rod([x,.014,-.95],[x,-.03,-.914],.006,iron,steel)
+   add(new T.TorusGeometry(.02,.004,6,18).rotateX(pi/2),[x,.014,floor+.551],brass,alloy)
+   rod([x,.014,floor+.531],[x,.014,floor+.091],.005,iron,steel)
+   rod([x,.014,floor+.515],[x,.014,floor+.435],.012,brass,alloy)
+   if(i===1)box([x,.014,floor+.1],[.065,.014,.081],iron,.005,steel,.32)
+   if(i===-1)lathe([x,.014,floor+.058],[[.033,0],[.023,.062],[.009,.074]],0x4d3220,0,12)
+   if(!i)rod([x,.014,floor+.091],[x,-.03,floor+.127],.006,iron,steel)
  }
  build()
 }
@@ -274,9 +268,9 @@ function staircase(scene,home,kit){
  for(const z of [7.06,7.62])kit.box([9.52,6.77,z],[.943,.027,.025],dark)
  build()
 }
-export function heritage(scene,home,kit,art){
+export function heritage(scene,home,kit,art,woodpileMaps){
  cabinet(scene,home,kit)
  hall(kit)
- fireplace(scene,home,kit,art)
+ fireplace(scene,home,art,woodpileMaps)
  staircase(scene,home,kit)
 }

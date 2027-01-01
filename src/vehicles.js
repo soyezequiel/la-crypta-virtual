@@ -1,5 +1,5 @@
 import {treeProjection} from './street-shade.js'
-import {parking} from './street-layout.js'
+import {parking,passingModels} from './street-layout.js'
 import * as T from 'three'
 import {MeshoptDecoder} from 'meshoptimizer'
 import {get} from './house'
@@ -104,6 +104,10 @@ export function vehicles(models,scene,env,night,passing,shadow,treeShadows,sun,a
   const finishes=models.map((_,i)=>material(i))
   const variants=models.map((_,i)=>material(i,false,false,secondary))
   const windows=material(0,true)
+  const polarized=material(0,true)
+  polarized.defines.POLARIZED=1
+  polarized.transparent=false
+  polarized.depthWrite=true
   const entranceWindows=material(0,true)
   const olive=material(0,false,false,[0x485146])
   const charcoal=material(3,false,false,[0,0,0,0x272931])
@@ -120,7 +124,7 @@ export function vehicles(models,scene,env,night,passing,shadow,treeShadows,sun,a
     mesh.userData.street=!moving
     mesh.name=name
     mesh.layers.set(1)
-    const pane=new T.Mesh(glass,finish===olive||finish===charcoal?entranceWindows:windows)
+    const pane=new T.Mesh(glass,moving?polarized:finish===olive||finish===charcoal?entranceWindows:windows)
     pane.layers.set(1)
     mesh.add(pane)
     // The delivery van occupies the shorter parking bay in the original layout.
@@ -133,6 +137,7 @@ export function vehicles(models,scene,env,night,passing,shadow,treeShadows,sun,a
     if(!moving&&x<148)actions?.car(mesh,pane,models[id])
     if(!moving&&x<148)shadow(x,y,(boundingBox.x[1]-boundingBox.x[0])*scale,
       (boundingBox.y[1]-boundingBox.y[0])*scale,angle)
+    return mesh
   }
   for(const vehicle of parking)park(...vehicle)
   // Silhouettes beyond the walkable curbs. No entries in the collision grid.
@@ -144,8 +149,11 @@ export function vehicles(models,scene,env,night,passing,shadow,treeShadows,sun,a
   park(149.79,-1.33,1,1.91)
   park(143.02,7.23,4,1.91)
   park(164.17,-44.85,2,1.91)
-  park(0,-14.2,4,0,true)
-  function roll(distance){spin.value=distance}
+  const traffic=passingModels.map(id=>park(0,-14.2,id,0,true))
+  function roll(distance,model){
+    spin.value=distance
+    for(let i=0;i<traffic.length;i++)traffic[i].visible=passingModels[i]===model
+  }
   // The shared probe faces the red house. These two parked cars instead
   // reflect the winter tree directly overhead and the recessed 1365 lobby.
   roll.capture=renderer=>{

@@ -1,3 +1,4 @@
+import {preferences} from './preferences.js'
 import * as T from 'three'
 
 // The browser HUD is outside the headset. Reuse its visibility decisions,
@@ -78,7 +79,7 @@ function visitorLabels(overlay,game){
 
 // Draw the controls at a real stereo depth. Repaint only on a change of
 // label, microphone state or hovered action.
-export function panel(game){
+export function panel(game,tour){
   const overlay=new T.Scene()
   const labels=visitorLabels(overlay,game)
   const canvas=document.createElement('canvas')
@@ -105,12 +106,22 @@ export function panel(game){
   const actions=[
     ['Volver','close'],['Micrófono','mic'],['Ajustar manos','fit'],
     ['Sentarme','sit'],['Agacharme','crouch'],['Devolver','return'],
-    ['Saludar','wave'],['Chocar manos','highFive'],['Ahora no','skipFive'],
+    ['Ajustes','prefs'],['Chocar manos','highFive'],['Ahora no','skipFive'],
     ['Tomar café','sip'],['Soltar','drop'],['Giro','turn'],
     ['Recentrar','center'],['Zap','coin'],['Salir de VR','exit']
   ]
   const restore=[['Restablecer objetos','confirmObjects'],['',''],['Cancelar','back']]
-  const diagnostics=[['Actualizar','stats'],['',''],['Volver','back']]
+  const prefs=preferences()
+  let settings,resultPage=0
+  const diagnostics=[['Actualizar','stats'],['Recorrido','tour'],['Volver','back']]
+  const ready=[['Comenzar','benchmark'],['Último informe','report'],['Volver','stats']]
+  const resultsPage=[['‹ Anterior','earlier'],['Volver','stats'],['Siguiente ›','later']]
+  function results(){
+    if(!open)toggle()
+    buttons=resultsPage
+    resultPage=0
+    previous=''
+  }
   let report
   const restoreSolo=[['Restablecer objetos','confirmSolo'],['',''],['Cancelar','back']]
   const solo=()=>{
@@ -146,8 +157,10 @@ export function panel(game){
   const offsets=[['Acercar','0-'],['Alejar','0+'],['Volver','back'],
     ['Bajar','1-'],['Subir','1+'],['Restablecer','resetFit'],
     ['Hacia adentro','2-'],['Hacia afuera','2+'],['Inclinar ↑','3+'],
-    ['Inclinar ↓','3-']]
-  const fit=[0,1,2,3].map(i=>T.MathUtils.clamp(Number(localStorage.getItem('crypta.xr.fit'+i))||0,-8,8))
+    ['Inclinar ↓','3-'],['Izquierda','fitLeft'],['Derecha','fitRight']]
+  const readFit=side=>[0,1,2,3].map(i=>T.MathUtils.clamp(Number(localStorage.getItem('crypta.xr.fit.'+side+i)??localStorage.getItem('crypta.xr.fit'+i))||0,-8,8))
+  const fits={left:readFit('left'),right:readFit('right')}
+  let side='right',fit=fits[side]
   let turnMode=Number(localStorage.getItem('crypta.xr.turn'))||0
   let open=false,hover=-1,previous='',places,page=0
   const access=game.multiplayer?.xrAccess
@@ -248,24 +261,29 @@ export function panel(game){
     }
     let hint=hands?'Pinza derecha para usar · Izquierda para menú o mantené para caminar':
       'B abre el menú · Gatillo para usar · Mantené el agarre para sostener'
-    let label=notice||''
+    let label=tour?.hint||notice||''
     if(import.meta.env.MODE==='director'&&state.director.active)hint='Gatillo para elegir · X para cerrar'
-    if(import.meta.env.MODE==='director'&&!state.director.active)hint='B · Modo Director   /   Y · Menú del juego'
+    if(import.meta.env.MODE==='director'&&!state.director.active)hint='B · Anotar este menú   /   Y · Volver al juego'
     if(import.meta.env.MODE==='director'&&state.director.active)label=state.director.hint()
     const bar=mic.error?voice:''
     plane.visible=!!(open||label||bar)
     const invite=document.querySelector('#gestures button:nth-child(3):not([hidden])')
-    const key=[open,hover,live,signing,restoring,allowed(),solo(),mic.mirror,status,!!code,signing&&access.status,label,bar,presence,hands,walker.seated?.id,walker.crouchLocked,joined,!!invite].join('|')
+    if(open&&buttons===settings)buttons=settings=prefs.buttons()
+    const key=[buttons===settings?JSON.stringify(settings):'',open,hover,live,signing,restoring,allowed(),solo(),mic.mirror,status,!!code,signing&&access.status,label,bar,presence,hands,walker.seated?.id,walker.crouchLocked,joined,!!invite].join('|')
     if(key===previous)return
     previous=key
     ctx.clearRect(0,0,1024,768)
     if(open){
-      box(8,8,1008,752,52,'#151311f5')
-      text(buttons===account?'Entrar en grupo':places?'Lugares':'La Crypta',512,65,53)
+      box(8,8,1008,752,32,'#101b1ff5')
+      box(38,35,7,99,3,'#f4bc79')
+      box(45,154,934,2,1,'#446166')
+      text(buttons===settings?prefs.title:buttons===resultsPage?'Informe del recorrido':buttons===ready?'Recorrido automático':buttons===diagnostics?'Rendimiento':buttons===account?'Entrar en grupo':places?'Lugares':'La Crypta',512,65,53)
       text(buttons===account?'Micrófono apagado al entrar':places?(page+1)+' / '+Math.ceil(places.length/12):presence,512,126,29,'#f4bc79')
       actions[1][0]=joined?(live?'Silenciar':'Activar mic.'):'Grupo / Nostr'
       if(import.meta.env.MODE==='director')actions[1]=['Modo Director','director:start']
       actions.length=15
+      if(joined&&!allowed())actions[15]=['','']
+      if(!solo())actions[16]=['Saludar','wave']
       if(!joined)actions[15]=mic.mirror?['Apagar mic. local','mirror']:['Voz en espejo','mirror']
       else if(allowed())actions[15]=['Restablecer objetos','restore']
       if(solo())actions[16]=['Restablecer objetos','restoreSolo']
@@ -279,10 +297,31 @@ export function panel(game){
         if((signing||restoring)&&i!==2||!name)return
         const x=44+i%3*316,y=175+Math.floor(i/3)*93
         const focused=i===hover
-        box(x,y,302,81,22,focused?'#ffcc8e':'#342e28')
+        box(x,y,302,81,12,focused?'#ffcc8e':buttons[i][1]?'#264147':'#182c30')
         text(name,x+151,y+40,32,focused?'#191410':'#fff4e0',271)
       })
-      if(buttons===diagnostics){
+      if(buttons===ready){
+        text('Sentate y mirá al frente',512,338,42,'#ffcc8e')
+        text('La vista salta entre ambientes cada 5 segundos.',512,420,32)
+        text('Se mide el rendimiento después de cada cambio.',512,477,32)
+        text('B interrumpe y te devuelve al punto de partida.',512,534,32)
+        text('Solo en solitario, de pie en el juego y con las manos libres.',512,625,29)
+        text(status,512,701,28,'#ffcc8e')
+      }else if(buttons===resultsPage){
+        const run=tour.latest,row=run?.rows[resultPage]
+        if(!row)text('Todavía no hay mediciones.',512,410,36)
+        else{
+          const {ms,peak,gpu,memory,world}=row
+          text((resultPage+1)+' / '+run.rows.length+'   ·   '+row.name,512,308,39,'#ffcc8e')
+          text(row.appFPS+' FPS de '+row.hz+' Hz   ·   Cuadro p95 '+ms.interval.p95+' ms',512,372,32)
+          text('CPU '+ms.cpu.p95+' ms   ·   GPU '+(gpu?gpu.p95+' ms':'sin contador')+'   ·   p95',512,426,30)
+          text((row.issue||'Mayor tiempo p95')+'   ·   '+peak[0]+' '+peak[1]+' ms',512,480,31,'#ffcc8e')
+          text(world[0]+' dibujos   ·   '+(world[1]/1e6).toFixed(2)+' M triángulos   ·   '+row.perEye.join(' × '),512,539,28)
+          text(memory.textures+' texturas   ·   '+memory.geometries+' geometrías'+(memory.heapMiB?'   ·   JS '+memory.heapMiB+' MiB':''),512,589,27)
+          text(row.frames+' cuadros   ·   '+row.estimatedMisses+' intervalos perdidos estimados',512,638,27)
+          text((run.cancelled?'Parcial · ':'')+'De mayor a menor tiempo de cuadro p95   ·   '+run.skipped.length+' omitidos',512,704,26,'#ffcc8e')
+        }
+      }else if(buttons===diagnostics){
         const {appFPS,hz,assumedHz,ms,perEye,world,reflections,scale,gpu,lastGrab}=report
         const tris=world[1]+reflections.reduce((total,r)=>total+(r.triangles||0),0)
         text(appFPS+' FPS  ·  '+hz+' Hz'+(assumedHz?' estimados':''),512,323,50,'#ffcc8e')
@@ -307,7 +346,7 @@ export function panel(game){
         }
         text(status,512,708,28,'#ffcc8e',905)
       }else if(buttons===offsets){
-        text('Inclinación '+(fit[3]*3)+'°',512,590,34)
+        text((side==='left'?'Izquierda':'Derecha')+' · Inclinación '+(fit[3]*3)+'°',512,590,34)
         text('Avance '+fit[0]+' cm     Altura '+fit[1]+' cm     Separación por mano '+fit[2]+' cm',512,655,30,'#ffcc8e')
       }else if(buttons===account){
         if(code){
@@ -325,8 +364,20 @@ export function panel(game){
       }
     }else{
       if(label){
-        box(14,584,996,86,36,'#171410ed')
-        text(label,512,627,36)
+        let split=-1
+        if(import.meta.env.MODE==='director'&&state.director.active&&label.length>52){
+          const mid=Math.floor(label.length/2)
+          const a=label.lastIndexOf(' ',mid),b=label.indexOf(' ',mid)
+          split=b<0||a>=0&&mid-a<b-mid?a:b
+        }
+        if(split>0){
+          box(14,557,996,113,36,'#171410ed')
+          text(label.slice(0,split),512,592,33)
+          text(label.slice(split+1),512,635,33)
+        }else{
+          box(14,584,996,86,36,'#171410ed')
+          text(label,512,627,36)
+        }
       }
       if(bar){
         box(300,682,424,65,28,'#171410ed')
@@ -359,6 +410,32 @@ export function panel(game){
     const action=buttons[hover]?.[1]
     hover=-1
     if(action==='mic'&&!game.multiplayer?.identity)return join()
+    if(action==='prefs'||action?.startsWith?.('pref:')){
+      if(action==='pref:reset:1'){buttons=[['Restablecer','resetPrefs'],['',''],['Cancelar','prefs']];previous='';return}
+      if(action!=='prefs')prefs.act(action)
+      buttons=settings=prefs.buttons()
+      previous=''
+      return
+    }
+    if(action==='resetPrefs'){
+      prefs.act('pref:reset:1')
+      buttons=settings=prefs.buttons()
+      previous=''
+      return
+    }
+    if(action==='tour'){buttons=ready;status='';previous='';return}
+    if(action==='benchmark'&&(!solo()||walker.seated||game.bottles.carrying)){
+      status='Salí del grupo, levantate en el juego y soltá los objetos.'
+      previous=''
+      return
+    }
+    if(action==='report')return results()
+    if(action==='earlier'||action==='later'){
+      const n=tour.latest?.rows.length||1
+      resultPage=(resultPage+n+(action==='earlier'?-1:1))%n
+      previous=''
+      return
+    }
     if(action==='stats'&&game.xrMetrics){
       report=game.xrMetrics.report()
       buttons=diagnostics
@@ -394,12 +471,15 @@ export function panel(game){
     if(action==='confirmObjects'){void restoreAll();return}
     if(action==='fit'){buttons=offsets;previous='';return}
     if(buttons===offsets&&action&&action!=='back'){
-      if(action==='resetFit')fit.fill(0)
+      if(action==='fitLeft'||action==='fitRight'){
+        side=action==='fitLeft'?'left':'right'
+        fit=fits[side]
+      }else if(action==='resetFit')fit.fill(0)
       else{
         const i=Number(action[0])
         fit[i]=T.MathUtils.clamp(fit[i]+(action[1]==='+'?1:-1),-8,8)
       }
-      fit.forEach((n,i)=>localStorage.setItem('crypta.xr.fit'+i,String(n)))
+      fit.forEach((n,i)=>localStorage.setItem('crypta.xr.fit.'+side+i,String(n)))
       previous=''
       return
     }
@@ -420,7 +500,22 @@ export function panel(game){
     }
     return action
   }
-  return {fit,overlay,toggle,join,update,touch,select,showVisitors:()=>labels.update(open),
+  function freeze(){
+    if(signing||restoring||buttons===account)return null
+    const snapshot=plane.clone()
+    const copy=canvas.cloneNode()
+    copy.getContext('2d').drawImage(canvas,0,0)
+    snapshot.material=plane.material.clone()
+    snapshot.material.transparent=false
+    snapshot.material.alphaTest=.1
+    snapshot.material.map=new T.CanvasTexture(copy)
+    snapshot.material.map.colorSpace=T.SRGBColorSpace
+    snapshot.renderOrder=-2
+    snapshot.name='Menú VR · '+(buttons[hover]?.[0]||'La Crypta')
+    snapshot.updateMatrixWorld()
+    return snapshot
+  }
+  return {freeze,results,fits,get fit(){return fit},overlay,toggle,join,update,touch,select,showVisitors:()=>labels.update(open),
     get turnMode(){return turnMode},get open(){return open},
     dispose(){
       cancel()

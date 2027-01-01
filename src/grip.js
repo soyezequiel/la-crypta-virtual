@@ -60,7 +60,7 @@ export function grip(walker,nearby,impact){
  }
  function begin(b,lift=true,transfer=false){
    chair=b.chair
-   handoff=transfer&&!!walker.xrGrip
+   handoff=transfer&&!!walker.xrGrip&&!b.handheld
    if(handoff&&!chair){
      const hand=walker.xrGrip
      relative.copy(hand.quaternion).invert().multiply(b.group.quaternion)
@@ -72,7 +72,6 @@ export function grip(walker,nearby,impact){
        const hand=walker.xrGrip
        relative.copy(hand.quaternion).invert().multiply(b.group.quaternion)
        anchor.subVectors(hand.position,b.group.position).applyQuaternion(delta.copy(b.group.quaternion).invert())
-       if(anchor.length()>b.contactRadius+.08)anchor.set(0,.19,b.h*.36)
      }
      chairTurn=0
      chairYaw=euler.setFromQuaternion(b.group.quaternion,'ZXY').z+walker.yaw
@@ -135,8 +134,8 @@ export function grip(walker,nearby,impact){
    target.set(d*scale*wide*side,-d*scale*(inspecting?.04:.31+power*.08),-d)
      .applyQuaternion(camera.quaternion).add(camera.position)
    if(grip){
-     const radius=b.food?.016:clamp(b.r-.016,.014,.14)
-     target.set(grip.side==='left'?radius:-radius,0,-.021).applyQuaternion(grip.quaternion).add(grip.position)
+     const radius=b.food?.016:b.handheld?b.r+.023:clamp(b.r-.016,.014,.14)
+     target.set(grip.side==='left'?radius:-radius,0,b.handheld?-.029:-.021).applyQuaternion(grip.quaternion).add(grip.position)
      orientation.copy(grip.quaternion)
        .multiply(delta.setFromAxisAngle(axis.set(1,0,0),-Math.PI/2))
      if(b.cup||b.mug){

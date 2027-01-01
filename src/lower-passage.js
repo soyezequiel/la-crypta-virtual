@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {rack,soda,tumblerFactory} from './drinkware.js'
 import {fixture,steel,crystal,led,walnut} from './pieces'
 import {canvas} from './fittings'
 import shader from './lower-passage.glsl?raw'
@@ -38,11 +39,13 @@ export function clearPantry({lo,size,glass,leaf},hi,v){
 function finishes({box,rod,build}){
   // Extend the transverse checkerboard down the narrow run and around the
   // corner. The original thresholds remain level with the cement in each room.
-  box([3.545,3.939,-.004],[1.058,7.22,.014],white,0,checker)
+  box([3.545,3.94,-.001],[1.058,7.222,.014],white,0,checker)
+  box([4.73,8.071,-.001],[3.436,1.04,.014],white,0,checker)
   box([5.236,2.93,-.004],[2.324,1.042,.014],white,0,checker)
   for(const [x,y,w,d] of [[4.067,4.594,.192,.823],[5.566,2.354,.846,.127],[6.413,2.91,.162,.938]])
     box([x,y,.004],[w,d,.009],black)
-  box([3.55,3.925,2.901],[1.057,7.2,.014],white,0,plaster)
+  box([3.55,3.94,2.901],[1.057,7.222,.014],white,0,plaster)
+  box([4.68,8.071,2.873],[3.37,1.04,.096],white,0,plaster)
   box([5.2,2.93,2.901],[2.39,1.05,.014],white,0,plaster)
   function wall(x,y,w,d){
     box([x,y,1.993],[w,d,1.84],white,0,plaster)
@@ -193,10 +196,10 @@ function crate({box},x,y,z,w,d,h,color){
   }
 }
 
-function bend(f){
+function bend(f,scene,home,unit){
   const {box,add,rod,lathe,build}=f
   // The blue panel and the corner are visible from both arms of the passage.
-  const display=canvas(420,142,c=>{
+  const display=home.keyDisplay=canvas(420,142,c=>{
     c.fillStyle='#071f9b';c.fillRect(0,0,420,142)
     c.fillStyle='#b9d6ff';c.font='bold 47px Consolas,monospace'
     c.fillText('LACRIPTA',14,57);c.fillText('DIC 15/26 03:54p',14,119,391)
@@ -207,11 +210,19 @@ function bend(f){
   box([4.922,2.498,1.25],[.168,.011,.101],0xeeeae2,.005)
   for(let i=0;i<7;i++)rod([4.967-.015*i,2.501,1.326],[4.967-.015*i,2.505,1.326],.003,i<2?0x64da34:0x666973,i<2?led:0,8)
   const x=4.777,y=3.289
-  for(const z of [.006,.24,.474])crate(f,x,y,z,.468,.257,.231,0x45494e)
+  let top
+  for(const z of [.006,.24,.474]){
+    const lower=top
+    top=rack(scene,home,unit('Cajón de vasos'),crate,x,y,z,.468,.257,.231,0x45494e)
+    if(lower){
+      const above=top
+      lower.covered=()=>above.group.position.distanceToSquared(above.home)<.04&&lower.mode==='home'
+    }
+  }
+  const glass=tumblerFactory(scene,home)
   for(let i=0;i<6;i++)for(let j=0;j<3;j++){
-    const p=[x-.182+i*.073,y-.075+j*.075,.498]
-    lathe(p,[[.026,0],[.032,.15],[.029,.151],[.023,.018],[0,.018]],0xd7e7eb,crystal,14)
-    rod(p,[p[0],p[1],p[2]+.011],.028,0xa6a9a4,steel,12)
+    const item=glass(x-.182+i*.073,y-.075+j*.075,.493)
+    top.pack(item,item.home.clone().sub(top.home),true)
   }
   for(let i=0;i<4;i++){
     const z=i*.046
@@ -227,21 +238,7 @@ function bend(f){
   build()
 }
 
-function soda({lathe,rod},x,y,z,i,small=false){
-  const s=small?.71:1
-  const colors=[0x24181e,0x463125,0x687d72,0x293f2e,0x4c4034,0x271924,0x4f6a75]
-  const labels=[0xb81c2a,0xce5320,0x27844a,0x262332,0xc64029,0xac1b27,0x296fb4]
-  const k=i%labels.length
-  const shape=[[0,0],[.044,.003],[.047,.024],[.045,.066],[.044,.108],[.046,.21],[.045,.232],[.042,.25],
-    [.035,.268],[.017,.296],[.015,.31],[.017,.311],[.017,.32],[0,.32]]
-  lathe([x,y,z],shape.map(([r,h])=>[s*r,s*h]),colors[k],0,14)
-  const band=(a,b,r,c)=>rod([x,y,z+a*s],[x,y,z+b*s],r*s,c,0,14)
-  band(.133,.207,.047,labels[k])
-  band(.143,.149,.0474,white)
-  band(.312,.334,.017,i%3?labels[k]:0xe2e4df)
-}
-
-function pantry(f){
+function pantry(f,scene,home,unit){
   const {box,rod,tube,lathe,build}=f
   box([5.251,.998,.001],[2.148,1.319,.007],0x676266,0,aged)
   box([5.253,1.966,.001],[2.148,.617,.007],0x676266,0,aged)
@@ -256,30 +253,26 @@ function pantry(f){
     box([x,y,.905],[w,d,.012],tile,0,enamel)
   }
   for(let i=0;i<10;i++){
-    soda(f,4.283+.113*i,.477,.912,i)
-    if(i%4!==3)soda(f,4.341+.111*i,.632,.912,i+3,i%3===0)
+    soda(scene,home,4.283+.113*i,.477,.912,i)
+    if(i%4!==3)soda(scene,home,4.341+.111*i,.632,.912,i+3,i%3===0)
   }
-  for(let i=0;i<5;i++)soda(f,6.16,1.544+.126*i,.912,5+i)
-  crate(f,5.663,.604,.912,.418,.29,.173,black)
+  for(let i=0;i<5;i++)soda(scene,home,6.16,1.544+.126*i,.912,5+i)
+  rack(scene,home,unit('Cajón negro'),crate,5.663,.604,.912,.418,.29,.173,black)
   box([6.099,1.187,.915],[.324,.481,.012],0x797976,.004,steel)
   box([6.101,1.192,.924],[.279,.43,.009],0x302e2e,.004)
   tube([[6.28,1.192,1.125],[6.219,1.192,1.125],[6.207,1.192,1.089]],.013,metal,steel)
   rod([6.244,1.146,1.146],[6.244,1.235,1.146],.008,metal,steel)
   for(const [x,y] of [[4.476,.606],[5.025,.606],[4.487,1.312]]){
-    box([x,y,.159],[.465,.358,.309],0x313837,.022)
-    box([x,y,.32],[.477,.364,.031],0x68893c,.012)
+    rack(scene,home,unit('Cajón verde'),crate,x,y,.005,.465,.358,.309,0x567536)
   }
-  for(let i=0;i<6;i++)soda(f,5.38+i*.131,.55,.005,i+1)
+  for(let i=0;i<6;i++)soda(scene,home,5.38+i*.131,.55,.005,i+1,true)
   lathe([4.402,1.087,.005],[[0,0],[.112,0],[.116,.24],[.099,.31],[.043,.37],[.043,.41],[0,.41]],0x647d8f)
   rod([4.402,1.087,.417],[4.402,1.087,.445],.044,0x25538e)
   build()
 }
 
-function foldedBoards({box,rod,build}){
+function foldedBoards({box,build}){
   // Only the furniture visible from the end of the return, clear of the aisle.
-  box([6.709,3.271,.753],[.152,.233,1.5],0xa66b40,.009,walnut)
-  for(const z of [.138,1.352])for(const y of [3.194,3.345])
-    rod([6.783,y,z],[6.846,y,z],.043,ivory,0,14)
   for(const x of [7.35,7.958]){
     for(let i=0;i<6;i++)box([x-.238+.094*i,.548,.914],[.088,.044,1.813],i%2?0xb27b51:0x98664a,.003,walnut)
     for(const z of [.127,1.662])box([x,.577,z],[.556,.048,.092],0x94633e,.004,walnut)
@@ -289,13 +282,43 @@ function foldedBoards({box,rod,build}){
   build()
 }
 
+// Two returns of the same joinery above the narrow table. Work in the
+// plane of each sash so the outer casing, beads and stool share a profile.
+function cornerWindows({box,build}){
+  for(const side of [false,true]){
+    const mid=side?9.255:5.13,w=side?.834:1.58
+    const near=side?6.407:8.66
+    function trim(u,v,z,width,depth,h,paint=white){
+      if(side)box([near+v,mid+u,z],[depth,width,h],paint,.002)
+      else box([mid+u,near+v,z],[width,depth,h],paint,.002)
+    }
+    const low=side?1.066:1.10,top=side?2.133:2.101
+    for(const s of [-1,1]){
+      const d=s*.092
+      for(const a of [-1,1]){
+        trim(a*(w/2-.013),d,(top+low)/2,.059,.04,top-low)
+        trim(a*(w/2+.009),s*.114,(top+low)/2,.012,.009,top-low,ivory)
+      }
+      trim(0,d,top+.016,w+.037,.04,.042)
+      trim(0,s*.114,top+.024,w+.037,.009,.012,ivory)
+      trim(0,s*.072,1.602,w-.08,.04,.047)
+      if(!side)for(const u of [-.385,0,.385])
+        trim(u,s*.058,1.601,.043,.047,.996)
+    }
+    trim(0,0,low-.019,w+.074,.258,.043)
+    trim(0,0,low-.051,w+.034,.211,.021,ivory)
+  }
+  build()
+}
+
 export function lowerPassage(scene,home){
   const unit=(name,origin=[0,0,0])=>fixture(scene,home,'Pasillo · '+name,origin,0,12,[1,1,1],[1,1,1],shader)
   finishes(unit('damero y arrimaderos'))
   serviceDoor(unit('puerta vidriada del anexo',[4.095,4.996,0]),true)
   serviceDoor(unit('puerta de la despensa',[5.157,2.34,0]),false)
   cartons(unit('cajas navideñas'))
-  bend(unit('vasos y teclado'))
-  pantry(unit('despensa de bebidas'))
+  bend(unit('vasos y teclado'),scene,home,unit)
+  pantry(unit('despensa de bebidas'),scene,home,unit)
   foldedBoards(unit('tableros del cuarto delantero'))
+  cornerWindows(unit('ventanas de la esquina'))
 }

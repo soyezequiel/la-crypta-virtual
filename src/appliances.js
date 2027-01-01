@@ -1,8 +1,9 @@
 import * as T from 'three'
-import {fixture,steel,led,smoked} from './pieces'
+import {fixture,steel,led} from './pieces'
 import {jug} from './vessels'
 import {canvas} from './fittings'
 import {emblem} from './entrance'
+import {laundry} from './laundry.js'
 
 const white=0xf8f7f0,black=0x191b20,steelGrey=0xbec2c4,gap=0x535458
 const pi=Math.PI
@@ -84,14 +85,15 @@ function washer(scene,home){
  tube([[.178,.318,.754],[.223,.33,.772],[.289,.317,.88],[.304,.299,1.01],[.303,.317,1.055]],.013,0xb4b3ac,0,24,10)
  rod([.303,.30,1.055],[.303,.42,1.055],.019,steelGrey,steel)
  rod([.303,.315,1.055],[.303,.34,1.055],.024,steelGrey,steel,6)
- box([0,0,.416],[.53,.592,.77],white,.021)
- box([0,0,.8],[.517,.58,.011],gap,.004)
- box([0,0,.832],[.536,.597,.06],white,.014)
- box([0,-.054,.861],[.484,.44,.012],gap,.005)
- box([0,-.054,.868],[.475,.433,.014],0xe2e4e5,.006)
- box([0,-.055,.876],[.43,.373,.006],0x374449,.003,smoked)
- box([0,-.254,.877],[.22,.028,.007],black,.003)
- box([0,-.268,.881],[.219,.012,.008],steelGrey,.003,steel)
+ box([0,0,.238],[.53,.592,.414],white,.016)
+ for(const sign of [-1,1]){
+   box([sign*.252,0,.64],[.026,.592,.434],white,.009)
+   box([0,sign*.282,.64],[.486,.028,.434],white,.009)
+   box([sign*.246,0,.832],[.045,.597,.06],white,.01)
+ }
+ box([0,-.282,.832],[.462,.034,.06],white,.006)
+ box([0,.223,.832],[.462,.147,.06],white,.006)
+ laundry(scene,home)
  for(const x of [-.18,.18])rod([x-.031,.161,.865],[x+.031,.161,.865],.009,steelGrey,steel)
  box([0,.233,.875],[.53,.13,.075],white,.011)
  const fascia=canvas(1024,240,g=>{
@@ -99,7 +101,7 @@ function washer(scene,home){
    g.fillStyle='#212834';g.font='bold 29px Arial';g.fillText('Autom\u00e1tico',26,85)
    g.font='22px Arial';g.fillText('6,5 kg   •   800 rpm',26,120)
    g.fillStyle='#15212a';g.fillRect(299,44,205,87)
-   g.fillStyle='#92efea';g.font='bold 54px monospace';g.fillText('0:45',335,105)
+   g.fillStyle='#92efea';g.font='bold 54px monospace';g.fillText('0:19',335,105)
    g.fillStyle='#343d44';g.font='18px Arial'
    for(const [i,t] of ['Temp.','Centrif.','Inicio'].entries())g.fillText(t,287+85*i,165)
    for(const [i,t] of ['Algodón','Eco','Mixto','Rápido','Lana','Enjuague','Centrifugado','Delicado'].entries()){
@@ -109,6 +111,14 @@ function washer(scene,home){
    }
  })
  add(new T.PlaneGeometry(.505,.119),[0,.233,.913],0xffffff,0,fascia)
+ home.laundry.display=seconds=>{
+   const g=fascia.image.getContext('2d')
+   g.fillStyle='#15212a';g.fillRect(299,44,205,87)
+   g.textAlign='left'
+   g.fillStyle='#92efea';g.font='bold 54px monospace'
+   g.fillText('0:'+String(seconds).padStart(2,'0'),335,105)
+   fascia.needsUpdate=true
+ }
  for(let i=0;i<3;i++)box([-.099+i*.042,.197,.917],[.033,.012,.007],i===2?0x45888e:steelGrey,.003)
  rod([.129,.233,.913],[.129,.233,.926],.04,steelGrey,steel,36)
  rod([.129,.233,.926],[.129,.233,.939],.034,white,0,36)

@@ -126,6 +126,25 @@ for(const [gap,plane,expected] of [[.001,-1,false],[-.1,-1,true],[-.1,-6,false]]
   assert.notEqual(again,cell)
   assert.equal(again.blockers[0],wall.mesh)
 }
+// Outdoor XR cells must not reuse a different floor's indoor blockers.
+{
+  const wall={...panel,x:-1,X:1,y:35,Y:37}
+  const cache=portalVisibility([wall],[])
+  const eye=new PerspectiveCamera()
+  eye.position.set(0,4,1.5)
+  const indoor=cache.region(eye)
+  eye.position.set(0,36,1)
+  assert.equal(cache.region(eye),undefined)
+  const garden=cache.region(eye,true)
+  assert.notEqual(garden.key,indoor.key)
+  assert.deepEqual(garden.stereoPanels,[wall])
+  assert.equal(garden.blockers,undefined)
+  assert.equal(cache.region(eye),undefined)
+  eye.position.set(4,-9,1.5)
+  assert.deepEqual(cache.region(eye,true).stereoPanels,[])
+  eye.position.set(4,-30,1.5)
+  assert.equal(cache.region(eye,true),undefined)
+}
 // Independently trace all corner rays through every precomputed blocker.
 // Exercise both directions on each axis and all four triangle orientations.
 function corners(lo,hi){

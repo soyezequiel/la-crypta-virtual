@@ -15,9 +15,34 @@ export function stroke(previous,tip,axis,ball,dt){
   return {x:ball.x+axis.x,y:ball.y+axis.y,power:T.MathUtils.clamp(Math.round(speed*3.8),1,10)}
 }
 
+// Sweep the tapered shaft including rotation, using velocity at the contact.
+export function shaftStroke(previous,oldAxis,tip,axis,ball,dt){
+  if(!(dt>0&&dt<.16))return
+  const a=previous.clone().addScaledVector(oldAxis,-1.45)
+  const b=tip.clone().addScaledVector(axis,-1.45)
+  const travel=Math.max(previous.distanceTo(tip),a.distanceTo(b))
+  if(travel/dt>10||travel/dt<.08)return
+  const steps=Math.max(1,Math.ceil(travel/.009))
+  const line=new T.Line3(),point=new T.Vector3()
+  for(let i=0;i<=steps;i++){
+    line.start.lerpVectors(previous,tip,i/steps)
+    line.end.lerpVectors(a,b,i/steps)
+    const t=line.closestPointToPointParameter(ball,true)
+    line.at(t,point)
+    if(point.distanceToSquared(ball)>(.035+.013*t)**2)continue
+    if(!i)return
+    const v=tip.clone().sub(previous).lerp(b.sub(a),t).divideScalar(dt)
+    const normal=point.subVectors(ball,point).normalize()
+    const speed=v.dot(normal)*Math.hypot(normal.x,normal.y)
+    if(speed<.08)return
+    return {x:ball.x+normal.x,y:ball.y+normal.y,power:T.MathUtils.clamp(Math.round(speed*3.8),1,10)}
+  }
+}
+
 export function poolCue({table,camera,sound},scene){
   const cue=new T.Group(),axis=new T.Vector3(),tip=new T.Vector3(),previous=new T.Vector3()
   const up=new T.Vector3(0,1,0),eye=new T.Vector3(),white=new T.Vector3()
+  const oldAxis=new T.Vector3()
   let last,held
   const paint=[],gripMaterial=new WorldMaterial({color:0x612e19})
   for(const [from,to,r1,r2,color] of [
@@ -69,10 +94,10 @@ export function poolCue({table,camera,sound},scene){
         const b=table.balls[0]
         white.set(b.x,b.y,3.885)
         if(last&&!table.hidden&&!table.moving&&!table.reset&&!table.match?.blocked&&nearTable(eye.copy(camera.position).applyMatrix4(table.inverse))){
-          const hit=stroke(previous,tip,axis,white,(now-last)/1000)
+          const hit=shaftStroke(previous,oldAxis,tip,axis,white,(now-last)/1000)
           if(hit&&table.shoot(hit,hit.power)){sound.enable();hand.pulse(.7,36)}
         }
-        previous.copy(tip);last=now
+        previous.copy(tip);oldAxis.copy(axis);last=now
       },
       release(){held=last=null;update()}
     }

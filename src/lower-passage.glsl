@@ -100,6 +100,10 @@ void main(){
   float crates=length(max(abs(wp.xy-vec2(4.638,3.286))-vec2(.409,.153),0.));
   if(k==13){
     float edge=wp.x<4.03?min(wp.x-(wp.y<3.42?3.1:3.012),4.02-wp.x):min(3.45-wp.y,wp.y-2.41);
+    if(wp.y>6.8){
+      float corner=length(max(vec2(4.02-wp.x,wp.y-7.55),0.));
+      edge=min(min(wp.x-3.012,8.59-wp.y),corner);
+    }
     if(wp.y>2.45&&wp.y<3.36&&wp.x>3.76)edge=min(3.45-wp.y,wp.y-2.41);
     ao=(.5+.5*smoothstep(.0,.21,edge))*(.27+.73*smoothstep(.0,.26,min(stack,crates)));
   }else if(k==11||k==12){

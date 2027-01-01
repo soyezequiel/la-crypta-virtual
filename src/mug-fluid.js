@@ -61,6 +61,7 @@ export function mugFluid(b,night={value:0}){
    const old=volume
    if(volume>limit)volume=Math.max(limit,volume-capacity*dt*(.15+2.55*(volume-limit)/capacity))
    if(volume<.000001)volume=0
+   if(old>volume)b.spill?.(old-volume)
    b.mass=.19+volume*1000
    const changed=volumeDrawn!==volume
    volumeDrawn=volume

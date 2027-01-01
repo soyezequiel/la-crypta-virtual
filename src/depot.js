@@ -1,6 +1,6 @@
 import * as T from 'three'
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
-import {fixture,steel,alloy,walnut,fabric,led} from './pieces'
+import {fixture,steel,alloy,walnut,fabric,led,crystal} from './pieces'
 import {depotMirror,depotSeats,depotSwing,depotHinge} from './depot-layout'
 import {maps} from './prints'
 import wallURL from './depot-walls.webp'
@@ -8,7 +8,7 @@ import shader from './depot.glsl?raw'
 
 const {PI,sin,cos}=Math,tau=2*PI
 const white=0xf3e9d9,black=0x191719,bronze=0x9a6031,oak=0x632e1e
-const cloth=0xccac8e,stitch=0x9b7255,wall=11,check=12,tuft=13,satin=14,frosted=15
+const cloth=0xccac8e,stitch=0x9b7255,wall=11,check=12,tuft=13,satin=14
 export const depotArt=()=>maps({walls:wallURL})
 
 // The atlas holds three rectified wall surveys from 20261215_155401.mp4.
@@ -38,8 +38,12 @@ function room(f,art){
   // The last strip of the side wall is hidden behind the open door in the scan.
   paint(west,6.337,PI/2,1.296,1280,1024)
   box([4.19,7.20,1.444],[.027,.431,2.886],white,0,wall)
-  paint(east,6.529,-PI/2,1.682,2304,1024,2.685,-.027,[.527,.42,.792,.81])
-  box([6.314,6.535,1.443],[.036,1.751,2.886],white,0,wall)
+  paint(east,6.529,-PI/2,1.682,2304,1024,2.685,-.027,[.525,.42,.794,.812])
+  // Continue the reveal through the wall between the mural and the bedroom.
+  for(const [a,b] of [[5.659,6.035],[6.487,7.41]])
+    box([6.314,(a+b)/2,1.443],[.036,b-a,2.886],white,0,wall)
+  for(const [a,b] of [[0,1.10],[2.152,2.886]])
+    box([6.314,6.261,(a+b)/2],[.036,.452,b-a],white,0,wall)
   for(const [x,w] of [[4.599,.819],[6.132,.302]]){
     box([x,7.394,1.44],[w,.017,2.88],white,0,wall)
     box([x,7.377,.037],[w,.025,.074],0x70442e)
@@ -47,9 +51,18 @@ function room(f,art){
   box([5.467,7.396,2.519],[1.09,.022,.741],white,0,wall)
   for(const x of [4.21,6.281])box([x,6.53,.032],[.013,1.704,.06],0x784831)
   box([5.246,5.696,.032],[2.079,.013,.06],0x784831)
-  // Black perimeter of the sill, casement catches and textured glass.
+  // A continuous rebate behind the hinges, flush with the packed jamb.
+  box([5.018,7.368,1.019],[.047,.076,2.038],white,.002)
+  for(const z of [.156,.973,1.768]){
+    rod([depotHinge[0],depotHinge[1],z],[depotHinge[0],depotHinge[1],z+.103],.009,bronze,alloy)
+    box([5.027,7.342,z+.052],[.031,.008,.095],bronze,.002,alloy)
+  }
+  // Casement, catches and the reveal on both sides.
   const y=6.261,z=1.10
-  box([6.292,y,z+.523],[.007,.46,1.087],0x282324)
+  for(const s of [-1,1]){
+    box([6.39,y+s*.231,z+.526],[.235,.026,1.08],white)
+    box([6.39,y,z+.526+s*.53],[.235,.44,.022],white)
+  }
   for(const side of [-1,1])box([6.269,y+side*.242,z+.52],[.057,.049,1.141],white,.003)
   for(const height of [z,z+.526,z+1.052])box([6.271,y,height],[.062,.479,.036],white,.003)
   box([6.236,y,z-.021],[.149,.55,.039],white,.003)
@@ -58,7 +71,8 @@ function room(f,art){
     const p=(u,v,d=0)=>[6.243-v*sin(angle)-d*cos(angle),y+u,z+.018+j*.526+v*cos(angle)-d*sin(angle)]
     const rail=(u,v,du,dv,depth,c=white,kind=0)=>
       add(new T.BoxGeometry(depth,du,dv).rotateY(-angle),p(u,v),c,kind)
-    rail(0,.242,.423,.467,.009,0x857868,frosted)
+    add(new T.PlaneGeometry(.419,.465).rotateY(PI/2).rotateX(PI/2).rotateY(-angle),
+      p(0,.242),0xc7d9d9,crystal)
     for(const u of [-.209,0,.209])rail(u,.243,u?.027:.017,.491,.027)
     for(const v of [.013,.241,.477])rail(0,v,.431,v===.241?.016:.028,.027)
     for(const u of [-.146,.146]){
@@ -81,7 +95,8 @@ function door(f){
   box([0,-.418,.549],[.041,.836,1.087],white,.003)
   for(const v of [-.045,-.791])box([0,v,1.549],[.05,.09,.955],white,.003)
   for(const [z,h] of [[.064,.112],[.427,.079],[1.06,.103],[1.982,.086]])box([0,-.418,z],[.053,.834,h],white,.004)
-  box([0,-.418,1.526],[.016,.664,.859],0xa59a86,0,frosted)
+  f.add(new T.PlaneGeometry(.664,.859).rotateX(PI/2).rotateZ(PI/2),
+    at([0,-.418,1.526]),0xc7d9d9,crystal)
   for(const u of [-.303,-.533])box([0,u,1.517],[.039,.027,.857],white,.003)
   box([0,-.418,1.524],[.041,.703,.027],white,.003)
   for(const s of [-1,1]){
@@ -101,7 +116,7 @@ function door(f){
 
 function stand(f){
   const {box,lathe,rod,oval,add,tube}=f
-  const x=6.085,y=5.925
+  const x=6.085,y=5.878
   // Three tapered hardwood legs meet under a short black drum shade.
   for(let i=0;i<3;i++){
     const a=i*tau/3+.156

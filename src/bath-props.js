@@ -3,6 +3,7 @@ import * as T from 'three'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {fixture,crystal,fabric} from './pieces.js'
 import {portable} from './loose-props.js'
+import {fragileGlass,tumblerFactory} from './drinkware.js'
 import {liquidPlane} from './bottle-physics.js'
 import {control} from './plumbing.js'
 
@@ -10,6 +11,7 @@ function glass(scene,home,kit,position){
   const h=.108,r=.035
   kit.lathe([0,0,-h/2],[[0,0],[.029,0],[r,h],[.032,h],[.026,.007],[0,.007]],0xd5f0ff,crystal,24)
   const b=portable(scene,home,kit,'Vaso',position,0,h,r,.145,'glass',{glass:true})
+  fragileGlass(scene,b)
   const liquid=liquidPlane([[0,0],[.026,0],[.032,.098],[0,.098]],.091,.032)
   const water=new T.Mesh(new T.CylinderGeometry(.032,.026,1,20).rotateX(Math.PI/2),
     new WorldMaterial({color:0x84cfea,transparent:true,opacity:.69,depthWrite:false}))
@@ -159,6 +161,7 @@ function soap(scene,home,kit){
   kit.lathe([0,0,-.091],[[0,0],[.033,0],[.038,.059],[.035,.119],[.02,.142],[.016,.147],[.016,.165],[0,.165]],0xf3f6f3)
   kit.oval([.037,0,-.013],[.001,.018,.008],0x346362)
   const b=portable(scene,home,kit,'Jabón líquido',[4.21,10.909,7.282],0,.182,.038,.216,'plastic')
+  b.floatRatio=.81
   const cap=new T.Group(),head=new WorldMaterial({color:0xc2d9da})
   const stem=new T.Mesh(new T.CylinderGeometry(.006,.006,.029,10).rotateX(Math.PI/2),head)
   const nozzle=new T.Mesh(new T.BoxGeometry(.072,.021,.011),head)
@@ -202,4 +205,6 @@ export function bathProps(scene,home){
   home.soap=soap(scene,home,make('Jabón líquido',10))
   home.paper=paper(scene,home,make('Papel higiénico',9))
   for(const p of [[7.16,13.621,4.331],[7.08,16.62,4.33]])glass(scene,home,make('Vaso',5),p)
+  const tumbler=tumblerFactory(scene,home,.105,.036,2)
+  for(const [x,y] of [[.754,8.827],[.832,8.813],[.886,8.756]])tumbler(x,y,4.484,'obelisk')
 }

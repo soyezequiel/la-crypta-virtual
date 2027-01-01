@@ -176,10 +176,15 @@ function grille(f,threshold,gate){
 
 // Model in the open position used by Doors. Local -Y runs from hinge to latch.
 function kitchenDoor(scene,home){
- const [id,x,y,,dy]=home.openings.find(d=>d[3][0][0]==='kitchen')[3][0]
- const door=hall(scene,home,'Cocina · puerta de ocho vidrios',[x,y,3.392])
+ // The hinge sits on the kitchen face of the jamb. Park the leaf inside
+ // the kitchen, beyond the crossing to the service stairs.
+ const leaf=home.openings.find(d=>d[3][0][0]==='kitchen')[3][0]
+ const width=Math.abs(leaf[4])
+ leaf.splice(1,5,7.88,13.002,0,width,-90)
+ const [id,x,y]=leaf
+ const door=fixture(scene,home,'Cocina · puerta de ocho vidrios',[x,y,3.392],pi,3,day,evening)
  const {box,rod,add}=door
- const width=-dy,mid=width/2,stile=.078,span=width-2*stile
+ const mid=width/2,stile=.078,span=width-2*stile
  const paint=0xebe1d1,bead=0xf6ecda,plate=0xb9a68d
  const rail=(u,z,w,h,depth=.044,c=paint)=>box([0,-u,z],[depth,w,h],c,.003)
  // Stiles, grooved kick panel and top rail.
@@ -227,14 +232,9 @@ function landing(scene,home){
  kitchenDoor(scene,home)
  const frame=hall(scene,home,'Antesala · carpintería y matafuego')
  const {box}=frame
- // The gridded glass belongs to the moving kitchen leaf. The short
- // return behind it finishes flush with the wall of the stairwell.
- box([7.909,12.399,1.015],[.052,.882,2.03],0xefeae2,.002)
- box([7.984,12.11,1.015],[.102,.302,2.03],ivory)
- box([7.885,12.397,.063],[.012,.873,.126],ivory,.004)
- for(const y of [11.247,11.949])
-   box([7.904,y,1.038],[.046,.061,2.076],ivory,.004)
- box([7.912,11.60,2.035],[.064,.8,.092],ivory,.004)
+ // The packed casing already spans y=11.287..12.253. Keep the entire
+ // opening clear, with the two moving leaves on opposite sides of it.
+ box([8.998,11.77,2.48],[2.11,1.086,.032],0xfffdf8)
  const x=7.813,y=11.172
  box([7.897,y,1.482],[.022,.098,.212],iron,.006,steel)
  box([7.862,y,1.567],[.071,.036,.015],edge,.003,steel)
@@ -261,36 +261,53 @@ function landing(scene,home){
  portable(scene,home,tank,'Matafuego',[x,y,4.762],0,.496,.075,3.1,'metal',{hanger:true,gripHeight:.205,throwSpeed:2.6,rattle:'pinRattle'})
  frame.build()
 
- const f=hall(scene,home,'Escalera de servicio · hoja de cuatro vidrios',[7.98,11.295,3.39])
- const phi=2.5*pi/180
+ const leaf=home.openings.find(d=>d[3][0][0]==='serviceTop')[3][0]
+ const phi=2.5*pi/180,width=.95,mid=width/2
+ leaf.splice(1,4,8.039,11.295,width*Math.cos(phi),width*Math.sin(phi))
+ const f=hall(scene,home,'Escalera de servicio · hoja de cuatro vidrios',[leaf[1],leaf[2],3.39])
  const at=(x,y,z)=>[x*Math.cos(phi)-y*Math.sin(phi),x*Math.sin(phi)+y*Math.cos(phi),z]
  const wood=(x,z,w,h,d=.04,c=ivory)=>f.add(new T.BoxGeometry(w,d,h).rotateZ(phi),at(x,0,z),c)
- wood(.332,.565,.665,1.125,.023,0xece3d8)
- for(const x of [.04,.625])wood(x,1.011,.078,2.019)
- for(const [z,h] of [[.064,.126],[.509,.062],[1.126,.088],[1.986,.064]])wood(.333,z,.662,h)
+ wood(mid,.565,width-.004,1.125,.023,0xece3d8)
+ for(const x of [.04,width-.04])wood(x,1.011,.078,2.019)
+ for(const [z,h] of [[.064,.126],[.509,.062],[1.126,.088],[1.986,.064]])wood(mid,z,width-.004,h)
  for(const [z0,z1] of [[.135,.473],[.547,1.077]]){
-   for(const x of [.094,.571]){
+   for(const x of [.094,width-.094]){
      wood(x,(z0+z1)/2,.021,z1-z0,.033,shadow)
-     wood(x+(x>.33?.004:-.004),(z0+z1)/2,.015,z1-z0,.038)
+     wood(x+(x>mid?.004:-.004),(z0+z1)/2,.015,z1-z0,.038)
    }
-   for(const z of [z0,z1])wood(.333,z,.49,.013,.036)
+   for(const z of [z0,z1])wood(mid,z,width-.176,.013,.036)
  }
- wood(.333,1.568,.03,.796)
- wood(.333,1.557,.55,.033)
- for(const x of [.2,.469])for(const z of [1.353,1.762]){
-   const pane=new T.BoxGeometry(.252,.014,.388).rotateZ(phi)
+ wood(mid,1.568,.03,.796)
+ wood(mid,1.557,width-.15,.033)
+ for(const x of [(mid+.064)/2,width-(mid+.064)/2])for(const z of [1.353,1.762]){
+   const pane=new T.BoxGeometry(mid-.082,.014,.397).rotateZ(phi)
    f.add(pane,at(x,0,z),0xe2dbcd,12)
  }
  for(const s of [-1,1]){
-   f.oval(at(.622,.022*s,.891),[.011,.004,.024],iron)
+   f.oval(at(width-.044,.022*s,.891),[.011,.004,.024],iron)
    for(const z of [.252,1.606])f.rod(at(.015,.023*s,z),at(.015,.023*s,z+.085),.008,shadow,steel)
  }
  f.build(null,'serviceTop')
 }
 
+function poolOpening(scene,home){
+ const {box,build}=hall(scene,home,'Pool · vano a la galería')
+ // Match the existing cream casing and cover the masonry through the
+ // full depth of the bay. Both inner edges stay behind the original trim.
+ for(const x of [2.035,5.025]){
+   box([x,13.073,1.045],[.079,.272,2.092],ivory,.002)
+   box([x,12.976,1.039],[.086,.041,2.08],0xfaf4e7,.003)
+   box([x,12.931,.069],[.087,.355,.138],ivory,.003)
+ }
+ box([3.53,13.075,2.285],[3.087,.281,.47],ivory,.002)
+ box([3.53,13.069,2.062],[2.93,.298,.042],0xfbf4e6,.004)
+ build()
+}
+
 export function passage(scene,home,paintings){
  grille(hall(scene,home,'Hall · escalón, rejas de hierro y cortinado'),paintings.threshold,hall(scene,home,'Reja del hall'))
  landing(scene,home)
+ poolOpening(scene,home)
  const wall=hall(scene,home,'Escalera · pequeño cuadro')
  wall.box([6.506,9.618,1.61],[.037,.212,.292],0x271e1c,.004,walnut)
  wall.add(panel(.197,.273,201,306,[84,28,145,57,58,213,118,229]).rotateZ(pi/2),[6.526,9.618,1.61],0xffffff,0,paintings.adorno)

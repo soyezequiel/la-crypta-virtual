@@ -1,7 +1,9 @@
 import * as T from 'three'
 import {fixture,walnut,alloy,fabric} from './pieces.js'
 
-export const cupboardDepth=.62
+export const cupboardDepth=.36
+const consoleOffset=.42
+export const consoleCenter=2.085+consoleOffset
 export function archHeight(x){
   const q=(x-.73)/.73
   return 1.701+.544*Math.sqrt(Math.max(0,1-q*q))
@@ -26,6 +28,11 @@ export function refitEntrance(c,hi,v){
   for(let i=0;i<v.length;i+=10){
     const mat=v[i+3]
     const x=lo[0]+v[i]*size[0]/65535,y=lo[1]+v[i+1]*size[1]/65535,z=lo[2]+v[i+2]*size[2]/65535
+    // Leave the parquet in place and slide the console, including its
+    // carved base, beyond the swept corner of the wardrobe door.
+    if(!leaf&&(mat===9||mat===135||mat===167)&&x>9.55&&x<10.04&&
+      y>1.26&&y<2.91&&z>3.393&&z<4.61)
+      v[i+1]+=Math.round(consoleOffset*65535/size[1])
     if(leaf==='cupboard'?mat===76:
       (mat===17||mat===94)&&x>9.05&&x<9.99&&y>.35&&y<.52&&z>3.39&&z<5.48){
       remove[i/10]=1
@@ -44,12 +51,22 @@ export function refitEntrance(c,hi,v){
 }
 
 export function coatCloset(scene,home,doors){
-  const center=[9.522,.75,3.392],wood=0x643728,brass=0xcfa660
+  const center=[9.522,cupboardDepth+.13,3.392],wood=0x643728,brass=0xcfa660
   const {box,rod,tube,build}=fixture(scene,home,'Guardarropa del zaguán',center,0,3,[1,.91,.8],[.62,.49,.39])
   for(const s of [-1,1]){
     box([s*.445,0,1.04],[.034,.79,2.08],wood,.003,walnut)
-    doors.addBarrier([center[0]+s*.445,.36,3.4],[center[0]+s*.445,1.15,5.45],.018)
+    // Plaster returns run floor to ceiling, right up to the portal and console.
+    const plaster=0xf0e2cc
+    box([s*.492,.127,1.26],[.075,.618,2.52],plaster)
+    box([s*.489,.444,1.244],[.071,.028,2.488],plaster,.003)
+    box([s*.478,.13,.069],[.125,.624,.138],wood,.002,walnut)
+    doors.addBarrier([center[0]+s*.481,.36,3.4],[center[0]+s*.481,center[1]+.424,5.45],.05)
   }
+  box([0,.128,2.298],[.926,.617,.439],0xf0e2cc)
+  box([0,.415,2.105],[.925,.063,.068],0xf4e9d4,.004)
+  box([0,.427,2.451],[1.05,.091,.089],0xf4e9d4,.004)
+  box([0,-.255,.005],[.855,.268,.012],wood,.002,walnut)
+  doors.addBarrier([9.562,consoleCenter-.82,4.56],[9.562,consoleCenter+.82,4.56],.006)
   box([0,-.378,1.04],[.856,.025,2.08],0x50291b,0,walnut)
   box([0,0,1.91],[.86,.78,.033],wood,.005,walnut)
   box([0,0,2.075],[.92,.79,.03],wood,.003,walnut)
@@ -72,5 +89,5 @@ export function coatCloset(scene,home,doors){
   coat.build(group)
   group.visible=false
   scene.add(group)
-  home.coat={group,hook:new T.Vector3(9.282,.663,5.07),door:doors.list.find(d=>d.parts[0].id==='cupboard')}
+  home.coat={group,hook:new T.Vector3(9.282,center[1]-.087,5.07),door:doors.list.find(d=>d.parts[0].id==='cupboard')}
 }

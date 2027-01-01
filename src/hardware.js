@@ -1,8 +1,12 @@
 import * as T from 'three'
-import {canvas} from './fittings'
 import {seed} from './artwork'
 
-export function hardware({box,bead,attach,rod,line,add,face}){
+function parquet(kit){
+  const turn=([x,y,z])=>[2.94-(y-10.8985),10.8985+(x-2.94),z]
+  const box=(p,size,c,a=0,...rest)=>kit.box(turn(p),size,c,a+Math.PI/2,...rest)
+  const bead=(p,[x,y,z],c)=>kit.bead(turn(p),[y,x,z],c)
+  const rod=(a,b,...args)=>kit.rod(turn(a),turn(b),...args)
+  const add=(g,p,c)=>kit.add(g.rotateZ(Math.PI/2),turn(p),c)
   // Two flush brass and nickel fittings in the parquet between the chairs.
   const brass=0xb39454,nickel=0xaaa9a2,black=0x251f16
   function screw(x,y,z,angle){
@@ -34,44 +38,90 @@ export function hardware({box,bead,attach,rod,line,add,face}){
     bead([x+u,cy,3.397],[.008,.008,.0009],0x726153)
     rod([x+u,cy,3.397],[x+u,cy,3.3985],.006,0x100e0b)
   }
-  // The exterior wood and interior enamel belong to the same swinging leaves.
-  const paint=0xeee9de,trim=0xd8d2c6,steel=0x706256
-  const glass=canvas(256,220,(g,w,h)=>{
-    const rand=seed(94)
-    g.fillStyle='#deeffa';g.fillRect(0,0,w,h)
-    g.filter='blur(4px)';g.fillStyle='#93aec2'
-    for(let i=0;i<3;i++)g.fillRect(i*89+38,0,6,h)
-    g.fillRect(0,46,w,6);g.filter='none'
-    for(let i=0;i<13000;i++){
-      g.fillStyle=rand()>.5?'#fff3':'#85a5b81a'
-      g.fillRect(rand()*w,rand()*h,2,4)
-    }
-  })
+}
+
+export function hardware(kit){
+  parquet(kit)
+  garage(kit)
+  ivy(kit)
+}
+
+// Separate wood and enamel skins. Four strips surround each aperture, so
+// both eyes, the depth pass and picking rays see the same opening.
+function garage({add,attach,box,line,rod,bead}){
+  const paint=0xece6db,trim=0xc9bfb0,iron=0x392f29
+  const crown=x=>1.827+.323*Math.sqrt(Math.max(0,1-((x-1.618)/.93)**2))
   for(const s of [-1,1]){
     attach(s<0?'left':'right')
-    const u=1.618+.465*s
-    box([u,3.405,.105],[.894,.023,.142],trim,0,.004)
-    box([u,3.407,1.823],[.928,.029,.074],paint,0,.006)
-    box([1.618+s*.007,3.395,.923],[.005,.005,1.783],steel)
-    box([u,3.406,1.437],[.39,.024,.344],steel)
-    face([u,3.421,1.437],.339,.297,Math.PI,glass,5.5)
-    for(const d of [-1,1]){
-      box([u+.187*d,3.423,1.437],[.038,.038,.37],paint,0,.003)
-      box([u,3.423,1.437+.165*d],[.34,.038,.032],paint,0,.003)
-      rod([u+.21*s,3.439,1.417+d*.096],[u+.21*s,3.439,1.457+d*.096],.006,trim)
-      for(let j=-2;j<=2;j++)bead([u+.151*j,3.395,1.437+d*.219],.0065,trim)
+    const u=1.618+.464*s
+    for(let i=0;i<8;i++){
+      const x=u+(i-3.5)*.1155
+      for(const [lo,hi] of i>=2&&i<=5?[[.032,1.473],[1.801,2.16]]:[[.032,2.16]]){
+        const slab=(y,d,color,w)=>{
+          // Leave the outer stop fixed. Bevel just the street side of
+          // the meeting edges so their swept corners clear each other.
+          const inner=s*(x-1.618)-w/2,outer=Math.min(.870,inner+w)
+          const cx=1.618+s*(inner+outer)/2
+          const g=new T.BoxGeometry(outer-inner,d,hi-lo,4,1,1),p=g.attributes.position
+          for(let j=0;j<p.count;j++){
+            const u=p.getX(j)
+            if(s*(cx+u-1.618)<.003)p.setX(j,u+s*Math.max(0,(3.316-y-p.getY(j))*.078))
+            if(hi===2.16&&p.getZ(j)>0)p.setZ(j,crown(cx+p.getX(j))-(hi+lo)/2)
+          }
+          g.computeVertexNormals()
+          add(g,[cx,y,(lo+hi)/2],color)
+        }
+        slab(3.355,.078,paint,.1155)
+        slab(3.277,.078,i%2?0x81472a:0x754026,.114)
+        const seam=Math.min(x+.056,2.486)
+        box([seam,3.395,(lo+Math.min(hi,crown(seam)))/2],[.0017,.003,Math.min(hi,crown(seam))-lo],trim)
+      }
     }
-    box([u-.19*s,3.448,1.44],[.085,.013,.014],steel,0,.002)
-    box([1.618+s*.037,3.42,.88],[.067,.037,.089],trim,0,.005)
-    if(s<0)rod([1.58,3.414,.05],[1.58,3.414,1.78],.008,paint)
-    else line([[1.655,3.44,.88],[1.655,3.49,.88],[1.766,3.49,.868]],.013,steel)
-    for(const z of [.064,.375,1.67,1.757])box([1.618+.04*s,3.426,z],[.046,.026,.024],trim,0,.004)
+    for(const t of [-1,1]){
+      box([u+.216*t,3.319,1.637],[.044,.202,.38],trim,0,.004)
+      box([u,3.319,1.637+.167*t],[.39,.202,.034],trim,0,.004)
+      rod([u+.199*s,3.436,1.637+t*.112-.027],[u+.199*s,3.436,1.637+t*.112+.027],.009,iron)
+      for(let j=-2;j<=2;j++)bead([u+.078*j,3.225,1.637+t*.175],.0065,iron)
+    }
+    for(const z of [.38,1.32]){
+      box([u+.214*s,3.228,z],[.407,.019,.036],iron)
+      for(const j of [0,1,2])bead([u+s*(.052+.167*j),3.216,z],.009,iron)
+    }
+    box([u-.026*s,3.406,.107],[.852,.026,.14],trim,0,.003)
+    box([u-.026*s,3.406,1.854],[.858,.026,.05],trim,0,.003)
+    box([1.618+s*.011,3.403,.951],[.014,.020,1.838],trim)
+    for(const z of [.068,.356,1.836])box([1.618+.045*s,3.429,z],[.048,.02,.022],iron,0,.004)
   }
   attach('')
+  for(const s of [-1,1]){
+    const jamb=new T.BoxGeometry(.056,.036,1.94,5,1,1),p=jamb.attributes.position
+    const x=1.618+s*.900
+    for(let j=0;j<p.count;j++)if(p.getZ(j)>0)p.setZ(j,crown(x+p.getX(j))-.98)
+    jamb.computeVertexNormals()
+    add(jamb,[x,3.278,.98],trim)
+  }
   for(let i=0;i<3;i++){
-    const r=.939+i*.02,h=1.837
-    const arch=Array.from({length:51},(_,j)=>[1.618+r*Math.cos(j*Math.PI/50),3.454,h+(.332+i*.019)*Math.sin(j*Math.PI/50)])
-    line(arch,.015,i===1?trim:paint,0,76)
-    for(const end of [arch[0],arch[50]])rod(end,[end[0],end[1],.01],.015,paint)
+    const r=.938+i*.024
+    const arch=Array.from({length:51},(_,j)=>[1.618+r*Math.cos(j*Math.PI/50),3.46+i*.007,1.837+(.334+i*.024)*Math.sin(j*Math.PI/50)])
+    line(arch,.014,i===1?trim:paint,0,76)
+    for(const end of [arch[0],arch[50]])rod(end,[end[0],end[1],.01],.014,i===1?trim:paint)
+  }
+}
+
+function ivy({box,add,rod}){
+  const random=seed(77)
+  box([-.04,0,9.87],[.09,.93,19.74],0x555948)
+  // Climbing stems and overlapping folded leaves, batched by floor.
+  for(let i=0;i<11;i++){
+    const y=-.48+.095*i
+    rod([.016,y,.08],[.016,y,19.67],.012,0x394327,0,5)
+    for(let j=0;j<207;j++){
+      const z=.12+.095*j+random()*.065
+      const g=new T.PlaneGeometry(.147,.195,2,1)
+      g.attributes.position.setZ(1,.034);g.attributes.position.setZ(4,.028)
+      g.rotateZ(random()*1.7-.85).rotateX(Math.PI/2).rotateZ(Math.PI/2+random()-.5)
+      const depth=.16*Math.max(0,1-z/1.8)
+      add(g,[.055+depth+random()*.044,y+random()*.086,z],[0x3a5928,0x486935,0x253f23,0x587941][j%4])
+    }
   }
 }

@@ -34,6 +34,9 @@ export default defineConfig(({mode})=>({
      }]
    }
  }],
- build:{rolldownOptions:{input:{index:'index.html',firma:'firma.html',ideas:'ideas.html',
+ build:{rolldownOptions:{
+   output:{assetFileNames:asset=>asset.originalFileNames.some(path=>path.startsWith('Música/'))
+     ?'assets/garage/track-[hash][extname]':'assets/[name]-[hash][extname]'},
+   input:{index:'index.html',firma:'firma.html',ideas:'ideas.html',
    asados:'asados.html',entradas:'entradas.html',cobros:'cobros.html'}}}
 }))

@@ -3,6 +3,7 @@ import {spatialIndex,filterIndices,includePosition} from './visible-indices.js'
 import {portalParts} from './visibility-sectors.js'
 import {Box3,Vector3,Matrix4} from 'three'
 import {blocks,blockSize} from './interaction-geometry.js'
+import {bladeWidth,lawnHeight} from './lawn.js'
 
 const identity=new Matrix4()
 
@@ -30,6 +31,22 @@ export function fixtureRuns(m){
     groups.spatial=spatialIndex(g.attributes.position.array,g.index?.array,start,end-start)
   }
   return groups
+}
+
+// A single large street tree has one instance but thousands of branches.
+// Its local triangles need the instance transform as well as the mesh's.
+export function streetTree(m){
+  const g=m.geometry,p=g.attributes.position
+  if(!m.isInstancedMesh||m.count!==1||!m.userData.street||m.xrProxy||
+     m.material.transparent||!g.attributes.surface||g.groups.length||g.userData.fast||
+     p.isInterleavedBufferAttribute||p.itemSize!==3||p.normalized)return
+  const start=g.drawRange.start
+  const count=Math.min(g.drawRange.count,(g.index?.count??p.count)-start)
+  if(count<8192*3)return
+  const world=new Matrix4()
+  m.getMatrixAt(0,world)
+  m.updateWorldMatrix(true,false)
+  return spatialIndex(p.array,g.index?.array,start,count,null,world.premultiply(m.matrixWorld))
 }
 
 // Ivy can wrap around several walls within one range. Bound its parts
@@ -211,10 +228,19 @@ export function occlusion(panels) {
   const bin=(x,depth)=>Math.min(binsPerAxis-1,Math.floor((1+x/(depth+Math.abs(x)))*(binsPerAxis/2)))
   const nearest = (a,b)=>a.depth-b.depth
   let frame=0,revision=0,near,turning=false,detailed=false
-  let region,tileKey,pass,stereo=false
-  function prepare(camera,slow=false,cell,immersive=false) {
+  let region,tileKey,pass,stereo=false,lawnRadiusSq
+  // Only cache a decision to DRAW. A small head motion can reveal an
+  // object instantly, so any previous hit still needs a new projection.
+  const anchor=new Vector3(Infinity,0,0)
+  // Spread retries across frames so newly covered geometry doesn't stay
+  // in the draw list throughout a long turn. A larger step expires all.
+  const retryWindow=16
+  let drawClock=0,stagger=0
+  function prepare(camera,slow=false,cell,immersive=false,focal) {
     frame++
+    const modeChanged=stereo!==immersive
     stereo=immersive
+    lawnRadiusSq=stereo&&focal?(bladeWidth*focal+.01)**2-(camera.position.z-lawnHeight)**2:undefined
     detailed=slow
     const p = camera.projectionMatrix.elements
     const clip = camera.near * Math.hypot(1, 1.01/p[0], 1.01/p[5])
@@ -227,9 +253,15 @@ export function occlusion(panels) {
       tileKey=safe?.key
     }
     const {x,y,z}=camera.position
+    if(stereo){
+      if(modeChanged||anchor.distanceToSquared(camera.position)>.20**2){
+        anchor.copy(camera.position)
+        drawClock+=retryWindow
+      }else drawClock++
+    }
     // Rotating in place changes the frustum but not the projection of a
     // static box onto a wall from the eye. Keep the two tests separate.
-    const stationary=x===eye[0]&&y===eye[1]&&z===eye[2]&&clip===near
+    const stationary=!modeChanged&&x===eye[0]&&y===eye[1]&&z===eye[2]&&clip===near
     if(stationary&&turning)return safe?.blockers
     turning=stationary
     revision++
@@ -237,7 +269,8 @@ export function occlusion(panels) {
     near=clip
     camera.position.toArray(eye)
     for(const side of active)side.panels.length=0
-    for (const panel of cell?.panels??panels) {
+    const candidates=stereo?cell?.stereoPanels:cell?.panels
+    for (const panel of candidates??panels) {
       // Walking invalidates the projection every frame, so there is no
       // benefit in preparing off-screen walls until the eye stops.
       if(!turning&&!panel.mesh.visible)continue
@@ -249,19 +282,37 @@ export function occlusion(panels) {
       // Include more distant sills when looking through the house towards
       // the garden. Each one can hide a large area of ground behind it.
       const threshold=k===1&&d>0 ? .009 : .04
-      if (r2 > 144 || (X-x)*(Y-y)*distance < threshold*r2*Math.sqrt(r2)) continue
+      let inset=.005
+      const projected=(X-x)*(Y-y)*distance
+      if(r2>144||projected<threshold*r2*Math.sqrt(r2)){
+        // Distant walls, slabs and split wall triangles can also hide
+        // furniture from across the street. Keep a stereo margin on every
+        // edge, including the diagonal shared by two separate chunks.
+        if(!stereo||r2>900||projected<.001*r2*Math.sqrt(r2))continue
+        const span=Math.max(X-eye[u],eye[u]-x,Y-eye[v],eye[v]-y)
+        inset+=.05*(1+span/distance)
+        if(X-x<=2*inset||Y-y<=2*inset)continue
+      }
       panel.pass=pass
       panel.depth = distance+.02
-      panel.left = (x+.005-eye[u])/distance
-      panel.right = (X-.005-eye[u])/distance
-      panel.bottom = (y+.005-eye[v])/distance
-      panel.top = (Y-.005-eye[v])/distance
+      panel.left = (x+inset-eye[u])/distance
+      panel.right = (X-inset-eye[u])/distance
+      panel.bottom = (y+inset-eye[v])/distance
+      panel.top = (Y-inset-eye[v])/distance
+      if(stereo&&k===1&&!panel.nx){
+        const span=Math.max(X-eye[u],eye[u]-x,Y-eye[v],eye[v]-y)
+        const margin=.005+.05*(1+span/distance)
+        panel.l=(x+margin-eye[u])/distance
+        panel.r=(X-margin-eye[u])/distance
+        panel.b=(y+margin-eye[v])/distance
+        panel.t=(Y-margin-eye[v])/distance
+      }else{panel.l=0;panel.r=0;panel.b=0;panel.t=0}
       if(panel.nx){
         // The two normalized distances from the right-angle corner must
         // sum to less than one. Inset the diagonal as well as the legs.
         const {nx,ny}=panel
         const a=(nx<0?X:x)-eye[u],b=(ny<0?Y:y)-eye[v]
-        panel.diagonal=(1+nx*a+ny*b-.005*(Math.abs(nx)+Math.abs(ny)))/distance
+        panel.diagonal=(1+nx*a+ny*b-inset*(Math.abs(nx)+Math.abs(ny)))/distance
       }
       active[2*k+(d<0?1:0)].panels.push(panel)
     }
@@ -298,7 +349,33 @@ export function occlusion(panels) {
     }
     return false
   }
+  // Cover the entire angular footprint with opaque rectangles. A panel
+  // covering the lower left corner leaves at most two strips to prove.
+  // Never bridge even a subpixel crack. Give up on complex silhouettes.
+  function tiled(side,front,l,r,b,t,remaining){
+    const {items,count}=side.bins[bin(b,1)*binsPerAxis+bin(l,1)]
+    let right=l,top=b
+    for(let i=0;i<count;i++){
+      const p=items[i]
+      if(front<=p.depth)break
+      if(p.nx||p.depth<=near+.07||p.l>=l||p.b>=b||p.r<=l||p.t<=b||!p.mesh.visible)continue
+      if(p.r>r&&p.t>t)return true
+      if(p.r>=right&&p.t>=top){right=p.r;top=p.t}
+    }
+    if(!remaining||right===l)return false
+    return (right>r||tiled(side,front,right,r,b,t,remaining-1))&&
+      (top>t||tiled(side,front,l,Math.min(r,right),top,t,remaining-1))
+  }
+  function throughWalls(side,front,back,x,X,y,Y){
+    if(side.panels.length<2||front<=side.panels[0].depth)return false
+    return tiled(side,front,x/(x<0?front:back),X/(X>0?front:back),
+      y/(y<0?front:back),Y/(Y>0?front:back),3)
+  }
+  function walls(x,X,y,Y,z,Z){
+    return y>3&&throughWalls(active[2],y,Y,z,Z,x,X)||Y< -3&&throughWalls(active[3],-Y,-y,z,Z,x,X)
+  }
   function hidden(item,lo,hi,moving) {
+    if(stereo&&!moving&&item.drawUntil>drawClock)return false
     // Refine the set lazily for immutable submeshes and plant cells.
     // A hit from the current eye alone never excludes a whole camera cell.
     if(tileKey!==undefined&&!moving&&item.portalKey===tileKey&&item.portalBlocker?.visible)return true
@@ -323,7 +400,15 @@ export function occlusion(panels) {
       (x>0&&behind(active[0],x,X,y,Y,z,Z)) || (X<0&&behind(active[1],-X,-x,y,Y,z,Z)) ||
       (z>0&&behind(active[4],z,Z,x,X,y,Y)) || (Z<0&&behind(active[5],-Z,-z,x,X,y,Y))
     item.blocker=blocker
-    if(!blocker)return false
+    if(!blocker){
+      // Limit the extra search to whole meshes, sectors and groups of cells.
+      if(stereo&&(item.m||item.items||item.cells||moving)&&walls(x,X,y,Y,z,Z)){
+        item.occlusionRevision=-1
+        return true
+      }
+      if(stereo&&!moving)item.drawUntil=drawClock+retryWindow-(stagger++&7)
+      return false
+    }
     if(tileKey!==undefined&&!moving&&item.portalKey!==tileKey){
       item.portalKey=tileKey
       item.portalBlocker=blocker.portal&&covers(blocker.portal,lo,hi)?blocker.mesh:null
@@ -379,6 +464,16 @@ export function occlusion(panels) {
     }
     return true
   }
+  // Only drop cells entirely beyond the vertex shader's blade transition.
+  // A change of resolution invalidates that test even when standing still.
+  function hiddenXR(item,lo,hi){
+    if(item.onlyGrass){
+      const dx=Math.max(0,lo[0]-eye[0],eye[0]-hi[0])
+      const dy=Math.max(0,lo[1]-eye[1],eye[1]-hi[1])
+      if(dx*dx+dy*dy>lawnRadiusSq)return true
+    }
+    return item.drawUntil>drawClock?false:hidden(item,lo,hi)
+  }
   function trim(cluster,frustum,travel,shadow=false) {
     const {m,fast} = cluster
     const g = m.geometry
@@ -390,10 +485,15 @@ export function occlusion(panels) {
     cluster.fullStart=g.drawRange.start
     if(travel&&fast)g.setDrawRange(fast.start,fast.count)
     changed.push(cluster)
+    if(stereo&&!shadow&&cluster.tree){
+      cluster.sourceIndex=g.index
+      if(!filterIndices(cluster.tree,g,frustum,hidden,true))cluster.sourceIndex=undefined
+      return
+    }
     if(!ranges)return
     if(detailed===2&&!shadow&&base.spatial){
       cluster.sourceIndex=g.index
-      if(filterIndices(base.spatial,g,frustum,hidden,stereo))return
+      if(filterIndices(base.spatial,g,frustum,lawnRadiusSq===undefined?hidden:hiddenXR,stereo))return
       cluster.sourceIndex=undefined
     }
     let group
@@ -402,7 +502,7 @@ export function occlusion(panels) {
         if(covered(range.parts,frustum))continue
       }else if(!frustum.intersectsBox(range.box)||!shadow&&hidden(range,range.lo,range.hi))continue
       if(!group||range.start-group.start-group.count>=3*gap){
-        group=range.group??={start:range.start,count:0,materialIndex:0}
+        group=range.group??={start:range.start,count:0,materialIndex:0,visibilityRun:true}
         g.groups.push(group)
       }
       group.count=range.end-group.start

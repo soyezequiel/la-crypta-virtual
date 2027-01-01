@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import {BoxGeometry,Matrix3,Mesh,PerspectiveCamera,Quaternion,Ray,Vector3} from 'three'
+import {readFileSync} from 'node:fs'
+import {registerHooks} from 'node:module'
+import {BoxGeometry,Matrix3,Mesh,PerspectiveCamera,Quaternion,Ray,Scene,Vector3} from 'three'
 import {Doors} from '../src/doors.js'
 import {handMotion} from '../src/xr/tracking.js'
 import {playthings} from '../src/playthings.js'
@@ -339,16 +341,34 @@ test('XR wrist transfers linear and angular speed and rejects tracking gaps',()=
   assert(hand.spin.distanceTo(new Vector3(0,-1,0))<.01)
 })
 
-test('XR fingertip presses the neon and washer controls only within reach',()=>{
-  const camera=new PerspectiveCamera(),home={neon:{value:0}}
-  const sound={enable(){},contact(){},laundry(){this.started=true}}
+test('XR fingertip presses the neon and washer controls only within reach',async()=>{
+  const hooks=registerHooks({load(url,ctx,next){
+    if(url.endsWith('?raw'))return {format:'module',shortCircuit:true,source:'export default '+JSON.stringify(readFileSync(new URL(url),'utf8'))}
+    return next(url,ctx)
+  }})
+  const {laundry}=await import('../src/laundry.js').finally(()=>hooks.deregister())
+  const camera=new PerspectiveCamera(),home={neon:{value:0},clusters:[],bottles:[]}
+  laundry(new Scene(),home)
+  const sound={enable(){},contact(){},washing:false,washTime:0,laundry(){this.washing=!this.washing}}
   const play=playthings(camera,{}, {},home,{},sound,{resetView(){}},()=>{},{})
   const socket=new Vector3(9.92,28.136,3.045)
   assert.equal(play.touch(socket),undefined)
   camera.position.copy(socket).addScalar(-.4)
   play.execute(play.touch(socket))
   assert.equal(home.neon.value,1)
+  const key=new Vector3(6.85,13.625,.92),handle=new Vector3(7.309,13.64,.885)
+  assert.equal(play.touch(key),undefined)
   camera.position.set(7.55,13.64,1.56)
-  play.execute(play.touch(new Vector3(6.85,13.625,.92)))
-  assert.equal(sound.started,true)
+  assert(play.execute(play.touch(handle)))
+  assert.equal(play.execute(play.touch(key)),false)
+  const doors={revision:0}
+  home.laundry.update(.5,sound,doors)
+  assert.equal(play.touch(handle),undefined)
+  assert(play.execute(play.touch(new Vector3(6.957,13.64,1.283))))
+  home.laundry.update(.5,sound,doors)
+  assert(play.execute(play.touch(key)))
+  assert.equal(sound.washing,true)
+  assert.equal(play.execute(play.touch(handle)),false)
+  assert(play.execute(play.touch(key)))
+  assert.equal(sound.washing,false)
 })

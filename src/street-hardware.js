@@ -62,9 +62,15 @@ export function streetHardware({box,add,pole,flush,scene,actions}){
   }
 
   // End the retained span on a short service mast behind the party pier.
+  post(8.33,-7.125,0,4.53,.084,0x82664e,wood)
   post(10.69,-5.33,2.45,.43,.029,iron)
   for(const z of [3.48,3.86,4.337]){
-    pole([8.33,-6.99,z],[10.69,-5.33,2.63+(z-3.48)*.24],.011,black)
+    const end=2.63+(z-3.48)*.24
+    const span=new T.QuadraticBezierCurve3(new T.Vector3(8.33,-6.99,z),
+      new T.Vector3(9.51,-6.16,(z+end)/2-.21),new T.Vector3(10.69,-5.33,end))
+    add(new T.TubeGeometry(span,12,.011,6,false),[0,0,0],[1,1,1],black)
+    box(8.33,-7.054,z,.086,.192,.038,iron,metal)
+    post(8.33,-6.99,z-.055,.11,.039,0xb8b2a0)
     post(10.69,-5.33,2.61+(z-3.48)*.24,.044,.043,band)
   }
   // Keep each stretch independently cullable.
@@ -139,7 +145,7 @@ export function streetHardware({box,add,pole,flush,scene,actions}){
     flush('Contenedor')
     for(const s of [-1,1]){
       const lid=actions.lid(scene,new T.Vector3(x,y,1.712),s)
-      const arch=new T.CylinderGeometry(1,1,1,12,1,true,s<0?-pi/2:0,pi/2)
+      const arch=new T.CylinderGeometry(1,1,1,12,1,false,s<0?-pi/2:0,pi/2)
       add(arch,[0,0,-.376],[1.096,1.283,.391],0x30373e)
       box(s*1.096,0,-.39,.058,1.31,.072,black)
       box(s*1.136,0,-.56,.052,.667,.052,band,metal)

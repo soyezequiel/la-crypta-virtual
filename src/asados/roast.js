@@ -29,28 +29,30 @@ export function onGrate(b,origin,point){
 
 // The signed pose carries the temperature of both faces and a timestamp.
 // Peers reconstruct elapsed cooking locally without streaming particles.
-export function roast(b,origin){
+export function roast(b,origin,burner){
   const heat=new Vector2(),point=new Vector3(),last=new Vector3(Infinity,0,0)
   const uniforms={grillHeat:{value:heat},droop:{value:0},down:{value:new Vector3()}}
   for(const m of b.group.children){
     m.material.defines={...m.material.defines,ROAST:1}
     Object.assign(m.material.uniforms,uniforms,{cutOrigin:{value:m.position}})
   }
-  let side=-1,lit=false,stamp=0,previous,pose
+  let side=-1,started=false,stamp=0,previous,pose,wasHot
   function sync(now){
-    if(side>=0&&now>stamp)heat.setComponent(side,Math.min(1,heat.getComponent(side)+(now-stamp)/duration))
+    const hot=burner?.lit!==false
+    if(hot&&side>=0&&now>stamp)heat.setComponent(side,Math.min(1,heat.getComponent(side)+(now-stamp)/duration))
     stamp=now
-    if(previous!==b.mode||!last.equals(b.group.position)||!pose?.equals(b.group.quaternion)){
+    if(hot!==wasHot||previous!==b.mode||!last.equals(b.group.position)||!pose?.equals(b.group.quaternion)){
+      wasHot=hot
       previous=b.mode
       last.copy(b.group.position)
       if(!pose)pose=b.group.quaternion.clone()
       else pose.copy(b.group.quaternion)
-      side=lit?onGrate(b,origin,point):-1
+      side=started&&hot?onGrate(b,origin,point):-1
     }
   }
   function reset(){
     heat.setScalar(0)
-    side=-1;lit=false;stamp=0;previous=null
+    side=-1;started=false;stamp=0;previous=null
     uniforms.droop.value=0
   }
   function valid(v){
@@ -59,13 +61,13 @@ export function roast(b,origin){
       Number.isSafeInteger(v.at)&&v.at>=0&&[-1,0,1].includes(v.side)
   }
   function read(now=Date.now()){
-    if(!lit)return null
+    if(!started)return null
     sync(now)
     return {heat:heat.toArray(),at:now,side}
   }
   function write(v,peerNow=Date.now(),now=Date.now()){
     if(!v||!valid(v)){reset();return}
-    lit=true
+    started=true
     heat.fromArray(v.heat)
     previous=null;side=-1
     sync(now)
@@ -73,12 +75,12 @@ export function roast(b,origin){
       Math.min(1,heat.getComponent(side)+Math.max(0,peerNow-v.at)/duration))
   }
   function tick(dt,open,now=Date.now()){
-    if(open&&!lit&&(b.mode==='rest'||b.mode==='home')&&onGrate(b,origin,point)>=0){
-      lit=true;previous=null
+    if(open&&burner?.lit!==false&&!started&&(b.mode==='rest'||b.mode==='home')&&onGrate(b,origin,point)>=0){
+      started=true;previous=null
       sync(now)
       b.roast?.commit?.()
     }
-    if(lit)sync(now)
+    if(started)sync(now)
     const bend=uniforms.droop
     bend.value+=((b.mode==='held'||b.mode==='remote'?1:0)-bend.value)*Math.min(1,dt*17)
     if(bend.value>.001){

@@ -10,16 +10,60 @@ import {streetFloor,streetSigns} from './street-floor'
 import treeShader from './street-trees.glsl?raw'
 import pavement from './street-floor.glsl?raw'
 import {vehicles} from './vehicles'
-import {appendDetail} from './motion-detail.js'
+import {appendDetail,cableDetail} from './motion-detail.js'
 import * as T from 'three'
 import {seed} from './artwork'
 import fragmentShader from './neighborhood.glsl?raw'
+import {surfaceFilter} from './lawn.js'
+
+// A distant row of square bars beats against the headset pixel grid.
+// Integrate the repeating interval analytically, including oblique views.
+function filteredPickets({w,n,angle,center,height},night){
+  const geometry=new T.PlaneGeometry(w,height)
+  const material=new T.ShaderMaterial({
+    transparent:true,depthWrite:false,side:T.DoubleSide,forceSinglePass:true,
+    uniforms:{night,count:{value:n},fraction:{value:.021*n/w}},
+    vertexShader:`
+      varying float cell;
+      varying vec2 sight;
+      uniform float count;
+      void main(){
+        vec4 p=modelMatrix*vec4(position,1.);
+        cell=uv.x*count;
+        sight=((cameraPosition-p.xyz)*mat3(modelMatrix)).xz;
+        gl_Position=projectionMatrix*viewMatrix*p;
+      }`,
+    fragmentShader:`
+      varying float cell;
+      varying vec2 sight;
+      uniform float fraction,night;
+      layout(location=1) out vec4 props;
+      float integral(float x,float width){
+        return floor(x)*width+min(fract(x),width);
+      }
+      void main(){
+        float width=min(1.,fraction*(1.+abs(sight.x)/max(.001,abs(sight.y))));
+        float footprint=max(.001,fwidth(cell));
+        float start=cell+.5*(width-footprint);
+        float coverage=(integral(start+footprint,width)-integral(start,width))/footprint;
+        props=vec4(0.);
+        gl_FragColor=vec4(mix(vec3(.019,.023,.027),vec3(.005,.008,.014),night),clamp(coverage,0.,1.));
+      }`
+  })
+  const mesh=new T.Mesh(geometry,material)
+  mesh.rotation.set(Math.PI/2,0,angle,'ZXY')
+  mesh.position.fromArray(center)
+  mesh.layers.set(1)
+  mesh.visible=false
+  mesh.raycast=()=>{}
+  return mesh
+}
 
 // Static scenery in metres. Split by block for culling, outside the house shadow cameras.
 const pi=Math.PI, V=(...p)=>new T.Vector3(...p)
 const wall=1,glass=2,rail=3,leaf=6,lamp=7,masonry=8,lightwell=17
 const iron=0x353738,limestone=0xded5bd
-export function neighborhood(scene,camera,{night,weathering,brick,houseBrick,grass,sun,daylight},environment,models,street,renderer,quality){
+export function neighborhood(scene,camera,{night,weathering,brick,houseBrick,grass,sun,daylight,surfaceView},environment,models,street,renderer,quality){
   const rand=seed(1367),{shade,mask:shadows}=streetShade()
   // Bake parked-car contact into a single-channel road mask. No coplanar decals.
   const width=2048,height=128,mask=new Uint8Array(width*height)
@@ -42,7 +86,7 @@ export function neighborhood(scene,camera,{night,weathering,brick,houseBrick,gra
   const material=new T.ShaderMaterial({
     defines:treeProjection,
     uniforms:{...daylight.street,sun:{value:sun},streetReflection:{value:null},sprigs:{value:winterSprays()},treeShadows:{value:shadows},streetPrint:{value:streetSigns()},
-      parked:{value:parked},carX,night,weathering,brick,houseBrick,grass,foliage:{value:canopy()}},side:T.DoubleSide,
+      parked:{value:parked},carX,night,weathering,brick,houseBrick,grass,surfaceView,foliage:{value:canopy()}},side:T.DoubleSide,
     vertexShader:`attribute float surface;
     varying vec3 wp,N,albedo;
     varying vec2 st;
@@ -57,7 +101,7 @@ export function neighborhood(scene,camera,{night,weathering,brick,houseBrick,gra
       span=vec2(length(m[0]),length(m[1]));
       centre=instanceMatrix[3].xyz;
       gl_Position=projectionMatrix*viewMatrix*vec4(wp,1.);
-    }`,fragmentShader:fragmentShader.replace('// STREET_MATERIALS',treeShader+'\n'+pavement)
+    }`,fragmentShader:surfaceFilter+fragmentShader.replace('// STREET_MATERIALS',treeShader+'\n'+pavement)
   })
   // Separate glazing from opaque instances. Share the probe and night
   // uniform, but leave both depth and the opaque normal buffer intact.
@@ -114,7 +158,9 @@ export function neighborhood(scene,camera,{night,weathering,brick,houseBrick,gra
       const g=shape.clone()
       // Wires, fronds and branches: connect alternate vertices of the
       // two eight-sided rings. Keep the full cylinder for still views.
-      if(shape.type==='CylinderGeometry'&&shape.parameters.radialSegments===8&&shape.parameters.heightSegments===1){
+      if(shape.type==='TubeGeometry'&&shape.parameters.radius<=.012){
+        g.userData.fast=cableDetail(g)
+      }else if(shape.type==='CylinderGeometry'&&shape.parameters.radialSegments===8&&shape.parameters.heightSegments===1){
         const sides=[]
         for(let i=0;i<8;i+=2)sides.push(i,i+9,i+2,i+9,i+11,i+2)
         g.userData.fast=appendDetail(g,sides)
@@ -127,6 +173,12 @@ export function neighborhood(scene,camera,{night,weathering,brick,houseBrick,gra
       mesh.layers.set(1)
       mesh.computeBoundingSphere()
       mesh.userData.street=true
+      if(shape.userData.pickets){
+        const filtered=filteredPickets(shape.userData.pickets,night)
+        filtered.name=name
+        mesh.xrProxy=filtered
+        parent.add(filtered)
+      }
       if(range)mesh.userData.streetRange=range
       parent.add(mesh)
     }
@@ -310,7 +362,7 @@ export function neighborhood(scene,camera,{night,weathering,brick,houseBrick,gra
       frustum.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))
       passing.visible=frustum.intersectsSphere(bounds)
       passing.position.x=x
-      if(passing.visible)roll(x)
+      if(passing.visible)roll(x,street.model)
     }
     carX.value=passing.visible?x:1000
     return previous||passing.visible

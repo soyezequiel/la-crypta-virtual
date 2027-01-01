@@ -70,14 +70,19 @@ export function walledEstate({box,face,pole,add,flush,tree,wall,glass,lamp,bush,
 
   // Slender ironwork and the low white planting strip turn onto Zabala.
   function fence(a,b,h,detail){
-    const {at,block,w,rot}=axis(a,b),m=w/2
+    const {at,block,w,rot,angle}=axis(a,b),m=w/2
     block(m,0,.185,w,.223,.312,white)
     block(m,.006,.341,w,.271,.071,trim)
     for(const z of [.443,h-.209,h-.078])block(m,0,z,w,.044,.038,iron,metal)
     const n=Math.ceil(w/(detail?.156:.176))
+    // Keep the posts and finials solid. Group the narrow bars separately
+    // so the headset can integrate their projected width over a pixel.
+    const bars=new T.BoxGeometry()
+    bars.userData.pickets={w,n,angle,center:at(m,0,h/2+.154),height:h-.312}
     for(let j=0;j<=n;j++){
       const u=j*w/n,t=j%13===0?.044:.021
-      block(u,0,h/2+.154,t,t,h-.312,iron,metal)
+      if(j%13===0||j===n)block(u,0,h/2+.154,t,t,h-.312,iron,metal)
+      else add(bars,at(u,0,h/2+.154),[t,t,h-.312],iron,metal,rot)
       if(detail){
         add(finial,at(u,0,h+.054),[.026,.029,.086],iron,metal,rot)
         if(j<n)add(circle,at(u+w/(n*2),0,h-.139),[.075,1,.071],iron,metal,rot)
@@ -118,7 +123,7 @@ export function walledEstate({box,face,pole,add,flush,tree,wall,glass,lamp,bush,
   for(const dir of [-1,1]){
     const u=gate+dir*1.633
     block(u,0,1.678,.417,.538,3.391,white)
-    for(const [z,d,k] of [[.261,.669,.487],[.57,.569,.127],[2.957,.538,.127],
+    for(const [z,d,k] of [[.261,.669,.487],[.57,.569,.127],[2.957,.574,.127],
       [3.121,.631,.169],[3.256,.748,.086],[3.389,.532,.127]]){
       block(u,0,z,d,d,k,trim)
     }
@@ -128,8 +133,8 @@ export function walledEstate({box,face,pole,add,flush,tree,wall,glass,lamp,bush,
     for(let j=0;j<8;j++){
       const t=j/7,h=2.144+.806*(.5+.5*Math.cos(pi*t))
       const x=gate+dir*(1.91+j*.16)
-      block(x,0,h/2,.164,.351,h,white)
-      block(x,0,h,.18,.421,.09,trim)
+      block(x,0,h/2,.16,.351,h,white)
+      block(x,0,h,.16,.421,.09,trim)
     }
     block(u+dir*.562,.202,1.494,.374,.054,.312,iron,metal)
   }

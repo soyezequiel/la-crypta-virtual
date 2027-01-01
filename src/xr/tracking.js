@@ -1,7 +1,7 @@
 import * as T from 'three'
 import {firstHit} from '../interaction-geometry.js'
-import {baseSkin} from '../multiplayer/colors.js'
-import {handContacts} from './hand-contacts.js'
+import {glove,fingerLengths} from './glove.js'
+import {handContacts,torsoContact} from './hand-contacts.js'
 import {handTouch} from '../tactile.js'
 
 const clamp=T.MathUtils.clamp
@@ -106,17 +106,20 @@ export function tracking(game){
     origin.setPosition(delta.copy(localHead).applyQuaternion(rotation).negate().add(camera.position))
     camera.updateMatrixWorld()
   }
+  const avatarWrist=new T.Vector3()
   function arm(hand){
+    hand.mirrorOffset?.setScalar(0)
     if(!hand.visible)return null
     const yaw=walker.seated?.yaw??walker.yaw
     // The avatar rig uses +X to its left, Y up and +Z forward.
-    delta.subVectors(hand.wrist,camera.position).applyAxisAngle(up,yaw)
+    const wrist=torsoContact(hand.wrist,.04,camera.position,walker,avatarWrist)?avatarWrist:hand.wrist
     hand.palmUp.set(0,1,0).applyQuaternion(hand.quaternion).applyAxisAngle(up,yaw)
     hand.palmUp.set(-hand.palmUp.x,hand.palmUp.z,hand.palmUp.y)
     direction.copy(hand.forward).applyAxisAngle(up,yaw)
     const eyeHeight=walker.seated?1.56:camera.position.z-walker.groundEye+1.56-walker.lift
-    return [-delta.x,delta.z+eyeHeight,delta.y,
-      -direction.x,direction.z,direction.y].map(round)
+    if(wrist!==hand.wrist)hand.mirrorOffset?.subVectors(wrist,hand.wrist)
+    delta.subVectors(wrist,camera.position).applyAxisAngle(up,yaw)
+    return [-delta.x,delta.z+eyeHeight,delta.y,-direction.x,direction.z,direction.y].map(round)
   }
   function publish(left,right){
     // Read roll in headset coordinates. With the world's Z-up rotation
@@ -158,16 +161,24 @@ export function handMotion(){
   return {velocity,spin,resetMotion:reset,sample}
 }
 
-// Prune static clusters once for both hands. Door leaves rotate outside
-// their authored bounds, so keep them in every query.
+// A swinging leaf can leave its authored bounds. Test the current bounds
+// once per frame instead of raycasting every remote door for each finger.
 export function handObstacles({camera,solids}){
-  const box=new T.Box3(),near=[]
+  const box=new T.Box3(),moving=new T.Box3(),near=[]
+  for(const {m,leaf} of solids)if(leaf&&!m.geometry.boundingBox)m.geometry.computeBoundingBox()
   return ()=>{
     const eye=camera.position
     box.min.copy(eye).addScalar(-1.55)
     box.max.copy(eye).addScalar(1.55)
     near.length=0
-    for(const solid of solids)if(solid.leaf||box.intersectsBox(solid.bounds))near.push(solid)
+    for(const solid of solids){
+      const {m,leaf,bounds}=solid
+      if(leaf){
+        m.updateWorldMatrix(true,false)
+        moving.copy(m.geometry.boundingBox).applyMatrix4(m.matrixWorld)
+      }
+      if(box.intersectsBox(leaf?moving:bounds))near.push(solid)
+    }
     return near
   }
 }
@@ -177,131 +188,90 @@ export function trackedHand(scene,side,game){
   const controllerOrientation=new T.Quaternion(),controllerPosition=new T.Vector3(),along=new T.Vector3(),outward=new T.Vector3()
   const ray=new T.Ray(),matrix=new T.Matrix4(),scale=new T.Vector3()
   const palmUp=new T.Vector3(),wrist=new T.Vector3(),indexTip=new T.Vector3(),thumbTip=new T.Vector3(),basis=new T.Matrix3()
-  const joint=new T.Vector3(),last=new T.Vector3(),part=new T.Object3D()
-  const y=new T.Vector3(0,1,0),axis=new T.Vector3()
-  const material=new T.ShaderMaterial({
-    vertexShader:`varying vec3 n,tint;
-      void main(){
-        mat3 m=mat3(instanceMatrix);
-        n=normalMatrix*m*(normal/vec3(dot(m[0],m[0]),dot(m[1],m[1]),dot(m[2],m[2])));
-        tint=instanceColor;
-        gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);
-      }`,
-    fragmentShader:`varying vec3 n,tint;
-      layout(location=1) out vec4 properties;
-      void main(){
-        vec3 v=normalize(n);
-        gl_FragColor=vec4(tint*(.54+.23*v.y+.19*v.z-.08*v.x),1.);
-        properties=vec4(v,1.);
-      }`
-  })
-  const mesh=new T.InstancedMesh(new T.SphereGeometry(1,14,10),material,52)
-  mesh.name='Dedos · '+side
-  mesh.layers.set(3)
-  mesh.frustumCulled=false
-  mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
-  mesh.visible=false
-  scene.add(mesh)
-  const white=new T.Color(0xffffff),skin=new T.Color(),nail=new T.Color()
+  const axis=new T.Vector3(),mirrorOffset=new T.Vector3()
   const sign=side==='left'?-1:1
-  const lengths=[[.041,.024,.018],[.045,.027,.019],[.042,.026,.018],[.034,.019,.016]]
-  const leather=new T.Color(0x473938),lining=new T.Color(0x29272b)
-  const brass=new T.Color(0xe2a552),led=new T.Color(0x76ffce)
+  const {mesh,joints,pose,dispose}=glove(scene,side,mirrorOffset,game?.viewer?.u?.night)
+  const fingers=['index-finger','middle-finger','ring-finger','pinky-finger','thumb'].map(name=>
+    [name==='thumb'?'metacarpal':'phalanx-proximal',name==='thumb'?'phalanx-proximal':'phalanx-intermediate',
+      'phalanx-distal','tip'].map(key=>name+'-'+key))
+  const lastWrist=new T.Matrix4(),change=new T.Matrix4()
+  let lastComplete
   let curl=0,trigger=0,thumb=0,writing=0
-  const fingers=['thumb','index-finger','middle-finger','ring-finger','pinky-finger'].map(name=>{
-    const joints=['metacarpal','phalanx-proximal','phalanx-distal','tip']
-    if(name!=='thumb')joints.splice(2,0,'phalanx-intermediate')
-    return joints.map(key=>name+'-'+key)
-  })
-  function draw(color){
-    part.updateMatrix()
-    mesh.setMatrixAt(mesh.count,part.matrix)
-    mesh.setColorAt(mesh.count++,color)
-  }
-  function segment(start,end,r,color){
-    axis.subVectors(end,start)
-    part.scale.set(r,axis.length()*.5+r*.66,r)
-    part.position.lerpVectors(start,end,.5)
-    part.quaternion.setFromUnitVectors(y,axis.normalize())
-    draw(color)
-  }
-  function local(x,y,z,w,h,d,color){
-    part.position.set(x,y,z).applyQuaternion(quaternion).add(position)
-    part.quaternion.copy(quaternion)
-    part.scale.set(w,h,d)
-    draw(color)
-  }
   function point(out,x,y,z){
     return out.set(sign*x,y,z).applyQuaternion(quaternion).add(position)
   }
-  function digit(x,y,z,r,color=skin){
-    point(joint,x,y,z)
-    segment(last,joint,r,color)
-    part.position.copy(joint)
-    part.scale.setScalar(r*.93)
-    draw(color)
-    last.copy(joint)
-  }
-  function controller(padState,gripping){
+  function controller(padState,gripping,dt){
     const buttons=padState?.buttons
-    const amount=b=>b?.value??(b?.pressed?1:0)
-    const pointing=game?.pay?.pointing?.(hand)
-    writing+=.48*((hand.writing?1:0)-writing)
-    curl+=.48*((hand.writing?.64:pointing?.78:amount(buttons?.[1]))-curl)
-    trigger+=.48*((hand.writing?.43:pointing?0:amount(buttons?.[0]))-trigger)
-    const resting=buttons?.some((b,i)=>i>=2&&b.touched)
-    thumb+=.38*((hand.writing?.78:resting?1:curl*.66)-thumb)
+    const amount=b=>clamp(b?.value||Number(!!b?.pressed),0,1)
+    const held=hand.heldBody
+    const pointing=!gripping&&!held&&(hand.pointing||game?.pay?.pointing?.(hand))
+    const resting=buttons?.some((b,i)=>i>=2&&(b.touched||b.pressed))
+    const response=1-Math.exp(-dt/22)
+    writing+=response*((hand.writing?1:0)-writing)
+    curl+=response*((hand.writing?.64:pointing?.78:amount(buttons?.[1]))-curl)
+    trigger+=response*((hand.writing?.43:pointing?0:amount(buttons?.[0]))-trigger)
+    thumb+=(1-Math.exp(-dt/30))*((hand.writing?.78:resting?1:0)-thumb)
+    if(held){
+      curl=trigger=held.cup||held.mug?.9:clamp(1.12-(held.r??.04)*9,.47,.97)
+      thumb=.88
+    }
     if(gripping){curl=trigger=.97;thumb=1}
-    // Fingers wrap around the handle from the outside toward the palm.
     point(wrist,.006,-.008,.061)
-    local(.01*sign,0,.006,.023,.046,.058,leather)
-    local(.006*sign,-.005,.057,.031,.043,.021,lining)
-    local(.006*sign,-.005,.048,.032,.044,.006,brass)
-    local(.031*sign,.002,.005,.009,.033,.038,lining)
-    local(.039*sign,.002,.005,.004,.017,.017,brass)
-    local(.042*sign,.002,.005,.003,.012,.012,led)
-    local(.004*sign,-.016,.019,.023,.031,.044,lining)
-    local(-.008*sign,.024,.008,.022,.027,.041,leather)
+    const wrap=held?.handheld&&!held.cup&&!held.mug&&!held.food&&held.r<=.06
+    const center=wrap?-held.r-.023:0
     for(let i=0;i<4;i++){
       const bend=i?curl:trigger
       const spread=(1.3-i)*.065*(1-bend)
       let x=.014,y=.032-i*.021,z=-.033+Math.max(0,i-1)*.006
       const radius=.0115-i*.00064
-      point(last,x,y,z)
+      point(joints[i][0],x,y,z)
       for(let k=0;k<3;k++){
-        const angle=(.09+.052*i+.16*k)+bend*(.94+1.03*k)
-        const len=lengths[i][k]
-        x-=len*Math.sin(angle)
-        y+=len*spread
-        z-=len*Math.cos(angle)
-        digit(x,y,z,radius*(1-k*.09),k?skin:leather)
-        if(k===2){
-          if(!i)indexTip.copy(joint)
-          if(i===1)middleTip.copy(joint)
-          point(part.position,x+len*.48*Math.sin(angle)+.008*Math.cos(angle),y,z+len*.48*Math.cos(angle)-.008*Math.sin(angle))
-          part.quaternion.copy(quaternion).multiply(turn.setFromAxisAngle(up,sign*angle))
-          part.scale.set(.0016,.006,.007)
-          draw(nail)
+        // A relaxed hand curls progressively from the index to the little finger.
+        const angle=.09+.052*i+.16*k+bend*(.94+1.03*k)+i*k*.049*(1-bend)
+        const len=fingerLengths[i][k]
+        if(wrap){
+          // Allow for the thickness of the phalanx along each chord.
+          const r=held.r+radius+.004
+          const arc=(fingerLengths[i][0]-.009+(k?fingerLengths[i][1]:0)+(k===2?len:0))/r
+          x=center+r*Math.cos(arc)
+          z=-.029-r*Math.sin(arc)
+        }else{
+          x-=len*Math.sin(angle)
+          y+=len*spread
+          z-=len*Math.cos(angle)
+          if(!i&&writing){
+            x+=([-.004,-.021,-.038][k]-x)*writing
+            z+=([-.065,-.077,-.071][k]-z)*writing
+          }
         }
+        point(joints[i][k+1],x,y,z)
       }
     }
-    point(last,-.002,.015,.031)
-    digit(-.022,.04,.009,.016,leather)
-    digit(-.032,.054-thumb*.019,-.017,.013)
-    digit(-.028+.014*writing,.064-thumb*.036+.006*writing,-.044-.008*writing,.011)
-    thumbTip.copy(joint)
+    const [base,first,second,tip]=joints[4]
+    point(base,-.002,.015,.031)
+    if(wrap){
+      const r=held.r+.016
+      point(first,-.021,.028,-.029+r)
+      point(second,center,.031,-.029+r)
+      point(tip,center-.019,.028,-.029+Math.sqrt(Math.max(0,r*r-.019**2)))
+    }else{
+      point(first,-.022,.04,.009)
+      const fist=Math.min(trigger,curl)*(1-writing)
+      point(second,-.032-.013*writing-.012*fist,.054-thumb*.019,-.017-.014*writing)
+      point(tip,-.028-.041*writing+.006*fist,.064-thumb*.036-.006*writing-.018*fist,-.044-.026*writing)
+    }
   }
   const turn=new T.Quaternion(),up=new T.Vector3(0,1,0)
   const probe=new T.Raycaster(),shift=new T.Vector3(),end=new T.Vector3()
   let blocked=false
   const middleTip=new T.Vector3()
   const probes=[[position,.044],[indexTip,.009],[middleTip,.01]].map(([p,r])=>[p,r,new T.Vector3(),handContacts(game)])
-  let continuous=false
+  let continuous=false,previousFrame
   function constrain(near,now){
     const eye=game.camera.position
     let depth=0,touch=null
     for(const [p,r,previous,dynamic] of probes){
-      const contact=dynamic(p,r,continuous&&p.distanceToSquared(previous)<.64?previous:null)
+      const contact=dynamic(p,r,continuous&&p.distanceToSquared(previous)<.64?previous:null,hand)
       if(contact&&contact.depth>depth){
         depth=contact.depth
         shift.subVectors(contact.point,p)
@@ -323,18 +293,25 @@ export function trackedHand(scene,side,game){
       mesh.position.copy(shift)
       ray.origin.add(shift)
     }else mesh.position.setScalar(0)
+    hand.vessel=touch?.body
     blocked=depth>0
     for(const [p,,previous] of probes)previous.copy(p)
     continuous=true
     handTouch(game.sound,hand,game.walker?.xrGrip===hand&&game.bottles?.carrying?null:touch,now)
   }
-  const hand={...handMotion(),position,palmUp,wrist,indexTip,thumbTip,quaternion,ray,forward,side,visible:false,source:null,
+  const hand={...handMotion(),mirrorOffset,position,palmUp,wrist,indexTip,thumbTip,quaternion,ray,forward,side,visible:false,source:null,
     reflect(show){if(show)mesh.layers.enable(1);else mesh.layers.disable(1)},
     pulse(amount,ms){hand.source?.gamepad?.hapticActuators?.[0]?.pulse?.(amount,ms)?.catch(()=>{})},
-    update(frame,space,origin,source,now,tone,fit,near){
-      if(source!==hand.source||!hand.visible){hand.resetMotion();blocked=continuous=false}
-      skin.set(tone||baseSkin)
-      nail.copy(skin).lerp(white,.23)
+    update(frame,space,origin,source,now,_tone,fit,near){
+      if(source!==hand.source||!hand.visible){
+        hand.resetMotion()
+        blocked=continuous=false
+        previousFrame=lastComplete=undefined
+        curl=trigger=thumb=writing=0
+      }
+      const dt=clamp(now-previousFrame||16,1,100)
+      previousFrame=now
+      hand.vessel=null
       hand.source=source
       hand.visible=mesh.visible=false
       if(!source)return
@@ -345,6 +322,7 @@ export function trackedHand(scene,side,game){
       ray.direction.set(0,0,-1).transformDirection(matrix)
       const jointSpace=source.hand?.get('wrist')
       const grip=jointSpace?frame.getJointPose(jointSpace,space):source.gripSpace&&frame.getPose(source.gripSpace,space)
+      if(jointSpace&&!grip)return
       if(grip)matrix.fromArray(grip.transform.matrix).premultiply(origin)
       matrix.decompose(position,quaternion,scale)
       if(!jointSpace&&fit){
@@ -353,7 +331,7 @@ export function trackedHand(scene,side,game){
         ray.origin.add(end)
         if(fit[3])quaternion.multiply(turn.setFromAxisAngle(axis.set(1,0,0),fit[3]*Math.PI/60))
       }
-      const drag=hand.fixtureGrip??game?.doors?.drag
+      const drag=hand.fixtureGrip??game?.doors?.dragFor?.(hand)??game?.doors?.drag
       const gripping=!jointSpace&&drag?.pointer===hand
       hand.controllerPosition=jointSpace?null:controllerPosition.copy(position)
       hand.controllerOrientation=jointSpace?null:controllerOrientation.copy(quaternion)
@@ -370,43 +348,39 @@ export function trackedHand(scene,side,game){
         continuous=blocked=false
       }
       forward.set(0,0,-1).applyQuaternion(quaternion)
-      hand.visible=mesh.visible=true
-      mesh.count=0
-      if(jointSpace&&grip){
+      if(jointSpace){
         wrist.copy(position)
-        indexTip.copy(position)
-        thumbTip.copy(position)
-        middleTip.copy(position)
-        local(0,0,-.046,.043,.02,.059,leather)
-        local(0,0,-.01,.039,.024,.018,lining)
-        local(0,0,-.02,.04,.025,.005,brass)
-        for(const names of fingers){
-          last.copy(position)
-          for(const name of names){
-            const spaceJoint=source.hand.get(name)
-            const pose=spaceJoint&&frame.getJointPose(spaceJoint,space)
-            if(!pose)break
-            joint.copy(pose.transform.position).applyMatrix4(origin)
-            if(name==='index-finger-tip')indexTip.copy(joint)
-            if(name==='thumb-tip')thumbTip.copy(joint)
-            if(name==='middle-finger-tip')middleTip.copy(joint)
-            segment(last,joint,clamp(pose.radius||.01,.008,.017),name.endsWith('metacarpal')?leather:skin)
-            last.copy(joint)
+        let partial=false
+        for(let i=0;i<fingers.length;i++){
+          for(let k=0;k<4;k++){
+            const spaceJoint=source.hand.get(fingers[i][k])
+            const tracked=spaceJoint&&frame.getJointPose(spaceJoint,space)
+            const point=joints[i][k]
+            if(tracked)point.copy(tracked.transform.position).applyMatrix4(origin)
+            else{
+              // Bridge a short occlusion in wrist space without inventing a grasp.
+              if(!(now-lastComplete<80))return
+              if(!partial)change.copy(lastWrist).invert().premultiply(matrix)
+              point.applyMatrix4(change)
+              partial=true
+            }
           }
         }
-        const middle=source.hand.get('middle-finger-phalanx-proximal')
-        const knuckle=middle&&frame.getJointPose(middle,space)
-        if(knuckle){
-          end.copy(knuckle.transform.position).applyMatrix4(origin)
-          position.lerp(end,.64)
-          forward.subVectors(end,wrist).normalize()
-        }else position.addScaledVector(forward,.065)
-      }else controller(source.gamepad,gripping)
+        lastWrist.copy(matrix)
+        if(!partial)lastComplete=now
+        const knuckle=joints[1][0]
+        position.lerp(knuckle,.64)
+        forward.subVectors(knuckle,wrist).normalize()
+      }else controller(source.gamepad,gripping,dt)
+      indexTip.copy(joints[0][3])
+      middleTip.copy(joints[1][3])
+      thumbTip.copy(joints[4][3])
+      pose(wrist,jointSpace?null:quaternion)
+      hand.visible=mesh.visible=true
       if(game&&!gripping)constrain(near,now)
       hand.sample(position,quaternion,now,blocked?null:grip,basis.setFromMatrix4(origin))
-      mesh.instanceMatrix.needsUpdate=mesh.instanceColor.needsUpdate=true
     },
-    dispose(){mesh.removeFromParent();mesh.dispose();mesh.geometry.dispose();material.dispose()}
+    dispose
   }
   return hand
 }

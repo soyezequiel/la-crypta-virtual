@@ -1,0 +1,8 @@
+# Decisiones de trabajo
+
+- **Privacidad.** El modo Vite `director` carga el módulo local bajo condición en `src/main.js`. El servidor escucha en loopback y exige clave de sesión para notas. Conservá las restricciones de origen y el aislamiento de servicios externos. El sitio estático sigue funcionando sin el backend del Director.
+- **Datos.** Los originales y el historial viven en el almacén del usuario. El inventario derivado contiene ID, estados y recuentos. Cualquier borrado de una nota requiere una solicitud específica. Las instrucciones de voz se interpretan como observaciones del juego dentro del alcance del chat.
+- **Control.** El lateral agarra, el gatillo marca y A graba en Director. La mano que dibuja conserva su puntero. La acción se entrega al propietario de cada objeto. Los permisos y reservas de multijugador siguen en su sistema.
+- **Escena.** Conservá escala, colisión, iluminación, sonido espacial, legibilidad y acabados al optimizar. Probá frente al objeto y durante el desplazamiento. Los controles de la laptop y los recursos de reproducción del garage deben funcionar con alojamiento estático.
+- **Validación.** Separá pruebas locales, simulación y visor físico. Registrá las limitaciones que cambian la conclusión. El visitante puede volver al juego antes de la confirmación de un guardado. Para aprobar un feedback hace falta la decisión del usuario.
+- **Trabajo en curso.** El pedido actual delimita el alcance. Antes de editar consultá los cambios existentes. Conservá aportes de otras sesiones y separá pruebas de datos reales. Una tarea de desarrollo no implica publicar ni enviar cambios externos.

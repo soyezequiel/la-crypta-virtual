@@ -1,9 +1,13 @@
 import {createDaylight,sunDirection} from './daylight.js'
+import {fitGarageWindow,refitYard} from './yard-geometry.js'
 import {clearArchive,clearDepot} from './clear-archive'
+import {refitDoors} from './refit-doors.js'
 import {cupboardDepth,refitEntrance} from './vestibule.js'
 import {clearBathrooms} from './rear-bathroom'
 import {clearPantry} from './lower-passage'
 import {openLanding} from './stair-opening.js'
+import {wallOpenings} from './wall-openings.js'
+import {fitReception} from './reception-layout.js'
 import {surfaceProfile,usesGardenMaps} from './surface-profile.js'
 import {mosaic} from './exteriors'
 import {clearCloth} from './billiards'
@@ -16,6 +20,7 @@ import { MeshoptDecoder as decoder } from 'meshoptimizer'
 import houseSurface from './surface.glsl?raw'
 import chairShadow from './chair-shadow.glsl?raw'
 import houseVertex from './vertex.glsl?raw'
+import {lawnFilter} from './lawn.js'
 import {panels,runs} from './visibility'
 import lawnURL from './lawn.webp'
 import climbersURL from './climbers.webp'
@@ -39,8 +44,8 @@ uniform bool insideOnly,outsideOnly,movingSurface,gardenSurface,stageSurface;
 const bool onlyLeaves=false;
 #endif
 `
-const vertex=modes+houseVertex
-const surface=modes+chairShadow+houseSurface
+const vertex=modes+lawnFilter+houseVertex
+const surface=modes+lawnFilter+chairShadow+houseSurface
 export const houseProgram={vertexShader:vertex,fragmentShader:surface,side:T.DoubleSide}
 // The three seats share two fabric materials and straddle the house batches.
 // Move the actual vertices so picking and collision see the same clear aisle.
@@ -202,12 +207,14 @@ export async function loadHouse(scene,report,quality){
   home.indexJobs=indexJobs
   home.poolInverse=u.poolInverse.value
   home.poolVisible=u.poolVisible
+  home.surfaceView=u.surfaceView
   return home
 }
 
 async function buildHouse(scene,meta,boxes,slots,gardenMaps,report){
   const u={firePoint:{value:new T.Vector4(2.56,26.57,2.06,1)},stageLamp:{value:new T.Vector3(5.35,34.1,2.1)},fireHeat:{value:0},breeze:{value:0},flag:{value:null},night:{value:0},party:{value:0},neon:{value:1},tiles:{value:mosaic()},
     gravelCover:{value:new T.Vector4(-100,0,1,0)},
+    surfaceView:{value:new T.Vector4(0,0,0,0)},
     poolInverse:{value:new T.Matrix4()},
     poolVisible:{value:true},
     table:{value:lookup(meta.materials)},lm:slots[0],panos:slots[1],
@@ -252,7 +259,7 @@ async function buildHouse(scene,meta,boxes,slots,gardenMaps,report){
   for await (const [id,c,bytes] of readChunks(meta)) {
     if(!c.count)continue
     // Handmade replacements share the original door IDs and moving passes.
-    if(c.leaf==='bathB'||c.leaf==='bathA'||c.leaf==='library'||c.leaf==='annex'||c.leaf==='front'||c.leaf==='storage'){
+    if(c.leaf==='side'||c.leaf==='left'||c.leaf==='right'||c.leaf==='bathB'||c.leaf==='bathA'||c.leaf==='library'||c.leaf==='annex'||c.leaf==='front'||c.leaf==='storage'){
       pos+=c.v+c.i+(c.mask||0)
       continue
     }
@@ -283,31 +290,17 @@ async function buildHouse(scene,meta,boxes,slots,gardenMaps,report){
       }
     }
     arrangePatioPoufs(c,hi,short.array)
-    // The two planters beside the drain share the wall's batch and its motion LOD.
-    // Slide each pot, soil and crown together to flank the grill.
-    if(c.lo[0]<5.35&&hi[0]>6.1&&c.lo[1]<16&&hi[1]>18.23&&hi[2]>2.48&&c.lo[2]<1.38){
-      const v=short.array
-      for(let i=0;i<v.length;i+=10){
-        const id=v[i+3]
-        if(id!==137&&id!==138&&id!==151&&(id<59||id>71))continue
-        const x=c.lo[0]+c.size[0]*v[i]/65535,y=c.lo[1]+c.size[1]*v[i+1]/65535
-        const z=c.lo[2]+c.size[2]*v[i+2]/65535
-        if(z<1.36||z>2.95)continue
-        const left=x>5.30&&x<5.901&&y>17.275&&y<17.87&&Math.hypot(x-5.62,y-17.57)<.292
-        const right=x>5.44&&x<6.085&&y>16.62&&y<17.275
-        if(!left&&!right)continue
-        if(left)v[i]-=Math.round(.125*65535/c.size[0])
-        v[i+1]+=Math.round((left?.398:-.954)*65535/c.size[1])
-      }
-    }
+    fitReception(c,hi,short.array)
+    fitGarageWindow(c,hi,short.array)
+    const patioFilter=refitYard(c,hi,short.array)
     fitBedroomFurniture(c,hi,short.array)
     clearCloth(c,short.array)
     const stairFilter=openLanding(c,hi,short.array)
     const chairFilter=chairs.detach(id,c,short.array,index)
     const opaque=usesGardenMaps(c)?garden:materials[0]
     const partsFilter=detachFurniture(id,c,index,scene,clusters,c.glass?materials[1]:opaque,g)
-    const filters=[refitEntrance(c,hi,short.array),clearArchive(c,hi,short.array),clearDepot(c,hi,short.array),clearBathrooms(c,hi,short.array),
-      clearPantry(c,hi,short.array),stairFilter,chairFilter,partsFilter].filter(Boolean)
+    const filters=[patioFilter,refitDoors(c,hi,short.array),refitEntrance(c,hi,short.array),clearArchive(c,hi,short.array),clearDepot(c,hi,short.array),clearBathrooms(c,hi,short.array),
+      clearPantry(c,hi,short.array),stairFilter,chairFilter,partsFilter,wallOpenings(c,hi,short)].filter(Boolean)
     const filter=filters.length>1?ix=>filters.reduce((indices,apply)=>apply(indices),ix):filters[0]
     if(filter)index=filter(index)
     if(!index.length)continue
@@ -320,6 +313,7 @@ async function buildHouse(scene,meta,boxes,slots,gardenMaps,report){
       side:T.DoubleSide,vertexShader:vertex,fragmentShader:surface
     }):c.glass?materials[1]:variants[surfaceProfile(c,short.array,meta.materials)]??opaque
     const m=new T.Mesh(g,material)
+    if(import.meta.env?.MODE==='director')m.userData.houseChunk=id
     if(c.event)m.userData.garden='event'
     if(c.leaf==='cupboard'){
       c.lo[1]+=cupboardDepth

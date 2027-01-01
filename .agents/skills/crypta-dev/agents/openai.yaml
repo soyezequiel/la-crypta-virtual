@@ -1,0 +1,7 @@
+interface:
+  display_name: "La Crypta · Desarrollo"
+  short_description: "Retomar CryptaWeb, revisar feedbacks y probar en Quest"
+  default_prompt: "Usá $crypta-dev para retomar La Crypta y mostrarme qué queda por verificar."
+
+policy:
+  allow_implicit_invocation: true

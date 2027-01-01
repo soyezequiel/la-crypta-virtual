@@ -10,15 +10,16 @@ import {chairAim,topChair,stackSlot} from './chairs.js'
 
 export function bottleControls(home,walker,sound,wake,cafe,objects){
  const items=home.bottles,{camera,doors}=walker,nearby=surroundings(objects,doors)
+ home.pourSurfaces=objects
  const chairs=home.chairs,props=[...items,...chairs],cup=cafe.body,containers=[...props,cup]
  doors.chairs=chairs
  const fragile=items.filter(b=>b.parts)
  const withDebris=containers.concat(...fragile.map(b=>b.parts))
  const bodies=()=>fragile.some(b=>b.mode==='broken')?withDebris:containers
- const wrist=grip(walker,nearby,impact)
+ let wrist=grip(walker,nearby,impact),secondary
  const feedback=propFeedback(sound)
  const movingProps=items.filter(b=>b.onMotion)
- const foods=items.filter(b=>b.food||b.drink)
+ const foods=items.filter(b=>b.food||b.drink||b.rattle)
  for(const b of foods)b.sound=sound
  collider(cup)
  cup.strike=(body,speed,p,n)=>home.strikeProp?.(body,speed,p,n)
@@ -58,22 +59,22 @@ export function bottleControls(home,walker,sound,wake,cafe,objects){
  const [pick,toss,place,drop,inspect,help,reach,restore]=ui.children
  let held,target,lit,shardDelay=0,charge,warning='',until=0
  const carrying=()=>held||(cafe.state==='held'?cup:null)
- const power=()=>charge?T.MathUtils.clamp((performance.now()-charge.start)/950,0,1):0
+ const power=()=>charge&&!charge.spray?T.MathUtils.clamp((performance.now()-charge.start)/950,0,1):0
  function cancel(){
    charge=null;warning='';wrist.cancel();wake()
  }
  function beginCharge(source){
    const b=carrying()
    if(!b||wrist.placing)return false
-   if(!charge)charge={source,b,start:performance.now()}
+   if(!charge)charge={source,b,spray:b.hanger&&source==='mouse',start:performance.now()}
    wake()
    return true
  }
  function finishCharge(source){
    if(charge?.source!==source)return false
-   const b=charge.b,force=power()
+   const {b,spray}=charge,force=power()
    charge=null
-   if(b===carrying())release('throw',force)
+   if(!spray&&b===carrying())release('throw',force)
    return true
  }
  function setInspection(on){
@@ -99,6 +100,10 @@ export function bottleControls(home,walker,sound,wake,cafe,objects){
    b.strike=(body,speed,p,n)=>home.strikeProp?.(body,speed,p,n)
    b.surface??=b.name==='Termo'?'metal':b.r>.1?'plastic':'glass'
    b.mounted=home.taps.some(s=>s.tank===b)
+ }
+ for(const b of withDebris)if(b.floatRatio&&home.laundry){
+   b.buoyancy=home.laundry.buoyancy
+   home.laundry.floaters.push(b)
  }
  function freeHand(){
    const state=cafe.state
@@ -136,8 +141,8 @@ export function bottleControls(home,walker,sound,wake,cafe,objects){
    walker.sit(b,b.place??chairs.indexOf(b))
    return true
  }
- function aim(event,contactOnly=false,trace){
-   if(held||!freeHand()){
+ function aim(event,contactOnly=false,trace,offHand=false){
+   if(held&&!offHand||!freeHand()){
      if(trace)trace.reason='hand-busy'
      return
    }
@@ -151,9 +156,13 @@ export function bottleControls(home,walker,sound,wake,cafe,objects){
      ready=true
    }
    for(const b of items){
-     if(b.mode==='broken'||!b.group.visible||b.covered?.())continue
+     if(b.mode==='broken'||b.mode==='held'||!b.group.visible||b.covered?.()||
+        home.laundry?.covered(b.group.position)||offHand&&!b.handheld)continue
      const p=b.group.position,d2=p.distanceToSquared(camera.position)
      if(d2>(event?.ray?4.2:2.25)**2||d2<.08**2)continue
+     // The contact solver keeps the palm outside glass. Preserve the
+     // object it actually touched, including the usual visibility checks.
+     if(event?.vessel===b){best=b;score=-2;break}
      prepare()
      const dist=Math.sqrt(d2)
      // A small amount of aim assistance on the neck and the cap, without
@@ -170,12 +179,15 @@ export function bottleControls(home,walker,sound,wake,cafe,objects){
        if(contactOnly)continue
        const d=ray.ray.distanceToPoint(point)
        if(d>r+extra)continue
-       const value=dist-r+Math.max(0,d-r)*6+d*.35
+       // Rows of tumblers and bottles are often closer than the aim assist
+       // margin. Prefer a centre hit to grazing the neighbour's rim.
+       const row=b.carrier||b.crate||b.neck&&p.z<1.5
+       const value=dist-r+Math.max(0,d-r)*6+(row?.19*d/r:d*.35)
        if(value<score){best=b;score=value}
      }
    }
    let seat
-   for(const b of chairs){
+   for(const b of offHand?[]:chairs){
      if(b.mode==='stored'||walker.seated?.body===b||b.group.position.distanceToSquared(camera.position)>2.65**2||controls.occupied?.(b))continue
      prepare()
      if(event?.position){
@@ -185,12 +197,12 @@ export function bottleControls(home,walker,sound,wake,cafe,objects){
          if(gap<.055&&gap-1<score&&visible(b)){score=gap-1;seat=b}
        }
      }
-     if(contactOnly)continue
+     if(contactOnly||event?.position)continue
      const distance=chairAim(ray.ray,b,event?.018:.025)
      if(distance<score&&distance<2.25){score=distance;seat=b}
    }
    if(seat){
-     if(score<0)return topChair(chairs,seat)
+     if(score<0)return event?.position&&topChair(chairs,seat)!==seat?undefined:seat
      ray.far=score
      if(!firstHit(ray,objects,true))return topChair(chairs,seat)
    }
@@ -200,7 +212,7 @@ export function bottleControls(home,walker,sound,wake,cafe,objects){
      if(trace)Object.assign(trace,{candidate:best.name,obstructed:!clear,reason:clear?'available':'occluded'})
      return clear?best:undefined
    }
-   if(contactOnly)return
+   if(contactOnly||offHand)return
    for(const s of home.taps){
      if(s.tank.mode==='home'&&s.tank.liquid.volume>=serving)continue
      if(camera.position.distanceToSquared(s.tap)>=1.9**2)continue
@@ -210,6 +222,8 @@ export function bottleControls(home,walker,sound,wake,cafe,objects){
  }
  function reset(b){
    if(b===held){cancel();held=null}
+   if(b===secondary?.body)secondary=null
+   b.carrier?.removeItem(b)
    if(b.stack){stackSlot(chairs,b);b.unstacking=false}
    b.reassemble?.()
    b.group.position.copy(b.home);b.group.quaternion.copy(b.rotation)
@@ -217,6 +231,7 @@ export function bottleControls(home,walker,sound,wake,cafe,objects){
    b.mode='home';b.velocity.setScalar(0);b.spin.setScalar(0)
    b.drink?.reset()
    b.roast?.reset()
+   b.onReset?.()
    if(b.type==='garden'&&home.party.value){b.mode='stored';b.group.visible=false}
    b.moving=true;b.area=null
    wake()
@@ -254,6 +269,7 @@ export function bottleControls(home,walker,sound,wake,cafe,objects){
      return 'consumed'
    }
    held=b;cancel()
+   b.onPick?.()
    b.dragDistance=0
    sound.enable()
    if(b.hanger&&b.mode==='home')sound.contact('pinRattle',b.group.position,.86)
@@ -262,6 +278,38 @@ export function bottleControls(home,walker,sound,wake,cafe,objects){
    wrist.begin(b)
    wake()
    return true
+ }
+ // Independent wrists keep their own grip offsets, even when the first
+ // hand lets go before the second. Use the normal release/throw path for both.
+ function takeSecond(hand,contactOnly,trace){
+   if(!held?.handheld||secondary||wrist.placing||hand===walker.xrGrip)return
+   const body=aim(hand,contactOnly,trace,true)
+   if(!body||controls.reserve&&!controls.reserve(body))return
+   const view=Object.create(walker)
+   view.xrGrip=hand
+   secondary={body,hand,wrist:grip(view,nearby,impact),feedback:propFeedback(sound),view}
+   body.onPick?.()
+   secondary.wrist.begin(body)
+   wake()
+   return body
+ }
+ function releaseHand(second,moving){
+   const keep=secondary
+   if(!keep)return
+   const primary={body:held,hand:walker.xrGrip,wrist}
+   const drop=second?keep:primary,stay=second?primary:keep
+   secondary=null
+   held=drop.body;wrist=drop.wrist;walker.xrGrip=drop.hand
+   release('release',0,moving?drop.hand:null)
+   // setDown can take several frames, but retaining the idle wrist would
+   // reserve a third object. Finish a gentle drop under gravity instead.
+   if(held){held.mode='free';held.quiet=0;controls.released?.(held,false)}
+   held=stay.body;walker.xrGrip=stay.hand
+   if(second)wrist=stay.wrist
+   else{
+     wrist=grip(walker,nearby,impact)
+     wrist.begin(held,false,true)
+   }
  }
  function release(action,force=0,motion){
    const b=carrying()
@@ -275,6 +323,20 @@ export function bottleControls(home,walker,sound,wake,cafe,objects){
    if(wrist.placing&&action==='interact')return true
    cancel()
    if(b===cup&&action==='return')return cafe.act('return')
+   if(['interact','place','release','drop'].includes(action)&&(!motion||motion.velocity.length()<1.65)){
+     const cursor=action==='interact'||action==='place'
+     if(cursor)aimRay(ray,camera,walker.xrPointer)
+     const aim=cursor?ray.ray:null
+     const distance=r=>aim?aim.distanceSqToPoint(r.group.position):r.group.position.distanceToSquared(b.group.position)
+     if(home.putAway?.(b,aim,camera.position)||b.handheld&&home.racks
+       ?.filter(r=>!r.covered?.()&&r.group.position.distanceToSquared(camera.position)<3.8)
+       .sort((a,c)=>distance(a)-distance(c)).some(r=>r.store(b,aim))){
+       held=null
+       sound.contact('switch',b.group.position,.26)
+       wake()
+       return true
+     }
+   }
    if((b.hanger||b.mounted)&&['interact','place','release','drop'].includes(action)){
      const radius=b.hanger?.29:.34
      const near=b.group.position.distanceTo(b.home)<radius
@@ -351,6 +413,7 @@ export function bottleControls(home,walker,sound,wake,cafe,objects){
  }
  reach.firstElementChild.oninput=e=>{wrist.extension=+e.target.value/100;wake()}
  function impact(b,speed){
+   if(import.meta.env?.MODE==='director')walker.onDirectorImpact?.(b,speed)
    if(b.chair){
      sound.contact(b.surface==='metal'?'chairMetal':'chairWood',b.group.position,Math.min(1,speed*.27))
      return
@@ -369,7 +432,11 @@ export function bottleControls(home,walker,sound,wake,cafe,objects){
    if(modal&&charge)cancel()
    const list=bodies()
    feedback(carrying(),walker,dt)
-   for(const b of movingProps)b.onMotion(dt,b,walker)
+   if(secondary){
+     secondary.feedback(secondary.body,secondary.view,dt)
+     changing=secondary.wrist.move(secondary.body,dt,list)||changing
+   }
+   for(const b of movingProps)if(!b.crate&&b.onMotion(dt,b,b===secondary?.body?secondary.view:walker))changing=true
    if(held){
      const placing=wrist.placing
      changing=wrist.move(held,dt,list,power())||changing
@@ -388,11 +455,14 @@ export function bottleControls(home,walker,sound,wake,cafe,objects){
        controls.released?.(falling,false)
      }else if(held.mode==='rest'){
        if(held.candle)sound.contact('candleGlass',held.group.position,.13)
+       else if(held.rattle==='coffeeBeans')sound.contact('bagSet',held.group.position,.43)
        else if(held.mug)sound.coffee('put',held.group.position,'solid',held.drink.level)
        else sound.coffee('impact',held.group.position,held.surface)
        held.moving=true;held=null;cancel()
      }else if(placing&&!wrist.placing)warn('No hay paso libre para apoyarlo')
    }
+   for(const rack of home.racks??[])rack.onMotion()
+   let budget=2-Number(!!held?.liquid?.settle)-Number(!!secondary?.body.liquid?.settle)
    for(const b of list){
      const flying=b.mode==='free'&&!controls.flights?.active(b)
      if(flying){
@@ -404,9 +474,12 @@ export function bottleControls(home,walker,sound,wake,cafe,objects){
          else reset(b)
        }
      }
-     const moving=b===held&&changing
+     const moving=(b===held||b===secondary?.body)&&changing
      if(flying||moving||b.moving||b.draw||b.pump){
-       b.moving=b.liquid?.update(dt,b.group.quaternion,b.velocity,b.pump,b.draw)
+       if(b.liquid?.settle&&b!==held&&b!==secondary?.body&&budget--<=0){
+         b.liquid.settle(b.group.quaternion,b.draw,b.mode!=='free'&&!b.carrier)
+         b.moving=false
+       }else b.moving=b.liquid?.update(dt,b.group.quaternion,b.velocity,b.pump,b.draw)
        b.draw=0
        changing=true
      }
@@ -437,8 +510,8 @@ export function bottleControls(home,walker,sound,wake,cafe,objects){
    if(warning&&performance.now()>until)warning=''
    ui.toggleAttribute('hidden',modal||!current&&!target&&!repair)
    reticle.toggleAttribute('hidden',modal||!active)
-   reticle.classList.toggle('charging',!!charge)
-   hud.classList.toggle('charging',active&&!!charge)
+   reticle.classList.toggle('charging',!!charge&&!charge.spray)
+   hud.classList.toggle('charging',active&&!!charge&&!charge.spray)
    const amount=power()
    reticle.classList.toggle('full',amount===1)
    if(charge)reticle.style.setProperty('--power',amount*360+'deg')
@@ -459,7 +532,7 @@ export function bottleControls(home,walker,sound,wake,cafe,objects){
      restore.toggleAttribute('hidden',!current&&!repair)
      reach.toggleAttribute('hidden',!current||!wrist.inspecting)
      if(current){
-       const label=contextual?'Mantené clic':current===cup?'Clic':'F'
+       const label=contextual&&!current.hanger?'Mantené clic':current===cup?'Clic':'F'
        if(toss.firstChild.textContent!==label)toss.firstChild.textContent=label
        if(inspect.getAttribute('aria-pressed')!==String(wrist.inspecting)){
          inspect.setAttribute('aria-pressed',String(wrist.inspecting))
@@ -467,6 +540,7 @@ export function bottleControls(home,walker,sound,wake,cafe,objects){
        }
        if(wrist.inspecting)reach.firstElementChild.value=Math.round(wrist.extension*100)
        const hint=warning||(wrist.placing?'Apoyando…':
+         current.hanger&&contextual?'Mantené clic para descargar polvo':
          current.unstacking?'Retrocedé para sacar la silla':
          contextual&&wrist.inspecting?'Mové para girar · Rueda para acercar':
          current.chair?'Mirá hacia arriba para levantar la silla':'')
@@ -497,8 +571,9 @@ export function bottleControls(home,walker,sound,wake,cafe,objects){
    }
    return false
  }
- const controls={transfer,items,chairs,update,use,aim,pickTarget,release,beginCharge,finishCharge,cancel,setInspection,rotate,zoom,
+ const controls={transfer,takeSecond,releaseHand,items,chairs,update,use,aim,pickTarget,release,beginCharge,finishCharge,cancel,setInspection,rotate,zoom,
    nearby,impact,containers,seatTarget,toggleSeat,buttons:{sit,pick,toss,place,inspect,drop,restore},
+   get spraying(){return charge?.spray&&charge.b===held},
    get chargeSource(){return charge?.source},
    reset,take,disown(){held=null;cancel()},
    get carrying(){return carrying()},get inspecting(){return wrist.inspecting},

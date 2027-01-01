@@ -1,3 +1,4 @@
+import {fireSource} from '../extinguisher.js'
 import {bars,roast,steam} from './roast.js'
 import {portable} from '../loose-props.js'
 import {aimRay} from '../interactions/ray.js'
@@ -65,7 +66,7 @@ function searedSurface(ctx){
   }
 }
 
-function cuts(scene,home,make,lid){
+function cuts(scene,home,make,lid,burner){
   const p=(x,y,z)=>[x-.162,y-.118,z+.036]
   const crust=canvas(256,256,searedSurface)
   const food=[]
@@ -75,13 +76,21 @@ function cuts(scene,home,make,lid){
     const slot=new Vector3(origin[0]+y,origin[1]-x,origin[2]+z)
     const world=[slot.x,slot.y,origin[2]+bars.z+bars.r+shape[0][1]+.0004]
     const b=portable(scene,home,kit,name,world,yaw,.05,.115,name==='Bife'?.24:.12,'food',
-      {shape,slot,food:true,bounce:.035,friction:.78,drag:6.4,spinDrag:8,stepLimit:.01})
+      {shape,slot,food:true,stable:true,bounce:.035,friction:.78,drag:22,spinDrag:36,stepLimit:.01})
+    // Soft cuts span neighbouring bars. Resolve the upper contact against
+    // their common tangent instead of rolling each sphere into a gap.
+    b.grateDepth=(point,r)=>{
+      const along=origin[1]-point.y-bars.first
+      if(Math.abs(point.x-origin[0])>bars.half||along<0||along>bars.pitch*(bars.count-1))return 0
+      const dz=point.z-origin[2]-bars.z
+      return dz>bars.r?r+bars.r-dz:0
+    }
     b.covered=()=>{
       const p=b.group.position
       return lid.rotation.x>-.65&&Math.abs(p.x-origin[0])<.24&&
         Math.abs(p.y-origin[1]-.14)<.42&&Math.abs(p.z-origin[2]-1)<.064
     }
-    b.roast=roast(b,origin)
+    b.roast=roast(b,origin,burner)
     food.push(b)
   }
   for(let i=0;i<3;i++){
@@ -177,7 +186,7 @@ function grate({box,rod,oval}){
   for(let i=0;i<110;i++){
     const x=-.53+rand()*.77,y=rand()*.38-.18
     const color=[0x393737,0x211916,0x9a3a15,0xd25519,0x4b3e34][i%5]
-    oval([x,y,.89+rand()*.018],[.027+rand()*.022,.034,.021],color,0,rand(),6)
+    oval([x,y,.89+rand()*.018],[.027+rand()*.022,.034,.021],color,25,rand(),6)
   }
   for(const y of [-.232,.233])box([-.144,y,.961],[.843,.023,.025],trim,.002)
   for(let i=0;i<bars.count;i++){
@@ -228,7 +237,9 @@ export function grill(scene,home,doors){
   chassis(frame)
   grate(frame)
   const display=canvas(1280,120,ctx=>apron(ctx))
+  display.userData.screenId=6
   frame.add(new PlaneGeometry(1.125,.1055).rotateX(Math.PI/2),[0,-.277,.665],0xffffff,0,display)
+  const first=home.clusters.length
   frame.build()
   const lid=new Group()
   lid.position.set(origin[0]+hinge[1],origin[1],origin[2]+hinge[2])
@@ -239,15 +250,21 @@ export function grill(scene,home,doors){
   cover.build(lid)
   scene.add(lid)
   doors.addBarrier([origin[0],origin[1]-.41,1.98],[origin[0],origin[1]+.41,1.98],.29)
-  for(const [x,y] of [[5.495,17.968],[5.77,16.02]])doors.addBarrier([x,y,1.59],[x,y,1.59],.19)
-  return {display,lid,cook:cuts(scene,home,make,lid)}
+  const coals=new Vector3(origin[0],origin[1]+.14,origin[2]+.90)
+  const material=home.clusters[first].m.material
+  material.defines.GRILL=1
+  const hot=material.uniforms.grillLit={value:true}
+  const burner=fireSource(home,'grill',coals,[-.23,-.41,-.023],[.23,.41,.091],
+    value=>{hot.value=value},()=>lid.rotation.x<-.65)
+  return {display,lid,burner,cook:cuts(scene,home,make,lid,burner)}
 }
 
-export function asadoBoard(walker,{display,lid,cook},changed){
+export function asadoBoard(walker,{display,lid,cook,burner},changed){
   const {camera}=walker
   const ray=new Raycaster(),local=new Ray(),impact=new Vector3()
   const inverse=new Matrix4(),floor={floor:origin[2]}
   const front=new Box3().setFromCenterAndSize(new Vector3(...origin).add(new Vector3(0,0,.58)),new Vector3(.6,1.23,.8))
+  const emberHit=new Vector3(),grateBox=burner.bounds.clone().translate(burner.point)
   const cover=new Box3(new Vector3(-.615,-.65,0),new Vector3(.294,.002,.172))
   let active=false,started=false,raised=false,progress=0
   function target(pointer){
@@ -260,9 +277,14 @@ export function asadoBoard(walker,{display,lid,cook},changed){
     local.copy(ray.ray).applyMatrix4(inverse.copy(lid.matrixWorld).invert())
     const lidHit=local.intersectBox(cover,impact)
     if(lidHit)impact.applyMatrix4(lid.matrixWorld)
-    else if(!ray.ray.intersectBox(front,impact))return false
+    let part=lidHit?'lid':'asados'
+    if(!burner.lit&&burner.accessible()&&ray.ray.intersectBox(grateBox,emberHit)&&
+        (!lidHit||emberHit.distanceToSquared(ray.ray.origin)<impact.distanceToSquared(ray.ray.origin))){
+      impact.copy(emberHit)
+      part='coals'
+    }else if(!lidHit&&!ray.ray.intersectBox(front,impact))return false
     if(eye.distanceToSquared(impact)>9||!walker.doors.visible(floor,eye.x,eye.y,impact.x-eye.x,impact.y-eye.y))return false
-    return lidHit?'lid':'asados'
+    return part
   }
   function open(resume){
     if(active)return
@@ -292,6 +314,7 @@ export function asadoBoard(walker,{display,lid,cook},changed){
   }
   function follow(){
     started=true
+    if(import.meta.env?.MODE==='director')return
     import('./feed.js').then(({feed})=>{
       const life=new AbortController()
       window.addEventListener('pagehide',event=>{if(!event.persisted)life.abort()},{once:true})
@@ -320,7 +343,7 @@ export function asadoBoard(walker,{display,lid,cook},changed){
     }
   }
   function update(delta){
-    const cooking=cook(delta,lid.rotation.x<-.1,camera.position)
+    const cooking=cook(delta,burner.lit&&lid.rotation.x<-.1,camera.position)
     if(dragging)return true
     if(!started&&camera.position.distanceToSquared(lid.position)<49)follow()
     if(progress===Number(raised))return cooking
@@ -329,6 +352,11 @@ export function asadoBoard(walker,{display,lid,cook},changed){
     return true
   }
   return {open,target,update,grab,
+    relight(){
+      if(!burner.accessible()||!burner.set(true))return false
+      changed()
+      return true
+    },
     toggle(){raised=!raised;changed()},
     get lidLabel(){return raised?'Cerrar la tapa':'Abrir la tapa'},
     get active(){return active}}

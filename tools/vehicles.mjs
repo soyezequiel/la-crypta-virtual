@@ -18,7 +18,7 @@ for(const name of fleet){
 }
 execFileSync(process.env.BLENDER||'blender',['-b','--factory-startup','--python-exit-code','1','-P','tools/vehicle-meshes.py'],{stdio:'inherit'})
 await Promise.all([encoder.ready,simplifier.ready])
-const records=[],blobs=[]
+const records=[],blobs=[],panels={}
 for(const name of fleet){
   const file=cache+'/'+name
   const data=fs.readFileSync(file+'.vertices'),count=data.length/16
@@ -27,6 +27,33 @@ for(const name of fleet){
     return new Uint32Array(buffer.buffer,buffer.byteOffset,buffer.length/4)
   }
   const body=readIndices('.body'),glass=readIndices('.glass')
+  const sections=panels[name]=JSON.parse(fs.readFileSync(file+'.panels'))
+  if(name==='generic_hatchback_2011'){
+    // In this asset revision the painted rear door skins are part of Body,
+    // separate from the moving handles, glazing and interior door cards.
+    // These are triangle ranges, ending before the fixed roof and pillars.
+    function skin(door,ranges){
+      for(const [a,b] of ranges){
+        for(let i=3*a;i<3*b;i++)if(data[body[i]*16+15]!==1)throw Error('Unexpected door paint in '+name)
+        sections[door][0].push([3*a,3*b])
+      }
+    }
+    skin('Door_Left_1',[[97,102],[105,110],[478,542],[552,594],[618,630],[1784,1787]])
+    skin('Door_Right_1',[[150,155],[158,163],[1228,1292],[1302,1344],[1368,1380],[1787,1790]])
+    // The inner window seals belong to Interior_Static in the same file.
+    for(const [door,a,b] of [['Door_Left_1',8292,8297],['Door_Right_1',8303,8308],
+      // Leave the A-pillar triangles between the two front seal strips fixed.
+      ['Door_Left_0',9173,9177],['Door_Left_0',9179,9181],
+      ['Door_Right_0',9225,9229],['Door_Right_0',9231,9233],
+      ['Door_Left_1',9181,9211],['Door_Right_1',9233,9263]]){
+      const interior=sections.Interior_Static[0]
+      const i=interior.findIndex(([from,to])=>from<=3*a&&to>=3*b)
+      if(i<0)throw Error('Unexpected window trim in '+name)
+      const [from,to]=interior[i]
+      interior.splice(i,1,...[[from,3*a],[3*b,to]].filter(([start,end])=>start<end))
+      sections[door][0].push([3*a,3*b])
+    }
+  }
   const positions=new Float32Array(3*count)
   for(let i=0;i<count;i++)for(let j=0;j<3;j++)positions[i*3+j]=data.readInt16LE(i*16+j*2)/8192
   // Keep seams between materials and hard normals intact at viewing distance.
@@ -43,5 +70,4 @@ const header=Buffer.from(JSON.stringify(records)),length=Buffer.alloc(4)
 length.writeUInt32LE(header.length)
 fs.writeFileSync('public/fleet.bin',Buffer.concat([length,header,...blobs]))
 // Index ranges refer to the evaluated mesh, including the mirror and glazing.
-fs.writeFileSync('src/vehicle-panels.json',JSON.stringify(Object.fromEntries(fleet.map(name=>
-  [name,JSON.parse(fs.readFileSync(cache+'/'+name+'.panels'))])))+'\n')
+fs.writeFileSync('src/vehicle-panels.json',JSON.stringify(panels)+'\n')

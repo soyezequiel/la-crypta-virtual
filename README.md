@@ -254,7 +254,9 @@ La simulación aproxima la superficie con ondas de gravedad y tensión superfici
 
 ## Acústica
 
-Cuando el escenario esté visible, elegí **Escenario del jardín**, apuntá a la tarima y usá E, clic o toque para iniciar o detener [la pieza original](review/Escenario.wav). Dura unos 40 segundos y termina en silencio. Podés alejarte hacia la casa para escuchar la atenuación y el filtrado de las puertas. Reproducir la intro de la laptop apaga la música del escenario. Iniciar la del escenario pausa el video. El control **Música** regula las piezas nuevas y es independiente de **Ambiente** y de la laptop.
+Para escuchar música en el garage, elegí **Música del garage** y entrá a **Explorar**. Apuntá a los botones de la pantalla y usá E, clic o el gatillo. La barra permite saltar a otra parte de la pista. El sonido sale de la notebook y atraviesa puertas y pisos. La [lista de pistas](Música/README.md) se arma al compilar y se puede servir con el resto de los archivos estáticos.
+
+Cuando el escenario esté visible, elegí **Escenario del jardín**, apuntá a la tarima y usá E, clic o toque para iniciar o detener [la pieza original](review/Escenario.wav). Dura unos 40 segundos y termina en silencio. Podés alejarte hacia la casa para escuchar la atenuación y el filtrado de las puertas. Reproducir la intro de la laptop apaga la música del escenario. Iniciar la del escenario pausa el video. El control **Música** regula las piezas nuevas y es independiente de **Ambiente** y del video de la laptop del estudio.
 
 De noche, al explorar el jardín, después de nueve segundos de quietud aparece una armonía breve. Se extingue al caminar y no se repite mientras sigas quieto. El Obelisco de mesa al encenderse y la moneda al sostener la mirada de cerca tienen motivos propios que suenan una vez por visita. Los descansos del viento y los cantos permiten escuchar el tránsito, el fuego y los pasos.
 

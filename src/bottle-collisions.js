@@ -150,6 +150,7 @@ export function advance(b,dt,nearby,items,impact,drive,onContact){
  for(let j=0;j<steps;j++){
    if(drive)drive.step(b,step)
    else v.z-=9.81*step
+   const floating=!drive&&b.buoyancy?.(b,step)
    p.addScaledVector(v,step)
    const angular=spin.length()
    if(angular>0)group.quaternion.premultiply(rotation.setFromAxisAngle(axis.copy(spin).normalize(),angular*step)).normalize()
@@ -181,6 +182,14 @@ export function advance(b,dt,nearby,items,impact,drive,onContact){
          normal.subVectors(point,closest).divideScalar(dist)
        }
      }
+     if(b.grateDepth){
+       const support=b.grateDepth(point,r)
+       if(support>0&&support>=depth-1e-6){
+         depth=support
+         normal.set(0,0,1)
+         surface='metal'
+       }
+     }
      if(depth>0){
        arm.subVectors(point,p).addScaledVector(normal,-r)
        const speed=contact(b,arm,normal,depth)
@@ -195,8 +204,8 @@ export function advance(b,dt,nearby,items,impact,drive,onContact){
      }
    }
    for(const other of items){
-     if(other===b||other.mode==='held'||other.mode==='remote'||other.mode==='broken'||other.mode==='stored'||other.stowed&&other.mode==='home'||b.fragment&&other.fragment)continue
-     const reach=b.food||other.food||b.chair||other.chair||b.figurine||other.figurine?
+     if(other===b||other.carrier||other===b.carrier||other.mode==='held'||other.mode==='remote'||other.mode==='broken'||other.mode==='stored'||other.stowed&&other.mode==='home'||b.fragment&&other.fragment)continue
+     const reach=b.food||other.food||b.chair||other.chair||b.crate||other.crate||b.figurine||other.figurine?
        radius+(other.contactRadius??other.h*.5+other.r):(b.h+other.h)*.58
      if(p.distanceToSquared(other.group.position)>reach*reach)continue
      if(b.unstacking&&other.stack===b.stack&&other.mode==='home')continue
@@ -208,7 +217,10 @@ export function advance(b,dt,nearby,items,impact,drive,onContact){
          if(d<r+or&&d>1e-6){
            normal.subVectors(point,otherPoint).divideScalar(d)
            arm.subVectors(point,p).addScaledVector(normal,-r)
-           const fixed=other.mode==='home'&&(other.mounted||other.stack)
+           // Settling meat must not repeatedly wake a neighbouring cut
+           // through submillimetre corrections. A real knock still moves it.
+           const fixed=other.mode==='home'&&(other.mounted||other.stack)||
+             b.food&&other.food&&!drive&&other.mode!=='free'&&v.lengthSq()<.016&&spin.lengthSq()<.45
            const speed=contact(b,arm,normal,r+or-d,fixed?null:other)
            if(speed>.45){
              b.onHit?.(drive?Math.min(speed,3):speed,other.surface,fixed?undefined:other)
@@ -224,14 +236,16 @@ export function advance(b,dt,nearby,items,impact,drive,onContact){
    }
    if(drive)continue
    if(grounded){
-     spin.multiplyScalar(Math.exp(-step*(b.spinDrag??5.4)))
-     v.multiplyScalar(Math.exp(-step*(b.drag??2.6)))
+     spin.multiplyScalar(Math.exp(-step*(b.spinDrag??(b.stable?13:5.4))))
+     v.multiplyScalar(Math.exp(-step*(b.drag??(b.stable?6.2:2.6))))
    }
    // Small fragments rock between adjacent support points. Measure their
    // rim speed so sub-millimetre contact corrections don't keep them awake.
-   const slow=b.fragment?v.lengthSq()+spin.lengthSq()*(b.h*.5)**2<.019:
+   const slow=b.stable?v.lengthSq()+spin.lengthSq()*Math.max(b.h*.5,b.r)**2<.009:
+     b.fragment?v.lengthSq()+spin.lengthSq()*(b.h*.5)**2<.019:
      v.lengthSq()<.006&&spin.lengthSq()<.26
-   b.quiet=grounded&&slow?b.quiet+step:0
+   if(b.stable)b.support=grounded?.026:Math.max(0,(b.support||0)-step)
+   b.quiet=(floating||grounded||b.stable&&b.support)&&slow?b.quiet+step:0
    if(b.quiet>.14){
      b.mode='rest'
      spin.setScalar(0);v.setScalar(0)

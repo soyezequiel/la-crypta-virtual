@@ -17,6 +17,20 @@ export function appendDetail(g,reduced){
   return {start:count,count:reduced.length}
 }
 
+// Retain every bend and endpoint. Only reduce the circular section when
+// the cable radius projects below one source pixel.
+export function cableDetail(g){
+  const {radialSegments:n,tubularSegments:length,radius}=g.parameters
+  const sides=[]
+  for(let j=0;j<length;j++){
+    for(let k=0;k<3;k++){
+      const a=j*(n+1)+Math.round(k*n/3),d=j*(n+1)+Math.round((k+1)*n/3)
+      sides.push(a,a+n+1,d,a+n+1,d+n+1,d)
+    }
+  }
+  return {...appendDetail(g,sides),radius,xrOnly:true}
+}
+
 export async function prepareFixtures(clusters,fixed){
   await MeshoptSimplifier.ready
   let last=performance.now()
@@ -33,11 +47,12 @@ export async function prepareFixtures(clusters,fixed){
     const indices=g.index?Uint32Array.from(g.index.array):Uint32Array.from({length:position.count},(_,i)=>i)
     // Rounded edges, rails and ornaments often contain thousands of triangles
     // within a few centimetres. Bound the error in metres and retain normals.
-    const [reduced]=MeshoptSimplifier.simplifyWithAttributes(indices,position.array,3,
+    const [reduced,error]=MeshoptSimplifier.simplifyWithAttributes(indices,position.array,3,
       normal.array,3,[.004,.004,.004],null,Math.floor(indices.length/15)*3,.005,
       ['ErrorAbsolute','Prune','Permissive'])
     if(!reduced.length||reduced.length>=indices.length*.8)continue
     item.fast=appendDetail(g,reduced)
+    item.fast.error=error
     g.setDrawRange(item.fast.start,item.fast.count)
     item.fast.ranges=fixtureRuns(m)
     g.setDrawRange(0,item.fast.start)

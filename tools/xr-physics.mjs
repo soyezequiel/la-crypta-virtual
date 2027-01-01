@@ -108,6 +108,67 @@ test('El taco exige avanzar hacia la blanca, respeta turnos y entrega un solo ti
   assert.equal(scene.children.length,0)
 })
 
+test('El guante sigue las falanges de ambas manos y tolera una oclusión breve',()=>{
+  for(const side of ['left','right']){
+    const sign=side==='left'?-1:1
+    const scene=new Scene(),hand=trackedHand(scene,side),mesh=scene.children[0]
+    const wrist={matrix:new Matrix4().elements},spaces=new Map([['wrist',wrist]])
+    const names=['index-finger','middle-finger','ring-finger','pinky-finger','thumb']
+    for(const [i,name] of names.entries()){
+      const joints=i===4?['metacarpal','phalanx-proximal','phalanx-distal','tip']:
+        ['phalanx-proximal','phalanx-intermediate','phalanx-distal','tip']
+      for(const [j,part] of joints.entries()){
+        const position=i===4?new Vector3(-sign*(.035+.01*j),-.01*j,-.04-.019*j):
+          new Vector3(sign*(i-1.5)*.021,-.004*j,-.092-.026*j)
+        spaces.set(name+'-'+part,{position})
+      }
+    }
+    const source={targetRaySpace:wrist,hand:spaces}
+    const frame={getPose:transform=>({transform}),getJointPose:transform=>({transform})}
+    const origin=new Matrix4().makeRotationX(Math.PI/2).setPosition(1,2,3)
+    const draw=t=>hand.update(frame,null,origin,source,t)
+    draw(0)
+    assert(hand.visible&&mesh.visible)
+    const matrices=mesh.material.uniforms.frames.value
+    assert(matrices.every(m=>sign*m.determinant()>0))
+    const tip=spaces.get('index-finger-tip')
+    const expected=tip.position.clone().applyMatrix4(origin)
+    assert(hand.indexTip.distanceTo(expected)<1e-6)
+    // The distal bone ends at the same point as the tactile probe.
+    assert(new Vector3(0,0,-83).applyMatrix4(matrices[3]).distanceTo(expected)<1e-6)
+    spaces.delete('index-finger-tip')
+    origin.elements[12]+=.01
+    draw(16)
+    expected.x+=.01
+    assert(hand.visible&&hand.indexTip.distanceTo(expected)<1e-6)
+    draw(120)
+    assert(!hand.visible&&!mesh.visible)
+    spaces.set('index-finger-tip',tip)
+    draw(136)
+    assert(hand.visible&&hand.velocity.length()===0)
+    hand.dispose()
+  }
+})
+
+test('Con el mando, el mismo tiempo de cierre da la misma pose a 36 y 72 Hz',()=>{
+  const pose=hz=>{
+    const hand=trackedHand(new Scene(),'right')
+    const origin=new Matrix4(),buttons=[{value:0},{value:0},{touched:false}]
+    const source={targetRaySpace:{matrix:origin.elements},gamepad:{buttons}}
+    const draw=t=>hand.update({getPose:transform=>({transform})},null,origin,source,t)
+    draw(0)
+    buttons[0].value=.8
+    buttons[1].value=1
+    buttons[2].touched=true
+    for(let i=1;i<=hz/18;i++)draw(i*1000/hz)
+    hand.dispose()
+    return hand
+  }
+  const a=pose(36),b=pose(72)
+  assert(a.indexTip.distanceTo(b.indexTip)<1e-6)
+  assert(a.thumbTip.distanceTo(b.thumbTip)<1e-6)
+})
+
 test('El guante queda delante de la pared y recupera la pose al retirar la mano',()=>{
   const scene=new Scene(),wall=new Mesh(new BoxGeometry(3,3,.04))
   wall.position.z=-.5

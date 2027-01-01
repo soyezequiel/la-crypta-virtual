@@ -72,6 +72,7 @@ export function flows(home,dt,sound){
     let flow=0
     for(const v of tap.valves)flow+=v.value
     if(flow===0){
+      if(tap.basin?.update(0,dt))changing=true
       if(stream.visible){stream.visible=false;changing=true}
       continue
     }
@@ -91,6 +92,10 @@ export function flows(home,dt,sound){
       const b=recipient,volume=b.liquid.volume
       b.liquid.volume+=flow*dt*.000078
       if(b.liquid.volume!==volume)b.moving=changing=true
+    }
+    if(tap.basin){
+      if(tap.basin.update(recipient?0:flow,dt))changing=true
+      bottom=Math.max(bottom,tap.basin.level)
     }
     const width=Math.sqrt(flow),height=Math.max(.001,outlet.z-bottom)
     if(stream.scale.x!==width||stream.scale.z!==height)changing=true

@@ -1,4 +1,5 @@
 import {Box3,BufferAttribute,DynamicDrawUsage,Vector3} from 'three'
+import {usesGardenMaps} from './surface-profile.js'
 
 // Read packed positions directly. Avoid routing millions of cell bounds
 // through a temporary Vector3 shared with other geometry formats.
@@ -15,10 +16,11 @@ export function includePosition({min,max},positions,i){
 // A single exported mesh can contain ivy on several walls, interleaved in
 // index order. Keep the vertex streams and triangle order. Only repack the
 // index spans when the set of visible cells actually changes.
-export function spatialIndex(position,index,start,count,chunk){
+export function spatialIndex(position,index,start,count,chunk,world){
   if(count<8192*3)return
   const cells=[],lookup=new Map(),ends=[],ids=[]
   const stride=chunk?10:3,unit=chunk?65535:1
+  const garden=!!chunk&&usesGardenMaps(chunk)
   const [sx,sy,sz]=chunk?chunk.size:[1,1,1]
   const scale=new Vector3(sx/unit,sy/unit,sz/unit)
   const origin=new Vector3().fromArray(chunk?chunk.lo:[0,0,0])
@@ -39,7 +41,7 @@ export function spatialIndex(position,index,start,count,chunk){
     }
     let cell=lookup.get(key)
     if(!cell){
-      cell={id:cells.length,first:ids.length,box:new Box3(),count:0,grass:false,path:false,flag:false,occlusionRevision:-1,blocker:false}
+      cell={id:cells.length,first:ids.length,box:new Box3(),count:0,grass:false,onlyGrass:garden,path:false,flag:false,occlusionRevision:-1,blocker:false}
       lookup.set(key,cell)
       cells.push(cell)
     }
@@ -56,6 +58,7 @@ export function spatialIndex(position,index,start,count,chunk){
         const id=position[off+3]
         if(id===2)cell.flag=true
         if(id>=29&&id<=36)cell.grass=true
+        else cell.onlyGrass=false
         if(id>=153&&id<=157)cell.path=true
       }
     }
@@ -66,6 +69,7 @@ export function spatialIndex(position,index,start,count,chunk){
     const b=cell.box
     b.min.multiply(scale).add(origin)
     b.max.multiply(scale).add(origin)
+    if(world)b.applyMatrix4(world).expandByScalar(.055)
     if(cell.flag)b.expandByVector(new Vector3(0,.3,.42))
     if(cell.grass){
       b.min.z=Math.min(b.min.z,1.341)
@@ -73,6 +77,7 @@ export function spatialIndex(position,index,start,count,chunk){
     }
     if(cell.path)b.min.z-=.009
     b.expandByScalar(.002)
+    cell.onlyGrass=cell.onlyGrass&&b.min.y>18.3
     cell.lo=b.min.toArray()
     cell.hi=b.max.toArray()
   }
@@ -133,12 +138,16 @@ export function filterIndices(plan,geometry,frustum,hidden,stereo=false){
   for(let j=0;j<(regions?regions.length:1);j++){
     const region=regions?.[j]
     const group=region?region.cells:cells
-    const outside=region&&(!frustum.intersectsBox(region.box)||hidden(region,region.lo,region.hi))
+    let clip
+    if(region&&frustum.regionMask)clip=frustum.regionMask(region.box)
+    const clipped=region&&(clip===undefined?!frustum.intersectsBox(region.box):clip<0)
+    const outside=region&&(clipped||hidden(region,region.lo,region.hi))
     if(outside&&region.empty)continue
     if(region)region.empty=outside
     for(let i=0;i<group.length;i++){
       const c=group[i]
-      const on=!outside&&frustum.intersectsBox(c.box)&&!hidden(c,c.lo,c.hi)?1:0
+      const inView=!outside&&(clip===0||(clip===undefined?frustum.intersectsBox(c.box):frustum.intersectsCell(c.box,clip)))
+      const on=inView&&!hidden(c,c.lo,c.hi)?1:0
       if(mask[c.id]!==on){
         firstChange=Math.min(firstChange,c.first)
         mask[c.id]=on

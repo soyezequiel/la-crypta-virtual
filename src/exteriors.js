@@ -73,11 +73,18 @@ export function outside({box,line,rod,add,barrier},slope){
  barrier([6.66,19.914,.98],[6.66,20.193,.98],.067)
  line([[4.01,-4.233,.906],[3.953,-4.233,.868],[3.9,-4.233,.945],[3.976,-4.233,.983],...rail,[7.37,-2.11,3.74]],.026,iron,0,100)
  // Sunken patio. Folded screen, iron grating and fence on the retaining wall.
- for(const y of [18.38,19.32,20.261])rod([6.515,y,1.4],[6.515,y,3.148],.022,iron)
- for(const z of [1.51,3.135])rod([6.515,18.38,z],[6.515,20.3,z],.021,iron)
- // The leaning panel and steel mesh are detailed in lower-court.
- for(let i=0;i<6;i++)rod([6.515,18.38+i*.055,1.5],[6.515,18.38+i*.055,3.14],.0023,iron,0,5)
- for(let i=1;i<30;i++)rod([6.515,18.38,1.5+i*.055],[6.515,18.712,1.5+i*.055],.0023,iron,0,5)
+ for(const y of [17.595,18.38,19.32,20.261])rod([6.515,y,1.4],[6.515,y,3.148],.022,iron)
+ for(const z of [1.51,3.135])rod([6.515,17.58,z],[6.515,20.3,z],.021,iron)
+ barrier([6.515,17.58,1.56],[6.515,20.285,1.56],.026)
+ // One continuous mesh uses the frame's centreline all the way to the wall.
+ for(let i=1;i<58;i++){
+   const y=17.595+i*(20.261-17.595)/58
+   rod([6.515,y,1.51],[6.515,y,3.135],.0023,iron,0,5)
+ }
+ for(let i=1;i<32;i++){
+   const z=1.51+i*(3.135-1.51)/32
+   rod([6.512,17.595,z],[6.512,20.261,z],.0023,iron,0,5)
+ }
  for(let i=0;i<=42;i++)rand()
  for(let j=0;j<200;j++){
    const p=rand()

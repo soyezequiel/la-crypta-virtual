@@ -6,9 +6,21 @@ import finish from './pieces.glsl?raw'
 // One switch per object, shared by its opaque, glass and decal materials.
 export function pickupLight(group){
  const focus={value:0}
- for(const {material} of group.children){
+ const thermal=group.userData.thermal=new T.Vector3()
+ if(group.userData.sharedPickup){group.userData.focus=focus;return focus}
+ for(const child of group.children){
+   const {material}=child
    if(material?.fragmentShader!==finish)continue
-   material.uniforms.pickupFocus=focus
+   if(child.userData.sharedPlanter){
+     child.onBeforeRender=()=>{
+       child.material.uniforms.pickupFocus=focus
+       child.material.uniforms.thermal.value=thermal
+       child.material.uniformsNeedUpdate=true
+     }
+   }else{
+     material.uniforms.pickupFocus=focus
+     material.uniforms.thermal.value=thermal
+   }
  }
  return focus
 }
@@ -71,6 +83,7 @@ export function fixture(scene,home,name,position,angle,probe,day,evening,shader=
      const material=new T.ShaderMaterial({
        transparent:clear,depthWrite:!clear,side:T.DoubleSide,
        uniforms:{art:{value:map},hasDecal:{value:!!map},pickupFocus:{value:0},jarGlass:{value:0},
+         thermal:{value:new T.Vector3()},
          bedroom:{value:bedroom},mural:{value:false},wideArt:{value:null},toWide:{value:new T.Matrix3()},
          dimensions:{value:new T.Vector2()},surface:{value:new T.Vector4()},agitation:{value:new T.Vector3()},
          day:{value:new T.Vector3(...day)},evening:{value:new T.Vector3(...evening)},
@@ -94,6 +107,10 @@ export function fixture(scene,home,name,position,angle,probe,day,evening,shader=
          }`,
        fragmentShader:shader
      })
+     if(map?.userData?.screenId){
+       material.defines={READABLE_DISPLAY:1}
+       material.uniforms.screenId={value:map.userData.screenId}
+     }
      const mesh=new T.Mesh(mergeGeometries(geos),material)
      mesh.name=name
      if(furniture)mesh.userData.furniture=furniture

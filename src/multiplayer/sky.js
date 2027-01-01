@@ -18,7 +18,7 @@ export function naturalNight(ms) {
 }
 export const skyAt=(override,ms)=>override && ms<override.until?override.night:naturalNight(ms)
 
-export function selector(game,change) {
+export function selector(game,change,timed=true) {
   const {camera,scene,home}=game
   const ray=new T.Raycaster()
   const material=new T.ShaderMaterial({
@@ -60,7 +60,7 @@ export function selector(game,change) {
       aimRay(ray,camera,event)
       if(ray.ray.distanceToPoint(plate.position)<.225)return this
     },
-    get label(){return home.night.value?'Hacer de día · 15 min':'Hacer de noche · 15 min'},
+    get label(){return (home.night.value?'Hacer de día':'Hacer de noche')+(timed?' · 15 min':'')},
     use:change,
     remove(){plate.removeFromParent();material.dispose();plate.geometry.dispose();mount.geometry.dispose()}
   }

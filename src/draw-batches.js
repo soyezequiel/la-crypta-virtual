@@ -8,7 +8,7 @@ function eligible({m,batchable,fast,ranges},scene){
   return batchable&&!fast&&!ranges&&!m.userData.furniture&&!m.userData.garden&&
     m.parent===scene&&!m.matrixAutoUpdate&&m.quaternion.w===1&&m.renderOrder===0&&
     p.isInterleavedBufferAttribute&&p.data.array instanceof Uint16Array&&
-    g.index&&g.index.count<1024&&g.index.count>0&&!g.groups.length&&
+    g.index&&g.index.count<3000&&g.index.count>0&&!g.groups.length&&
     p.data.stride===10&&g.drawRange.start===0&&g.drawRange.count>=g.index.count
 }
 

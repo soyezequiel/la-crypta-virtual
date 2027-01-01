@@ -177,6 +177,7 @@ export function poolBoard(scene,home,table,camera,invalidate){
     ctx.scale(.8,.8)
     draw(ctx)
   })
+  display.userData.screenId=5
   const plaque=document.createElement('canvas')
   plaque.width=display.image.width
   plaque.height=display.image.height

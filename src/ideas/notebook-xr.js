@@ -11,7 +11,7 @@ const keyboard=['1234567890','qwertyuiop','asdfghjklñ','zxcvbnm.,?','áéíóú
 const width=1200,height=900
 const planeWidth=.68,planeHeight=planeWidth*height/width
 
-// The book stays on the table while the reader turns or looks away.
+// The tablet starts over the table. Letting go pins it at the last pose.
 // Drafts belong to one account and one proposal, including across a cancelled signature.
 export function openNotebook({table,scene,camera,signal,drafts,close}){
   const lab=window.crypta.multiplayer,mode=lab?.ideaMode
@@ -23,6 +23,10 @@ export function openNotebook({table,scene,camera,signal,drafts,close}){
   const map=new T.CanvasTexture(canvas)
   map.colorSpace=T.SRGBColorSpace
   const panel=new T.Mesh(new T.PlaneGeometry(planeWidth,planeHeight),new WorldMaterial({map,toneMapped:false}))
+  const rim=new T.Mesh(new T.BoxGeometry(planeWidth+.028,planeHeight+.028,.022),new WorldMaterial({color:0x18312e}))
+  rim.position.z=-.012
+  panel.add(rim)
+  let holder
   const start=[...table.pose]
   const [x,y,,z]=start,angle=Math.atan2(camera.position.y-y,camera.position.x-x)
   panel.name='Ideas · Cuaderno'
@@ -189,7 +193,7 @@ export function openNotebook({table,scene,camera,signal,drafts,close}){
     ctx.fillRect(0,0,width,height)
     ctx.fillStyle=ink
     ctx.fillRect(0,0,width,96)
-    text('Mesa de ideas',36,48,49,paper)
+    text(holder?'Soltá para fijar':'Lateral para mover',36,48,42,paper,530)
     text(connection[sync],610,48,32,paper)
     button('Cerrar',942,14,224,68,close,gold)
     if(pending){
@@ -203,7 +207,7 @@ export function openNotebook({table,scene,camera,signal,drafts,close}){
     return Math.abs(point.x)<=planeWidth/2&&Math.abs(point.y)<=planeHeight/2
   }
   function target(hand){
-    if(!hand?.ray)return false
+    if(!hand?.ray||hand===holder)return false
     ray.copy(hand.ray).applyMatrix4(inverse)
     if(ray.origin.z<0||ray.direction.z>=-.001||-ray.origin.z/ray.direction.z>2.8)return false
     ray.at(-ray.origin.z/ray.direction.z,point)
@@ -221,7 +225,27 @@ export function openNotebook({table,scene,camera,signal,drafts,close}){
   }
   paint()
   return {panel,target,select:hand=>target(hand)&&click(),
+    grab(hand){
+      if(holder||!target(hand)&&!(Math.abs(point.copy(hand.position).applyMatrix4(inverse).z)<.095&&inside()))return
+      holder=hand
+      const side=hand.side==='left'?1:-1
+      const relative=hand.quaternion.clone().invert().multiply(panel.quaternion)
+      const offset=new T.Vector3(side*(planeWidth/2+.014),.024,-.016)
+      depths.delete(hand)
+      paint()
+      return {tablet:true,heldBody:{r:.017},move(){
+        if(signal.aborted)return
+        panel.quaternion.copy(hand.quaternion).multiply(relative)
+        panel.position.copy(offset).applyQuaternion(panel.quaternion).add(hand.position)
+        panel.updateWorldMatrix(true,false)
+        inverse.copy(panel.matrixWorld).invert()
+      },release(){
+        holder=null
+        if(!signal.aborted)paint()
+      }}
+    },
     touch(hand){
+      if(hand===holder)return false
       point.copy(hand.indexTip).applyMatrix4(inverse)
       const previous=depths.get(hand)
       depths.set(hand,point.z)
@@ -235,6 +259,8 @@ export function openNotebook({table,scene,camera,signal,drafts,close}){
         account&&account!==lab?.identity?.account)close()
     },
     dispose(){
+      rim.geometry.dispose()
+      rim.material.dispose()
       panel.removeFromParent()
       map.dispose()
       panel.geometry.dispose()

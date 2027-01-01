@@ -44,14 +44,14 @@ export function laptop(scene,{add,box,rod,bead},camera,sound){
   const picture={value:poster},isMovie={value:false}
   const screen=new T.Mesh(new T.PlaneGeometry(.462,.462*9/16).rotateX(Math.PI/2-tilt).rotateZ(-Math.PI/2),
     new T.ShaderMaterial({
-      uniforms:{picture,isMovie},
+      uniforms:{picture,isMovie,screenId:{value:4}},
       vertexShader:`varying vec2 st;varying vec3 n;
       void main(){st=uv;n=normalMatrix*normal;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-      fragmentShader:`uniform sampler2D picture;uniform bool isMovie;varying vec2 st;varying vec3 n;
+      fragmentShader:`uniform sampler2D picture;uniform bool isMovie;uniform float screenId;varying vec2 st;varying vec3 n;
       layout(location=1) out vec4 props;
       void main(){vec3 c=texture2D(picture,st).rgb;
         if(isMovie)c=pow(c,vec3(2.2));
-        gl_FragColor=vec4(c*1.32,1.);props=vec4(n,.56);}`
+        gl_FragColor=vec4(c*1.32,1.);props=vec4(n,screenId);}`
     }))
   screen.position.copy(center)
   scene.add(screen)

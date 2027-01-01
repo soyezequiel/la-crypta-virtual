@@ -140,13 +140,34 @@ try{
     const {panel}=await import('/src/xr/panel.js')
     let resets=0,global=0,enabled=false
     const multiplayer={admin:{canRestore:()=>enabled,act:async kind=>{if(kind==='objects')global++;return true}},xrAccess:{}}
-    const ui=panel({state:{microphone:mic},camera,walker:{yaw:0},multiplayer,resetLocal(){resets++}})
+    const metrics={report:()=>({appFPS:70,hz:72,ms:{cpu:{p95:6}},perEye:[900,900],world:[100,2000],reflections:[],scale:1})}
+    const ui=panel({state:{microphone:mic},camera,walker:{yaw:0},multiplayer,bottles:{},xrMetrics:metrics,resetLocal(){resets++}})
     ui.toggle()
     const click=i=>{
       ui.update()
       ui.update(pointAt(ui.overlay.children[0],(195+i%3*316)/1024-.5,.375-(215+Math.floor(i/3)*93)/1024))
-      ui.select()
+      return ui.select()
     }
+    const exposure=document.createElement('input')
+    exposure.id='exposure'
+    exposure.type='range'
+    exposure.min=-2;exposure.max=2;exposure.step=.1;exposure.value=0
+    document.body.append(exposure)
+    let inputs=0
+    exposure.oninput=()=>inputs++
+    click(6)
+    click(5)
+    check(inputs===1&&exposure.value==='0.1','Ajuste de exposición con el rayo')
+    const frozen=ui.freeze()
+    check(frozen.material.map.image!==ui.overlay.children[0].material.map.image,'Copia independiente del menú')
+    frozen.material.map.dispose();frozen.material.dispose()
+    click(1)
+    exposure.remove()
+    click(17)
+    click(1)
+    check(click(0)==='benchmark','Iniciar el recorrido desde rendimiento')
+    click(2)
+    click(2)
     click(16)
     check(!resets,'Confirmación local')
     click(0)
@@ -186,6 +207,19 @@ try{
       const book=openNotebook({table,scene,camera,drafts,signal:ac.signal,close(){ac.abort();book.dispose()}})
       receive(ideas,new Map(),'synced')
       const panel=scene.getObjectByName('Ideas · Cuaderno')
+      const hand=Object.assign(pointAt(panel,-.3,0),{position:new T.Vector3(0,0,2),side:'left',quaternion:new T.Quaternion()})
+      const grip=book.grab(hand)
+      check(grip?.tablet&&!book.target(hand),'La mano que sostiene no escribe')
+      grip.move()
+      const first=panel.position.clone()
+      hand.position.x+=.07
+      grip.move()
+      check(Math.abs(panel.position.x-first.x-.07)<1e-6,'La tablet sigue la mano')
+      grip.release()
+      const pinned=panel.position.clone()
+      hand.position.y+=.2
+      book.update()
+      check(panel.position.equals(pinned),'La tablet queda flotando')
       return async(x,y)=>{
         const finger=pointAt(panel,(x/1200-.5)*.68,(.5-y/900)*.51)
         check(book.target(finger)&&book.select(finger),'Botón del cuaderno')
@@ -251,7 +285,7 @@ try{
     pay.select(row)
     check(pay.xrStep==='idle','Cancelar')
     for(const row of [0,1,0])pay.select(row)
-    check(pay.xrStep==='confirm'&&pay.key(tip(0,.016,.003))===undefined&&!bills,'Sin QR hasta confirmar')
+    check(pay.xrStep==='confirm'&&pay.key(tip(0,.054,.003))===undefined&&pay.key(tip(0,.016,.003))===1&&!bills,'Sin QR hasta confirmar')
     pay.select(1)
     for(let i=0;i<50&&pay.xrStep==='wait';i++)await pause(50)
     check(bills===1&&pay.xrStep==='qr'&&!pay.active,'Factura simulada en la pantalla')

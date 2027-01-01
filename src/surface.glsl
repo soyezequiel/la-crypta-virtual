@@ -22,7 +22,9 @@ flat varying vec2 rot;
 varying vec3 worldP,worldN,detail;
 varying vec2 vAtlas,vWood;
 flat varying int mat;
+#ifndef XR_WORLD_COLOR_ONLY
 layout(location=1) out vec4 properties;
+#endif
 const float PI=3.14159265;
 int zone(vec3 p){
   if(p.y<.25)return 17;
@@ -69,16 +71,31 @@ float windowLight(vec3 p,vec3 n){
   if(any(greaterThan(abs(q.xy-.5),vec2(.49))))return 0.;
   float sum=0.;
   float spread=.00024+.00095*p.y;
+  // The spiral radius grows with sqrt(i). Keep the penumbra width with
+  // half as many taps in the headset.
+  #ifdef XR_WORLD_COLOR_ONLY
+  {
+  #else
+  if(surfaceView.w>0.){
+  #endif
+    for(int j=0;j<8;j++){
+      sum+=step(q.z-.00042,textureLod(windowDepth,q.xy+windowTaps[j]*(spread*1.414214),0.).r);
+    }
+    return sum/8.*smoothstep(.22,.46,p.y)*(1.-smoothstep(7.,9.,p.y));
+  }
+  #ifndef XR_WORLD_COLOR_ONLY
   #pragma unroll_loop_start
   for(int i=0;i<16;i++){
     sum+=step(q.z-.00042,textureLod(windowDepth,q.xy+windowTaps[i]*spread,0.).r);
   }
   #pragma unroll_loop_end
   return sum/16.*smoothstep(.22,.46,p.y)*(1.-smoothstep(7.,9.,p.y));
+  #endif
 }
 void main(){
   vec3 p=worldP, n=normalize(worldN)*(gl_FrontFacing?1.:-1.);
   vec3 V=normalize(cameraPosition-p);
+  float minify=surfaceMinification(p,n);
   vec4 a=texelFetch(table,ivec2(mat,0),0),b=texelFetch(table,ivec2(mat,1),0);
   vec3 emission=texelFetch(table,ivec2(mat,2),0).rgb;
   vec3 scale=texelFetch(table,ivec2(mat,3),0).rgb;
@@ -133,21 +150,24 @@ void main(){
   }else if(id==1){
     if(b.z>1.5)uv=vWood;
     else if(b.z<.5){uv=uv.yx;vec3 q=U;U=T;T=q;}
-    stamp=texture(map0,uv).rgb;
-    nr=texture(nr0,uv).rgb;
+    stamp=texture(map0,uv,.19*minify).rgb;
+    nr=texture(nr0,uv,.44*minify).rgb;
   }else if(id==2){
-    stamp=texture(map1,uv).rgb;
+    stamp=texture(map1,uv,.19*minify).rgb;
     stamp=mix(vec3(dot(stamp,vec3(.25,.65,.1))),stamp,.52)*.84;
-    nr=texture(nr1,uv).rgb;
+    nr=texture(nr1,uv,.44*minify).rgb;
   }else if(id==3){
-    stamp=texture(map2,uv).rgb*.76;
-    nr=texture(nr2,uv).rgb;
+    stamp=texture(map2,uv,.19*minify).rgb*.76;
+    nr=texture(nr2,uv,.44*minify).rgb;
   }else if(id==4){
     if(gardenSurface){
       vec2 turf=p.xy*.52;
-      vec3 grass=texture(map3,turf).rgb;
-      vec3 thatch=texture(map3,mat2(.9,.68,-.68,.9)*turf+.34).rgb;
-      float cover=texture(map1,p.xy*.28).g+.45*texture(map1,p.xy*.79).r;
+      // Filter the exposed lawn as the narrow blades recede. Leave the
+      // stepping stones, nearby fibers and non-XR views at native detail.
+      float bias=lawnFade(p.xy);
+      vec3 grass=texture(map3,turf,bias).rgb;
+      vec3 thatch=texture(map3,mat2(.9,.68,-.68,.9)*turf+.34,bias).rgb;
+      float cover=texture(map1,p.xy*.28,bias).g+.45*texture(map1,p.xy*.79,bias).r;
       stamp=mix(grass,thatch,smoothstep(.27,.44,cover));
       float worn=1.-smoothstep(.205,.318,cover);
       base=mix(vec3(.84,.99,1.58),vec3(1.43,.79,1.14),worn);
@@ -155,15 +175,15 @@ void main(){
       float edgeDist=min(p.x-.14,10.26-p.x);
       stamp*=.41+.59*smoothstep(.05,.65,edgeDist);
       stamp*=.48+.52*smoothstep(.09,.63,length(p.xy-vec2(9.56,22.93)));
-      nr=mix(vec3(.5),texture(nr1,turf*2.).rgb,.26);
+      nr=mix(vec3(.5),texture(nr1,turf*2.,bias).rgb,.26);
       rough=.96;
     }else{
-      stamp=texture(map3,uv).rgb;
-      nr=texture(nr3,uv).rgb;
+      stamp=texture(map3,uv,.19*minify).rgb;
+      nr=texture(nr3,uv,.44*minify).rgb;
     }
   }else if(id==5){
-    stamp=texture(map4,uv).rgb;
-    nr=texture(nr4,uv).rgb;
+    stamp=texture(map4,uv,.19*minify).rgb;
+    nr=texture(nr4,uv,.44*minify).rgb;
   }else if(rough>.36){
     vec2 st=uv*.56;
     float patina=texture(map1,st).g;
@@ -182,9 +202,41 @@ void main(){
   vec3 gi=detail;
   if(vAtlas.y>=rowCut){
     vec3 enc=textureLod(lm,vAtlas,0.).rgb;
+    // The old square sign is still occluding this limestone chart in the
+    // bake. Interpolate between clear samples on the same row, preserving
+    // the stone detail and joints. U decreases by 342 texels over 7.532 m.
+    if(mat==8&&abs(p.y-.01)<.003){
+      vec2 d=abs(p.xz-vec2(5.09,2.267));
+      float edge=max(d.x,d.y);
+      if(edge<.57){
+        const float du=342./(7.532*6144.);
+        vec2 left=vAtlas+vec2((p.x-4.52)*du,0.);
+        vec2 right=left-vec2(1.14*du,0.);
+        vec3 clear=mix(textureLod(lm,left,0.).rgb,textureLod(lm,right,0.).rgb,(p.x-4.52)/1.14);
+        enc=mix(clear,enc,smoothstep(.49,.57,edge));
+      }
+    }
+    // Reuse an exposed row from the same chart where the old garage frame
+    // shaded the brick before the window was narrowed.
+    if(mat==73&&worldN.y>.99&&abs(p.y-14.780)<.003){
+      float margin=(1.-smoothstep(.94,1.06,abs(p.x-3.53)))*
+        smoothstep(1.32,1.58,p.z)*(1.-smoothstep(2.44,2.55,p.z));
+      if(margin>0.){
+        const float dv=725./(1.485*65535.);
+        vec3 above=textureLod(lm,vAtlas+vec2(0.,(2.59-p.z)*dv),0.).rgb;
+        enc=mix(enc,max(enc,above*mix(.79,.99,smoothstep(1.38,2.46,p.z))),margin);
+      }
+    }
     gi=12.*enc*enc*enc;
   }
   if(b.w>.5)gi=max(gi,vec3(.23,.29,.21));
+  // The arch and the plaster above it occupy separate lightmap islands.
+  // Blend across the black atlas border without touching the oak moulding.
+  if(mat==14&&abs(p.y-3.52)<.003&&p.z>5.39&&p.x>6.35&&p.x<8.04){
+    float side=abs(p.x-7.194);
+    float weight=smoothstep(5.39,5.51,p.z)*(1.-smoothstep(.55,.83,side));
+    gi=mix(gi,vec3(.89,.795,.68)*(.86+.14*(1.-smoothstep(5.58,5.81,p.z))),weight);
+  }
   // Neither room receives spill from the service rooms, cellar or landing.
   // Stay within the kitchen window trim and clear of the west wall wash.
   // Keep parquet, movable table, mantel and dynamic lighting shared.
@@ -292,15 +344,18 @@ void main(){
       base=vec3(.59,.55,.48)*(.86+.34*stain);
       n=normalize(n+normalize(worldN)*(gl_FrontFacing?2.:-2.));
     }
-    if (p.y>8.85 && p.y<12.87 && p.x>.29 && p.x<2.814 && p.z<2.65){
+    bool garageCeiling=mat==72&&p.y>8.049&&p.z>2.91;
+    if ((garageCeiling||p.y>8.85) && p.y<12.92 && p.x>.29 && p.x<2.841 && p.z<2.92){
       vec3 light=vec3(1.42,11.33,1.88)-p;
       float pool=1./(.6+dot(light,light));
       vec3 warm=vec3(1.,.57,.312);
-      if(mat==72||mat==39||p.z>2.56||p.x<.346){
+      if(mat==9&&p.z>2.85){
+        emission=warm*.55;
+      }else if(mat==72||mat==39||p.z>2.56||p.x<.346){
         vec2 st=vec2(dot(U,p),dot(T,p));
         vec2 relief=texture(nr1,st*.48).xy-.5;
         float stain=texture(map1,st*.48).g;
-        n=normalize(n+.86*(relief.x*U+relief.y*T));
+        n=normalize(n+(garageCeiling?.12:.86)*(relief.x*U+relief.y*T));
         base=vec3(.075,.072,.069)*(.74+stain*.78);
         rough=.68;
         metal=0.;
@@ -317,18 +372,23 @@ void main(){
         float glint=pow(max(0.,dot(n,h)),16.)*.19;
         vec3 spot=p-vec3(1.6,11.81,2.42);
         float cone=exp(-dot(spot*vec3(1.26,.56,1.62),spot*vec3(1.26,.56,1.62)));
-        float occlusion=smoothstep(.0,.22,abs(p.y-12.815)+abs(p.z-2.625));
+        float occlusion=smoothstep(.0,.22,abs(p.y-12.815)+abs(p.z-2.912));
         vec3 s=p-vec3(.34,11.24,1.47);
         float wall=exp(-dot(s*vec3(3.,1.18,2.),s*vec3(3.,1.18,2.)));
         gi=gi*.11+warm*(pool*(diffuse+glint)*.39+(.13+diffuse)*(.91*cone+.26*wall))*mix(.48,1.,occlusion)+vec3(.019,.017,.021);
         base*=.63+.98*stain;
+      }else if(mat==22&&abs(p.z)<.01&&p.x<1.16){
+        // Remove the baked shadow of the old counter in the new aisle.
+        float edge=min(p.x-.33,1.15-p.x);
+        float aisle=smoothstep(10.82,11.24,p.y)*(1.-smoothstep(11.19,12.76,p.y));
+        gi=max(gi,vec3(.227,.129,.075)*aisle*smoothstep(-.01,.37,edge));
       }else if(p.z>.04 && p.y>11.34 && p.y<12.04){
         gi+=warm*(.055+.61*max(n.z,0.))*pool;
         if(p.z>1.001) base=mix(base,vec3(dot(base,vec3(.38,.46,.16))),.42);
         if(p.z>1.064&&metal>.2)metal*=.65;
         if(p.z>1.058&&p.z<1.07&&n.z>.7){
           vec2 q=abs(p.xy-vec2(2.18,11.525))-vec2(.22,.043);
-          vec2 f=abs(p.xy-vec2(1.16,11.53))-vec2(.12,.03);
+          vec2 f=abs(p.xy-vec2(1.37,11.53))-vec2(.12,.03);
           gi*=1.-.83*exp(-24.*min(length(max(q,0.)),length(max(f,0.))));
         }
         if(p.z>1.07)gi=max(gi,vec3(.38,.24,.16));
@@ -439,8 +499,18 @@ void main(){
     vec2 seam=clamp((width-edge)/span+.5,0.,1.)-clamp((-width-edge)/span+.5,0.,1.);
     float joint=max(seam.x,seam.y);
     float panel=fract(sin(dot(tile,vec2(38.37,28.39)))*718.);
+    bool salon=p.z<3.2;
     float shade=.72+.25*panel+.26*offset.y+.068*float(across);
     if(entry)shade*=.77+.335*offset.y+.144*panel;
+    if(salon){
+      // Keep oak grain visible up close, attenuating panel variation and
+      // hairline joints as they become smaller than a pixel.
+      float footprint=max(span.x,span.y);
+      float distant=smoothstep(.035,.29,footprint);
+      shade=mix(1.0,.885+.13*panel+.105*offset.y+.032*float(across),1.-distant);
+      tone=mix(tone,.38,.50*distant);
+      joint*=.61*(1.-.72*distant);
+    }
     base=vec3(.292,.155,.071)*(.297+tone*1.11)*shade*(1.-.41*joint);
     if(p.z>6.)base*=vec3(1.115,1.024,1.055);
     // Keep the colour and falloff of window light in the oak. The small
@@ -457,7 +527,7 @@ void main(){
         gi*=(.35+.65*smoothstep(.0,.17,leg))*(.66+.34*smoothstep(0.,.68,cloth));
       }
     }
-    rough=.405+.083*offset.x+.08*joint;
+    rough=salon?.443+.025*offset.x+.067*joint:.405+.083*offset.x+.08*joint;
     if(passage){
       float edge=min(4.664-p.y,p.y-3.582);
       float daylight=exp(-dot(p.xy-vec2(5.67,3.56),p.xy-vec2(5.67,3.56))*2.3);
@@ -551,10 +621,12 @@ void main(){
       vec2 grid=vec2(dot(p,U),p.z)/.15;
       vec2 cell=fract(grid)-.5;
       vec2 edge=.5-abs(cell);
-      vec2 aa=clamp(.55*fwidth(grid),vec2(.001),vec2(.09));
-      vec2 glaze=smoothstep(.011-aa,.011+aa,edge);
+      vec2 pixel=max(fwidth(grid),vec2(.0001));
+      vec2 aa=.5*pixel;
+      vec2 glaze=1.-min(vec2(1.),clamp((.011-edge+aa)/pixel,0.,1.)-clamp((-.011-edge+aa)/pixel,0.,1.));
       float porcelain=glaze.x*glaze.y;
-      vec2 bevel=sign(cell)*(1.-smoothstep(vec2(.012),vec2(.038)+aa,edge));
+      vec2 bevel=sign(cell)*(1.-smoothstep(vec2(.012),vec2(.038)+aa,edge))
+        *(1.-smoothstep(vec2(.022),vec2(.11),pixel));
       n=normalize(worldN*(gl_FrontFacing?1.:-1.)+.145*porcelain*(bevel.x*U+bevel.y*T));
       float tint=fract(sin(dot(floor(grid),vec2(35.61,19.78)))*3523.);
       base=mix(vec3(.295,.284,.265),vec3(.94,.955,.972)*(.963+.037*tint),porcelain);
@@ -657,6 +729,8 @@ void main(){
     }
   }
   #endif
+  // Keep narrow specular lobes from flashing on distant polished edges.
+  rough=max(rough,.19*minify);
   float nv=max(0.,dot(n,V));
   vec3 R=reflect(-V,n);
   vec3 F0=mix(vec3(.039),base,metal);
@@ -823,7 +897,7 @@ void main(){
     bool outdoors=(p.x<2.85&&p.y<3.39)||frontGlass||p.y<.316||p.y>17.34||(p.y>13.17&&p.x<6.42)||p.x<0.||p.x>10.4;
     vec3 dim=outdoors?vec3(.012,.021,.05):vec3(.748,.653,.577);
 #endif
-    float glow=exp(-2.65*length(p-vec3(5.09,0.,2.267)));
+    float glow=exp(-2.65*length(p-vec3(4.51,0.,2.268)));
     vec3 l=p-vec3(5.8,-3.97,1.46);
     vec3 pool=vec3(.7,.342,.097)*exp(-.42*dot(l,l));
     pool+=vec3(.689,.32,.123)*exp(-1.6*length(p-vec3(8.05,.02,4.32)));
@@ -917,8 +991,20 @@ void main(){
   #ifdef PANE
     float opacity=.084+.55*pow(1.-nv,3.);
     gl_FragColor=vec4(env*.61+vec3(.012,.019,.024),opacity);
+    #ifndef XR_WORLD_COLOR_ONLY
     properties=vec4(0.);
+    #endif
     if(!movingSurface){
+      if(mat==164&&abs(p.y-9.56)<.012&&abs(p.x-8.97)<.603&&abs(p.z-1.645)<.49){
+        // Rolled glass in the lower stairwell. Distortion is tied to
+        // metres on the sash so it remains fixed in stereo and in motion.
+        vec2 uv=p.xz*vec2(11.,7.);
+        vec2 relief=texture(map1,uv,.19*minify).gr-.5;
+        float flute=sin(uv.x*41.+relief.x*2.)*(1.-smoothstep(.02,.13,fwidth(uv.x)));
+        vec3 ivory=vec3(.57,.543,.482)*(.94-.43*night+.13*relief.y+.046*flute);
+        gl_FragColor=vec4(ivory+.13*env,.84+.11*(1.-nv));
+      }
+      #ifndef XR_WORLD_COLOR_ONLY
       if(smoothGrille&&mat==164&&abs(p.x-3.53)<1.57&&abs(p.y-14.)<.83&&abs(p.z-4.73)<.79){
         // Five panes around the bay. Use the original rod spacing in metres.
         float x=abs(p.x-3.53);
@@ -940,6 +1026,7 @@ void main(){
         // Reserve an impossible normal Z for the mask. Weight in linear light.
         if(gap<1.)properties=vec4(1.-gap*gap,0.,-2.,1.);
       }
+      #endif
     }
     if(p.x>.69&&p.x<2.59&&p.y>12.86&&p.y<13.04&&p.z>6.58&&p.z<7.72&&cameraPosition.y<12.85){
       float sky=smoothstep(6.64,7.67,p.z);
@@ -969,6 +1056,8 @@ void main(){
       rough=.44;
     }
     gl_FragColor=vec4(max(color,vec3(0.)),1.);
+    #ifndef XR_WORLD_COLOR_ONLY
     properties=vec4(mat3(viewMatrix)*n,rough);
+    #endif
   #endif
 }

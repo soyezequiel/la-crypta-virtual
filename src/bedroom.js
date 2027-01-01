@@ -22,6 +22,82 @@ export function fitBedroomFurniture({lo,size,leaf},hi,a){
 }
 
 const {sin,cos,abs,PI}=Math
+
+function linenPress(scene,home){
+  // The open side faces the aisle, leaving the end of the desk and the
+  // inward swing of the court door clear. Local -Y points west.
+  const {box,rod,tube,oval,build}=fixture(scene,home,'Dormitorio · ropa blanca y perchero',
+    [8.261,6.188,0],-PI/2,13,[.65,.568,.465],[.38,.28,.21],finish,true)
+  const oak=0x995536,rim=0x683923,brass=0xd6a466
+  box([0,0,.055],[.51,.585,.11],rim,0,walnut)
+  box([0,.302,1.14],[.53,.017,2.11],rim,0,walnut)
+  for(const s of [-1,1]){
+    box([s*.259,0,1.143],[.024,.619,2.114],oak,.003,walnut)
+    box([s*.257,-.313,1.143],[.03,.013,2.114],rim,.003,walnut)
+  }
+  for(const z of [.113,.439,.75,1.887,2.204])
+    box([0,0,z],[.526,.625,.027],oak,.003,walnut)
+  for(const [i,c] of [0x3e7476,0xc2a077,0xf3dfb8].entries()){
+    box([0,-.006,.171+i*.09],[.464,.551,.092],c,.036,fabric)
+    box([0,-.279,.172+i*.09],[.411,.008,.008],0xe4ceb3,.003,fabric)
+  }
+  for(const z of [.56,2.009]){
+    oval([0,-.006,z],[.242,.283,.113],0xfff8e5,fabric,0,18)
+    tube(Array.from({length:24},(_,i)=>[.241*cos(i*PI/12),.279*sin(i*PI/12)-.006,z]),
+      .004,0xd4bfa2,fabric,32,5,true)
+  }
+  rod([-.255,0,1.79],[.255,0,1.79],.014,brass,alloy)
+  for(const x of [-.133,-.039,.126]){
+    tube([[x,-.04,1.792],[x,-.014,1.821],[x,.025,1.808],[x,0,1.708]],.004,brass,alloy)
+    for(const s of [-1,1])rod([x,0,1.718],[x,s*.214,1.617],.012,oak,walnut)
+    rod([x,-.214,1.617],[x,.214,1.617],.007,oak,walnut)
+  }
+  build()
+}
+
+function extractor(scene,home){
+  const part=name=>fixture(scene,home,'Pulmón · '+name,[9.49,3.49,2.02],0,13,[.82,.784,.735],[.38,.34,.3])
+  const {add,rod,build}=part('extractor con rejilla')
+  const frame=new T.Shape()
+  frame.moveTo(-.241,-.241)
+  frame.lineTo(.241,-.241).lineTo(.241,.241).lineTo(-.241,.241).closePath()
+  const throat=new T.Path()
+  throat.absarc(0,0,.203,0,2*PI,false)
+  frame.holes.push(throat)
+  add(new T.ExtrudeGeometry(frame,{depth:.181,bevelEnabled:false,curveSegments:24}).rotateX(PI/2),
+    [0,.0905,0],0xbbb6a9,alloy)
+  rod([0,-.04,0],[0,.04,0],.048,0x4b4e50,alloy,24)
+  for(const s of [-1,1]){
+    const y=s*.095
+    for(const r of [.064,.11,.156,.204])
+      add(new T.TorusGeometry(r,r>.2?.011:.003,6,44).rotateX(PI/2),[0,y,0],0xcccac3,alloy)
+    for(let i=0;i<4;i++){
+      const x=.204*cos(i*PI/4),z=.204*sin(i*PI/4)
+      rod([-x,y,-z],[x,y,z],.003,0xcccac3,alloy,6)
+    }
+    for(const x of [-.211,.211])for(const z of [-.211,.211])
+      rod([x,y*.94,z],[x,y,z],.009,0x585759,alloy,8)
+  }
+  build()
+  const rotor=part('aspas del extractor')
+  for(let j=0;j<6;j++){
+    const a=j*PI/3
+    rotor.add(new T.SphereGeometry(1,12,7).scale(.087,.012,.052).rotateX(.43).rotateY(-a-.25),
+      [.106*cos(a),0,.106*sin(a)],0x39434a,alloy)
+  }
+  rotor.build()
+  // The six blades share one draw and a fixed envelope for all angles.
+  const {m,bounds,lo,hi}=home.clusters.at(-1)
+  bounds.setFromCenterAndSize(m.position,new T.Vector3(.39,.08,.39))
+  bounds.min.toArray(lo)
+  bounds.max.toArray(hi)
+  return (now,eye)=>{
+    if(!m.visible||eye.distanceToSquared(m.position)>64)return false
+    m.rotation.y=(now%2000)*PI/1000
+    m.updateMatrix()
+    return true
+  }
+}
 function cloth(nx,ny,point){
   const g=new T.PlaneGeometry(1,1,nx,ny),p=g.attributes.position
   for(let i=0;i<p.count;i++)p.setXYZ(i,...point(p.getX(i)+.5,p.getY(i)*2))
@@ -30,6 +106,8 @@ function cloth(nx,ny,point){
 }
 
 export function bedroom(scene,home){
+  linenPress(scene,home)
+  const spin=extractor(scene,home)
   // Local X runs from the headboard to the foot. The aisle is on +Y.
   const {box,add,rod,lathe,oval,tube,build}=fixture(scene,home,'Dormitorio · cama y mesa de luz',
     [6.52,4.11,0],0,13,[.35,.292,.235],[.165,.113,.091],finish,true)
@@ -120,4 +198,5 @@ export function bedroom(scene,home){
   lathe([1.404,-.427,1.349],[[0,0],[.06,0],[.077,.055],[.069,.104],[.032,.151],
     [.032,.179],[.026,.179],[.025,.151],[.055,.083],[0,.053]],0x80a19a,0,32)
   build()
+  return spin
 }

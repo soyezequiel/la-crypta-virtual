@@ -87,7 +87,7 @@ export function builderCamera({renderer,scene,plan,home,smoke,camera:player},can
       if(point)return pickObject(pieces,camera,point)
       const shown=smoke.fire.visible
       restore.push(()=>{smoke.fire.visible=shown})
-      smoke.fire.visible=!!home.party.value&&!smoke.hidden
+      smoke.fire.visible=!!home.party.value&&!smoke.hidden&&smoke.burner?.lit!==false
       for(const {m,bounds,leaf} of records){
         visible.push(m.visible)
         m.visible=!m.userData.stored&&(leaf||m.userData.furniture!==undefined||frustum.intersectsBox(bounds))

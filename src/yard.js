@@ -1,6 +1,6 @@
 import * as T from 'three'
 import {movableChair} from './chair-models'
-import {fixture,steel,walnut,fabric} from './pieces'
+import {fixture,steel,fabric,walnut} from './pieces'
 import {seed} from './artwork'
 import {maps,uvMap} from './prints'
 import mural from './surfaces/mural.webp'
@@ -35,7 +35,7 @@ function painted({add},tex,w,h,a,b,z,bottom,top,leftPerspective=1){
 }
 
 function muralWall(f,art,home){
- const {box,tube,rod,lathe,oval,add}=f
+ const {tube,rod,oval,add}=f
  const W=11.058,angle=-.3525
  const pt=(s,d=0)=>[5.2+Math.cos(angle)*(s-W/2)+d*Math.sin(angle),
     36.225+Math.sin(angle)*(s-W/2)-d*Math.cos(angle)]
@@ -71,7 +71,6 @@ function muralWall(f,art,home){
     [.042+rand()*.083,.043+rand()*.057,.023+rand()*.054],
     [0xc0b9a2,0xcac4af,0xcdc6b0,0xe0dcd3,0x837059][i%5],0,0,6)
  }
- lathe([2.209,36.513,1.34],[[0,0],[.283,0],[.249,.178],[.222,.282],[.219,.399],[0,.404]],0x795641,walnut,16)
  for(let j=0;j<2;j++){
    const x=1.836,y=36.136,r=.245
    add(new T.TorusGeometry(r,.021,8,38).rotateX(.33),[x,y,1.554+j*.058],0x6f4c35,steel)
@@ -83,7 +82,6 @@ function muralWall(f,art,home){
  }
  tube([[.36,32.182,3.476],[.33,34.525,3.278],[.264,36.014,3.419],
     [.947,37.492,3.33],[2.203,37.213,3.352],[5.2,36.17,3.31],[9.88,34.39,3.431]],.007,ink,0,42)
- box([8.776,34.738,1.709],[.301,.163,.192],0xddd9d0,.018)
  f.build()
  const {material}=home.clusters.find(({m})=>m.material.uniforms?.art?.value===art.marca).m
  material.uniforms.mural.value=true
@@ -92,7 +90,7 @@ function muralWall(f,art,home){
 }
 
 function sideFence(f,art){
- const {add,box,rod,tube,oval}=f
+ const {add,box,rod,oval}=f
  // Plaster at the house end, exposed rough brick farther back, then paint.
  box([.012,16.84,3.116],[.275,7.53,3.605],0x988a77,.012,14)
  box([.008,16.84,4.909],[.321,7.53,.099],0xa59685,.009,14)
@@ -135,9 +133,6 @@ function sideFence(f,art){
      4.293-1.536*t-.158*fold+.27*u*t+.041*Math.cos(u*9+t*31))
  }
  g.computeVertexNormals();add(g,[0,0,0],0xe3dfd4,fabric)
- tube([[.18,20.484,4.239],[.245,20.533,3.428],[.199,20.55,3.034],[.212,20.516,2.702]],.034,0x829088)
- box([.234,20.454,2.674],[.152,.29,.201],ivory,.01)
- tube([[.312,20.478,2.651],[.343,20.517,2.563],[.325,20.381,2.379],[.294,20.322,2.125]],.041,0xd58a22)
  box([.226,21.194,2.49],[.136,.212,.235],0x545652,.006)
  f.build()
 }
@@ -238,7 +233,6 @@ function cart(f){
  oval([0,.374,.662],[.068,.062,.022],0x181616)
  f.build()
 }
-const ivory=0xe9e8e2
 export function dailyYard(scene,home,art,doors){
  const block=(a,b,r)=>doors.addBarrier([...a,1.676],[...b,1.676],r,true)
  laptopTable(yardUnit(scene,home,'Jardín · mesa de la notebook',[5.26,19.48,1.35],.032),art)
@@ -267,7 +261,34 @@ export function dailyYard(scene,home,art,doors){
    lounge.build()
  }
 }
+function canopy({box,rod,build}){
+ // Keep the two existing posts. Braces carry the extension without a
+ // second row of posts between the white couch and the lawn.
+ const end=17.67,front=15.97,run=end-front,drop=.063,wood=0x734535
+ const pitch=-Math.atan2(drop,run)
+ for(let i=0;i<=10;i++){
+   const x=2+.305*i
+   box([x,front+run/2,3.647-drop/2],[.067,run+.008,.08],wood,.004,walnut,pitch)
+ }
+ box([3.53,front+run/2+.01,3.699-drop/2],[3.24,run+.018,.066],0x30272b,.006,steel,pitch)
+ box([3.53,end-.061,3.545],[3.197,.096,.13],wood,.007,walnut)
+ box([3.53,end+.024,3.627],[3.266,.038,.098],0x36292b,.004,steel)
+ for(const x of [2,5.07]){
+   rod([x,15.844,3.196],[x,16.798,3.584],.036,wood,walnut,8)
+   box([x,16.736,3.55],[.081,1.84,.101],wood,.004,walnut,pitch)
+   for(const y of [15.844,17.599])rod([x-.048,y,3.543],[x+.048,y,3.543],.011,0x7e7767,steel,8)
+ }
+ // Backplate, bent arm and ferrules join the original three opal globes.
+ box([3.53,14.844,2.993],[.105,.054,.137],0x473a2c,.012,steel)
+ rod([3.53,14.827,2.993],[3.53,15.018,2.993],.019,0x71513a,steel)
+ rod([3.53,15.017,2.993],[3.53,15.017,3.026],.018,0x71513a,steel)
+ rod([3.285,15.017,3.025],[3.775,15.017,3.025],.014,0x71513a,steel)
+ for(const x of [3.29,3.53,3.77])rod([x,15.017,3.023],[x,15.017,3.057],.021,0x88694e,steel)
+ build()
+}
+
 export function yard(scene,home,art,kit){
+ canopy(yardUnit(scene,home,'Patio · extensión del alero y aplique'))
  streamers(yardUnit(scene,home,'Jardín · guirnaldas y banderines',[0,0,0],0,[1.69,1.608,1.524]))
  muralWall(yardUnit(scene,home,'Jardín · mural y árbol'),art,home)
  sideFence(yardUnit(scene,home,'Jardín · pared de las banderas'),art)

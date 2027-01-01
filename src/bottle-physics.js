@@ -64,6 +64,15 @@ export function liquidPlane(profile,line,radius){
    plane.set(up.x,up.y,up.z,offset(up))
    return active
  }
- return {plane,motion,update,refill(){remaining=initial},get volume(){return remaining},
+ function settle(rotation,draw=0,precise=false){
+   remaining=Math.max(0,remaining-draw)
+   previous.setScalar(0);lean.setScalar(0);rate.setScalar(0);motion.setScalar(0)
+   up.set(0,0,1).applyQuaternion(inverse.copy(rotation).invert())
+   // Cheap in-flight approximation beyond the two animated surfaces.
+   // Recompute the exact volume intersection once when the body sleeps.
+   const center=line*remaining/initial
+   plane.set(up.x,up.y,up.z,precise?offset(up):center*up.z)
+ }
+ return {plane,motion,update,settle,refill(){remaining=initial},get volume(){return remaining},
    set volume(v){remaining=Math.max(0,Math.min(initial,v))}}
 }

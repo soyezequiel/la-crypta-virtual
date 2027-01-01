@@ -21,7 +21,7 @@ export function handTouch(sound,hand,hit,now=performance.now()){
  if(!sound||!hand)return
  let state=contacts.get(hand)
  if(!state){state={last:-Infinity,release:-Infinity};contacts.set(hand,state)}
- if(!hit){
+ if(!hit||hit.object?.userData?.silentContact){
    if(state.active)state.release=now
    state.active=false
    return
@@ -47,7 +47,7 @@ export function propFeedback(sound){
  const sample=new Vector3(),tip=new Vector3(),mouth=new Vector3(),last=new Vector3(),swing=new Vector3()
  let body,source,sipping=false,close=0,quiet=0,age=0
  return (b,walker,dt)=>{
-   const hand=walker.xrGrip
+   const hand=walker.xrGrip??(b?.rattle?b:null)
    const jumped=hand?.position&&sample.distanceToSquared(hand.position)>.55**2
    if(hand?.position)sample.copy(hand.position)
    if(!b||!hand?.velocity||jumped||b!==body||source!==hand||dt>.11||dt<=0||hand.velocity.lengthSq()>49){
@@ -65,6 +65,11 @@ export function propFeedback(sound){
      close=distance<.058&&hand.velocity.lengthSq()<.32**2&&tip.z>b.group.position.z+.03?close+dt:0
      if(!sipping&&close>.115){
        sipping=true;sound.contact('mateSip',tip,.86);hand.pulse?.(.15,32)
+       if(b.fill&&b.water){
+         b.fill=Math.max(0,b.fill-.4)
+         b.water.visible=b.fill>0
+         b.water.position.z=.029+.012*b.fill
+       }
      }
    }
    if(!b.rattle&&!b.drink)return
@@ -72,7 +77,7 @@ export function propFeedback(sound){
    // taking the object into the other hand must not sound like shaking it.
    const v=hand.velocity
    quiet-=dt
-   if(v.lengthSq()>.38**2&&age>.16){
+   if(v.lengthSq()>(b.rattle==='coffeeBeans'?.18:.38)**2&&age>.16){
      const reverse=swing.dot(v)<-.25*swing.length()*v.length()
      if(reverse&&quiet<0){
        const intensity=Math.min(1,.2+.34*(swing.length()+v.length()))

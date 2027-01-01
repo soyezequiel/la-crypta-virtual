@@ -8,6 +8,25 @@ const monitors=studioMonitors.map(([x,y,angle])=>{
   return {corner,left}
 })
 
+// Torso in the same yaw frame as the arm rig. The front is rounded so
+// reaching across the chest slides a hand sideways without a centre flip.
+export function torsoContact(p,r,eye,walker,out){
+  const yaw=walker.seated?.yaw??walker.yaw
+  if(!Number.isFinite(yaw))return false
+  const dz=eye.z-p.z
+  const height=walker.seated ? .77 : .94-.25*(walker.xrCrouch||0)
+  if(dz<.12-r||dz>height+r)return false
+  const c=Math.cos(yaw),s=Math.sin(yaw),dx=p.x-eye.x,dy=p.y-eye.y
+  const forward=dx*s+dy*c,side=dx*c-dy*s
+  const width=.196+r,depth=.148+r
+  const q=(side/width)**2+(Math.max(0,.25-dz,dz-height+.1)/depth)**2
+  if(q>=1||forward<-.24-r)return false
+  const push=depth*Math.sqrt(1-q)-.055-forward
+  if(push<=0)return false
+  out.set(p.x+s*push,p.y+c*push,p.z)
+  return true
+}
+
 // The laptop has its tilt baked into the plane vertices. The two POS
 // displays rotate with their mount. Derive a common frame from the actual
 // corners instead of maintaining a second set of transforms.
@@ -17,13 +36,16 @@ export function handContacts(game){
   const hit={point:new Vector3(),normal:new Vector3(),object:null,depth:0}
   const glass={name:'Pantalla',userData:{surface:'glass'}}
   const visitor={name:'Visitante',userData:{surface:'cloth'}}
-  function keep(p,object){
+  const vessels=game?.bottles?.items?.filter(b=>b.handheld&&b.surface==='glass')??[]
+  const axis=new Vector3()
+  function keep(p,object,body){
     const depth=at.distanceTo(p)
     if(depth<=hit.depth)return
     hit.depth=depth
     hit.point.copy(at)
     hit.normal.copy(normal)
     hit.object=object
+    hit.body=body
   }
   function plane(screen,p,r,from,eye){
     if(!screen?.visible||screen.position.distanceToSquared(p)>1.44)return
@@ -56,16 +78,16 @@ export function handContacts(game){
     if(Math.abs(offset.dot(across)-width/2)>width/2+r||Math.abs(offset.dot(up)-height/2)>height/2+r)return
     keep(p,glass)
   }
-  // Swept sphere against a vertical capsule in house coordinates. Clamp
-  // to both caps, including a seated or crouched visitor's head.
-  function capsule(p,r,from,base,bottom,top,width){
+  // Sweep against an upright visitor or a glass tilted along its own axis.
+  function capsule(p,r,from,base,bottom,top,width,body){
     const radius=r+width
     delta.subVectors(p,from)
     let t=0
     for(let i=0;i<5;i++){
       at.lerpVectors(from,p,t)
       closest.copy(base)
-      closest.z+=Math.min(top,Math.max(bottom,at.z-base.z))
+      if(body)closest.addScaledVector(axis,Math.min(top,Math.max(bottom,offset.subVectors(at,base).dot(axis))))
+      else closest.z+=Math.min(top,Math.max(bottom,at.z-base.z))
       normal.subVectors(at,closest)
       const distance=normal.length()
       if(distance<1e-6)return
@@ -76,7 +98,7 @@ export function handContacts(game){
         const depth=radius-offset.subVectors(p,closest).dot(normal)
         if(depth<=0)return
         at.copy(p).addScaledVector(normal,depth)
-        keep(p,visitor)
+        keep(p,body?glass:visitor,body)
         return
       }
       if(inward<=0)return
@@ -84,7 +106,7 @@ export function handContacts(game){
       if(t>1)return
     }
   }
-  return (p,r,previous)=>{
+  return (p,r,previous,owner)=>{
     hit.depth=0
     const eye=game.camera.position,from=previous??eye
     for(const {corner,left} of monitors)if(corner.distanceToSquared(p)<1.44){
@@ -94,8 +116,17 @@ export function handContacts(game){
       face(.529,.316,p,r,from,eye)
     }
     plane(game.pc?.screen,p,r,from,eye)
-    plane(game.ideas?.screenXR,p,r,from,eye)
+    if(!owner?.tablet)plane(game.ideas?.screenXR,p,r,from,eye)
     if(game.pay?.screens)for(const screen of game.pay.screens)plane(screen,p,r,from,eye)
+    // Follow the vessel axis even when the other hand tips it to pour.
+    for(const b of vessels){
+      if(b===owner?.heldBody||!b.group.visible||b.mode==='broken'||b.mode==='stored')continue
+      const center=b.group.position
+      if(center.distanceToSquared(p)>(b.h*.5+b.r+r+.15)**2)continue
+      axis.set(0,0,1).applyQuaternion(b.group.quaternion)
+      const length=Math.max(0,b.h*.5-b.r)
+      capsule(p,r,from,center,-length,length,b.r,b)
+    }
     const avatars=game.multiplayer?.avatars
     if(avatars?.size)for(const {root} of avatars.values()){
       if(!root.visible||root.position.distanceToSquared(p)>5||Math.abs(root.rotation.x)>.4)continue

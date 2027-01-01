@@ -21,7 +21,11 @@ void main(){
   #ifdef GLAZING
     vec3 sky=min(textureLod(env,ray,1.12).rgb,vec3(1.65));
     vec3 day=vec3(.021,.043,.053)+sky*(.194+.28*grazing);
-    alpha=surface==6.?.18+.25*grazing:.56+.36*grazing;
+    #ifdef POLARIZED
+      day=vec3(.006,.012,.018)+sky*(.055+.21*grazing);
+    #else
+      alpha=surface==6.?.18+.25*grazing:.56+.36*grazing;
+    #endif
     float clearcoat=.9;
   #else
     bool lacquer=surface==1.,metal=surface==3.,lens=surface==4.||surface==5.;
